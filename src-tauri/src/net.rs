@@ -876,24 +876,80 @@ pub fn open_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Описание релиза с GitHub — то, что написано на странице релиза сейчас
-/// (latest.json хранит текст на момент сборки, а описание часто правят уже после).
-pub async fn release_notes(version: String) -> Option<String> {
+/// Номер версии «1.15.2» / «v1.15.2» → [1, 15, 2] для сравнения.
+fn ver_key(v: &str) -> Vec<u64> {
+    v.trim()
+        .trim_start_matches('v')
+        .split(|c: char| c == '.' || c == '-')
+        .map_while(|p| p.parse().ok())
+        .collect()
+}
+
+/// Убрать из описания релиза служебное: шаблонную строку про установщик,
+/// пустые пункты «-» и заголовок «Что нового» (его заменяет номер версии).
+fn clean_notes(body: &str) -> String {
+    body.replace('\r', "")
+        .lines()
+        .filter(|l| {
+            let t = l.trim();
+            !(t.starts_with("Установщик")
+                || t == "-"
+                || t == "*"
+                || t.trim_start_matches('#')
+                    .trim()
+                    .eq_ignore_ascii_case("Что нового")
+                || t.trim_start_matches('#')
+                    .trim()
+                    .eq_ignore_ascii_case("What's new"))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+}
+
+/// Что нового во всех версиях после `current` до `latest` включительно — по описаниям
+/// релизов на GitHub (их правят после сборки, а latest.json хранит текст на момент сборки).
+/// Если пропущено несколько версий, показываются изменения каждой, новые сверху.
+pub async fn release_notes(current: String, latest: String) -> Option<String> {
     blocking(move || {
-        let url =
-            format!("https://api.github.com/repos/AlexGxZX/glow-desktop/releases/tags/v{version}");
+        let (cur, new) = (ver_key(&current), ver_key(&latest));
         let r = agent()
-            .get(&url)
+            .get("https://api.github.com/repos/AlexGxZX/glow-desktop/releases?per_page=40")
             .set("Accept", "application/vnd.github+json")
             .call()
             .ok()?;
-        let v: Value = r.into_json().ok()?;
-        v.get("body")
-            .and_then(Value::as_str)
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
+        let list: Vec<Value> = r.into_json().ok()?;
+        let mut parts: Vec<(Vec<u64>, String)> = list
+            .iter()
+            .filter(|v| !v["draft"].as_bool().unwrap_or(false))
+            .filter_map(|v| {
+                let tag = v["tag_name"].as_str()?;
+                let k = ver_key(tag);
+                if k.is_empty() || k <= cur || k > new {
+                    return None;
+                }
+                let body = clean_notes(v["body"].as_str().unwrap_or(""));
+                if body.is_empty() {
+                    return None;
+                }
+                Some((k, format!("## {}\n{}", tag.trim_start_matches('v'), body)))
+            })
+            .collect();
+        parts.sort_by(|a, b| b.0.cmp(&a.0));
+        let text = parts
+            .into_iter()
+            .map(|p| p.1)
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        (!text.is_empty()).then_some(text)
     })
     .await
     .ok()
     .flatten()
+}
+
+/// Запасной вариант: текст из latest.json без служебных строк.
+pub fn clean_release_body(body: &str) -> String {
+    clean_notes(body)
 }

@@ -36,6 +36,26 @@ jobs:
       - name: Тесты
         run: npm test
 
+      # Описание релиза берётся из раздела «## X.Y.Z» в docs/CHANGELOG.md.
+      # Оно же попадает в latest.json — его Glow показывает в окне обновления.
+      - name: Описание релиза
+        id: notes
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          body=$(awk -v v="$v" '{sub(/\r$/,"")} /^## /{f=($2==v); next} f' docs/CHANGELOG.md)
+          if [ -z "$(printf '%s' "$body" | tr -d '[:space:]')" ]; then
+            echo "::warning::В docs/CHANGELOG.md нет раздела ## $v — допиши «Что нового» на странице релиза"
+            body="-"
+          fi
+          {
+            echo 'body<<GLOW_NOTES_EOF'
+            echo '## Что нового'
+            printf '%s\n\n' "$body"
+            echo 'Установщик — файл `…_x64-setup.exe` ниже. Если Glow уже стоит, он сам предложит обновиться.'
+            echo 'GLOW_NOTES_EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Сборка и черновик релиза
         uses: tauri-apps/tauri-action@v0
         env:
@@ -47,11 +67,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: Glow __VERSION__
-          releaseBody: |
-            ## Что нового
-            -
-
-            Установщик — файл `…_x64-setup.exe` ниже. Если Glow уже стоит, он сам предложит обновиться.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false
           args: --config src-tauri/tauri.release.conf.json

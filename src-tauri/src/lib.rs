@@ -561,10 +561,11 @@ async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
     let Some(u) = updater.check().await.map_err(|e| e.to_string())? else {
         return Ok(None);
     };
-    // Берём описание со страницы релиза: его правят после сборки, а latest.json остаётся старым.
-    let notes = match net::release_notes(u.version.clone()).await {
+    // Описания со страниц релизов (их правят после сборки, а latest.json остаётся старым),
+    // по всем версиям, которые пропущены с текущей.
+    let notes = match net::release_notes(u.current_version.clone(), u.version.clone()).await {
         Some(n) => n,
-        None => u.body.clone().unwrap_or_default(),
+        None => net::clean_release_body(u.body.as_deref().unwrap_or("")),
     };
     Ok(Some(UpdateInfo {
         version: u.version.clone(),
