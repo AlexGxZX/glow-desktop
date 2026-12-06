@@ -227,7 +227,7 @@ export function renderSettings(c) {
       ${row('Без пауз между треками', 'Следующий трек загружается заранее', tog('gapless', settings.gapless))}
       ${row('Плавный переход между треками', 'Кроссфейд: конец трека плавно перетекает в начало следующего. 0 — выключен', range('crossfade', 0, 12, 1, settings.crossfade, settings.crossfade ? settings.crossfade + ' с' : 'выкл'))}
       ${row('Громкость для файлов без ReplayGain', `Glow сам измерит громкость (как ReplayGain 2, −18 LUFS). Посчитано: ${Object.keys(meta.rgCalc || {}).length}`, `<button class="btn" data-cmd="rg-scan">${I.eq}${S.rgScan ? 'Остановить' : 'Посчитать все'}</button>`)}
-      ${row('Считать громкость при проигрывании', 'Для трека без ReplayGain громкость измеряется в фоне при первом запуске', tog('rgAuto', settings.rgAuto))}
+      ${row('Считать громкость при проигрывании', 'Для трека без ReplayGain громкость измеряется в фоне при первом запуске и применяется со следующего', tog('rgAuto', settings.rgAuto))}
       ${row('Продолжать похожими', 'Когда очередь кончилась — тот же исполнитель, жанр и любимые', tog('autoContinue', settings.autoContinue))}
       ${row('Продолжать с места', 'После перезапуска очередь и позиция восстанавливаются', tog('resume', settings.resume))}
     </div></div>

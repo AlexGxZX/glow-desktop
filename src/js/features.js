@@ -5,7 +5,7 @@ import { I } from './icons.js';
 import { openModal } from './dialogs.js';
 import { row } from './settings.js';
 import { renderSidebar } from './sidebar.js';
-import { S, curTrack, engine, favs, meta, saveMeta, settings } from './state.js';
+import { S, favs, meta, saveMeta, settings } from './state.js';
 import { $, UNKNOWN_ARTIST, baseName, esc, fileSrc, invoke, norm, toast, tracksWord } from './util.js';
 import { render } from './views.js';
 
@@ -226,7 +226,8 @@ export async function measureTrack(t) {
     meta.rgCalc[t.path] = db;
     t.rg_track = `${db} dB`;
     saveMeta();
-    if (curTrack() && curTrack().path === t.path) engine.setReplayGain(settings.replayGain, settings.rgPreamp || 0);
+    // Текущему треку громкость не меняем на ходу: иначе через пару секунд звук резко проседает.
+    // Измеренное значение сработает со следующего запуска трека.
   } catch (e) { console.warn('loudness', t.path, e); }
 }
 

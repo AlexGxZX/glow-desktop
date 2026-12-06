@@ -632,7 +632,7 @@ export const EN = {
  "Остановить": "Stop",
  "Посчитать все": "Measure all",
  "Считать громкость при проигрывании": "Measure loudness while playing",
- "Для трека без ReplayGain громкость измеряется в фоне при первом запуске": "For a track without ReplayGain, loudness is measured in the background the first time it plays",
+ "Для трека без ReplayGain громкость измеряется в фоне при первом запуске и применяется со следующего": "For a track without ReplayGain, loudness is measured in the background the first time it plays and applied from the next play",
  "Продолжать похожими": "Keep playing similar music",
  "Когда очередь кончилась — тот же исполнитель, жанр и любимые": "When the queue ends — the same artist, genre and favorites",
  "Продолжать с места": "Resume where you left off",
