@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use lofty::config::WriteOptions;
+use lofty::config::{ParseOptions, ParsingMode, WriteOptions};
 use lofty::picture::{Picture, PictureType};
 use lofty::prelude::*;
 use lofty::tag::{ItemKey, Tag};
@@ -68,6 +68,9 @@ pub struct Track {
     rg_album: String,
     folder: String,
     has_lyrics: bool,
+    /// Теги удалось прочитать. До 1.16.3 файлы с битой датой читались без тегов —
+    /// такие записи в кэше без этого флага перечитываются один раз.
+    tags_read: bool,
 }
 
 // ---------- Пути и утилиты ----------
@@ -321,6 +324,14 @@ fn save_cache(app: &AppHandle, tracks: &[Track]) {
 
 // ---------- Чтение тегов ----------
 
+/// Читать теги снисходительно: битый фрейм (например, год из двух цифр) пропускается,
+/// а не мешает открыть файл. При записи такой фрейм просто исчезает.
+fn read_tagged(p: &Path) -> lofty::error::Result<lofty::file::TaggedFile> {
+    lofty::probe::Probe::open(p)?
+        .options(ParseOptions::new().parsing_mode(ParsingMode::Relaxed))
+        .read()
+}
+
 fn write_cover(covers: &Path, key: &str, data: &[u8]) -> Option<String> {
     if data.len() < 64 {
         return None;
@@ -375,7 +386,8 @@ fn read_track(p: &Path, ps: &str, mtime: u64, size: u64, added: u64, covers: &Pa
         ..Default::default()
     };
 
-    if let Ok(tagged) = lofty::read_from_path(p) {
+    if let Ok(tagged) = read_tagged(p) {
+        t.tags_read = true;
         let props = tagged.properties();
         t.duration = props.duration().as_secs_f64();
         t.sample_rate = props.sample_rate().unwrap_or(0);
@@ -488,6 +500,7 @@ fn scan_blocking(app: &AppHandle, folders: Vec<String>, excluded: Vec<String>) -
             t.mtime == mtime
                 && t.size == size
                 && t.cover.as_ref().map_or(true, |c| Path::new(c).exists())
+                && (t.tags_read || !(t.artist.is_empty() && t.album.is_empty()))
         });
         if fresh {
             out.push(cached.unwrap().clone());
@@ -761,7 +774,7 @@ async fn read_lyrics(path: String) -> Option<String> {
     if let Ok(b) = fs::read(p.with_extension("lrc")) {
         return Some(decode_text(b));
     }
-    let tagged = lofty::read_from_path(p).ok()?;
+    let tagged = read_tagged(p).ok()?;
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
     tag.get_string(&ItemKey::Lyrics).map(|s| s.to_string())
 }
@@ -836,8 +849,7 @@ fn set_or_remove(tag: &mut Tag, key: ItemKey, v: &str) {
 
 fn write_tags_blocking(app: &AppHandle, path: &str, e: TagEdit) -> Result<Track, String> {
     let p = Path::new(path);
-    let mut tagged =
-        lofty::read_from_path(p).map_err(|err| format!("Не удалось открыть файл: {err}"))?;
+    let mut tagged = read_tagged(p).map_err(|err| format!("Не удалось открыть файл: {err}"))?;
     if tagged.primary_tag().is_none() {
         let tt = tagged.primary_tag_type();
         tagged.insert_tag(Tag::new(tt));
