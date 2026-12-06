@@ -6,8 +6,9 @@ import { I } from './icons.js';
 import { confirmModal } from './dialogs.js';
 import { t } from './i18n.js';
 import { scan, watchFolders } from './library.js';
-import { fmtSize, groupSyncItems, mergeLibraries } from './pure.js';
-import { S, saveSettings, settings } from './state.js';
+import { applyDataDoc, fmtSize, groupSyncItems, mergeLibraries, pcDataDoc } from './pure.js';
+import { renderSidebar } from './sidebar.js';
+import { S, favs, meta, saveMeta, saveSettings, settings } from './state.js';
 import { emptyHtml, viewHead } from './ui.js';
 import { $, $$, LANG, TAURI, esc, fmt, invoke, norm, plural, toast } from './util.js';
 import { render } from './views.js';
@@ -23,7 +24,7 @@ const MARK = { pc: 'ПК', phone: 'Телефон', both: 'Оба' };
 const Y = {
   info: null, hello: null, lib: null, loading: false, err: '',
   filter: 'all', group: 'artist', q: '', sel: new Set(), last: -1,
-  jobs: [], showQr: false, items: [], itemsFor: null, libFor: null, visible: [],
+  jobs: [], showQr: false, items: [], itemsFor: null, libFor: null, visible: [], dataBusy: false,
 };
 
 const uid = (it) => (it.pc ? `p:${it.pc.path}` : `r:${it.phone.id}`);
@@ -50,6 +51,46 @@ async function loadPhone() {
     Y.err = String(e);
   } finally {
     Y.loading = false;
+    redraw();
+  }
+}
+
+// ================= История, оценки, избранное, плейлисты =================
+
+/** Что пришло с другого устройства — одной строкой. */
+function dataSummary(n) {
+  const parts = [];
+  if (n.history) parts.push(`${t('в историю')} +${n.history}`);
+  if (n.favorites) parts.push(`${t('в избранное')} +${n.favorites}`);
+  if (n.ratings) parts.push(`${t('оценок')} ${n.ratings}`);
+  if (n.playlists || n.newPlaylists) parts.push(`${t('плейлистов')} ${n.playlists + n.newPlaylists}`);
+  return parts.length ? parts.join(', ') : t('нового нет');
+}
+
+/** Слить чужие данные в свои и показать результат. */
+function mergeData(doc) {
+  const n = applyDataDoc(doc || {}, S.tracks, meta, favs);
+  saveMeta();
+  renderSidebar();
+  if (onView()) redraw();
+  return n;
+}
+
+/** Обмен в обе стороны: забрать данные телефона, слить, отдать свои. Только для треков, что есть на обоих. */
+async function exchangeData() {
+  if (Y.dataBusy) return;
+  Y.dataBusy = true;
+  redraw();
+  try {
+    const remote = await invoke('sync_peer_data', { doc: null });
+    const n = mergeData(remote);
+    const res = await invoke('sync_peer_data', { doc: pcDataDoc(S.tracks, meta, favs) });
+    const phone = res && res.message ? res.message : '';
+    toast(`${t('ПК')}: ${dataSummary(n)}. ${t('Телефон')}: ${phone || t('готово')}`, 7000);
+  } catch (e) {
+    toast(`${t('Не удалось обменяться данными')}: ${e}`, 5000);
+  } finally {
+    Y.dataBusy = false;
     redraw();
   }
 }
@@ -203,6 +244,7 @@ function phoneCard() {
       <div class="caption${Y.err ? ' sy-err' : ''}">${status}</div>
       ${spaceHtml(h.free, h.total)}
       <div class="sy-btns"><button class="btn" data-sy="reload">${I.refresh}${t('Обновить')}</button>
+        <button class="btn" data-sy="data"${Y.dataBusy ? ' disabled' : ''}>${I.refresh}${t(Y.dataBusy ? 'Обмен…' : 'История и плейлисты')}</button>
         <button class="btn" data-sy="show-qr">${t('QR-код')}</button>
         <button class="btn" data-sy="forget">${t('Забыть телефон')}</button>
         <button class="btn" data-sy="off">${t('Выключить')}</button></div>`;
@@ -382,6 +424,7 @@ function bind(root) {
       case 'on': turnOn(); break;
       case 'off': turnOff(); break;
       case 'forget': forget(); break;
+      case 'data': exchangeData(); break;
       case 'reload': Y.lib = null; Y.err = ''; refreshInfo().then(loadPhone); break;
       case 'show-qr': Y.showQr = true; redraw(); break;
       case 'hide-qr': Y.showQr = false; redraw(); break;
@@ -421,6 +464,23 @@ export async function initSync() {
     toast(`${t('Телефон на связи')}: ${(e.payload && e.payload.name) || ''}`);
     redraw();
     loadPhone();
+  });
+  // Телефон просит наши данные (get) или прислал свои (merge).
+  TAURI.event.listen('sync-data', (e) => {
+    const { id, kind, body } = e.payload || {};
+    let doc;
+    try {
+      if (kind === 'get') doc = pcDataDoc(S.tracks, meta, favs);
+      else {
+        const n = mergeData(body);
+        const msg = dataSummary(n);
+        toast(`${t('Данные с телефона')}: ${msg}`, 6000);
+        doc = { ok: true, message: msg, ...n };
+      }
+    } catch (err) {
+      doc = { ok: false, error: String(err) };
+    }
+    invoke('sync_data_reply', { id, doc: JSON.stringify(doc) }).catch(() => {});
   });
   TAURI.event.listen('sync-changed', (e) => { if (e.payload === 'received') ensureGlowFolder(); scan(true); });
   if (settings.syncOn) {

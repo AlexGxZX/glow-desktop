@@ -263,3 +263,87 @@ export function fmtSize(b, en = false) {
   const n = i === 0 ? String(Math.round(v)) : v.toFixed(v < 10 ? 1 : 0);
   return `${en ? n : n.replace('.', ',')} ${u[i]}`;
 }
+
+// ================= Обмен данными с телефоном (/glow/v1/data) =================
+
+const baseName = (p) => String(p || '').split(/[\\/]/).pop();
+
+/**
+ * Документ данных ПК: история, оценки, избранное, счётчики и плейлисты.
+ * Треки — по короткому id документа со ссылкой (название, исполнитель, формат, длительность, имя, размер),
+ * получатель сам находит у себя тот же файл. Пути ПК наружу не уходят.
+ */
+export function pcDataDoc(tracks, meta, favs) {
+  const byPath = new Map((tracks || []).map((t) => [t.path, t]));
+  const ids = new Map();
+  const refs = {};
+  const id = (p) => {
+    let k = ids.get(p);
+    if (k) return k;
+    const t = byPath.get(p);
+    if (!t) return null;
+    k = String(ids.size + 1);
+    ids.set(p, k);
+    refs[k] = { title: t.title || '', artist: t.artist || '', album: t.album || '', duration: Math.round(t.duration || 0), size: t.size || 0, format: syncFormat(t), name: baseName(t.path) };
+    return k;
+  };
+  const obj = (o) => { const r = {}; for (const [p, v] of Object.entries(o || {})) { const k = id(p); if (k && v) r[k] = v; } return r; };
+  return {
+    api: 1, kind: 'glow-data', platform: 'pc',
+    favorites: [...(favs || [])].map(id).filter(Boolean),
+    ratings: obj(meta.ratings),
+    plays: obj(meta.plays),
+    history: (meta.history || []).slice(-3000).map((h) => ({ id: id(h.p), t: Math.floor(h.t) })).filter((h) => h.id),
+    playlists: (meta.playlists || []).map((p) => ({ name: p.name, tracks: (p.tracks || []).map(id).filter(Boolean) })),
+    tracks: refs,
+  };
+}
+
+/** Какие треки документа есть здесь: Map(id документа → свой трек). Правила — как у mergeLibraries. */
+export function matchDataDoc(doc, localTracks) {
+  const refs = Object.entries((doc && doc.tracks) || {}).map(([id, r]) => ({ ...r, id }));
+  const out = new Map();
+  for (const it of mergeLibraries(refs, localTracks || [])) if (it.pc && it.phone) out.set(String(it.pc.id), it.phone);
+  return out;
+}
+
+/**
+ * Слить документ телефона в данные ПК. Ничего не удаляется: избранное и плейлисты дополняются,
+ * оценки и счётчики — большее из двух, история — без повторов. Только для треков, что есть на обоих.
+ */
+export function applyDataDoc(doc, tracks, meta, favs) {
+  const m = matchDataDoc(doc, tracks);
+  const P = (id) => { const t = m.get(String(id)); return t ? t.path : null; };
+  const n = { matched: m.size, favorites: 0, ratings: 0, history: 0, playlists: 0, newPlaylists: 0 };
+  for (const id of doc.favorites || []) { const p = P(id); if (p && !favs.has(p)) { favs.add(p); n.favorites++; } }
+  meta.ratings = meta.ratings || {};
+  meta.plays = meta.plays || {};
+  for (const [id, v] of Object.entries(doc.ratings || {})) { const p = P(id); if (p && +v > (meta.ratings[p] || 0)) { meta.ratings[p] = Math.min(5, +v); n.ratings++; } }
+  for (const [id, v] of Object.entries(doc.plays || {})) { const p = P(id); if (p && +v > (meta.plays[p] || 0)) meta.plays[p] = +v; }
+  meta.history = meta.history || [];
+  const have = new Set(meta.history.map((h) => `${h.p}|${Math.floor(h.t)}`));
+  for (const h of doc.history || []) {
+    const p = P(h.id);
+    const t = Math.floor(+h.t || 0);
+    if (!p || !t || have.has(`${p}|${t}`)) continue;
+    have.add(`${p}|${t}`);
+    meta.history.push({ p, t });
+    n.history++;
+  }
+  meta.history.sort((a, b) => a.t - b.t);
+  if (meta.history.length > 5000) meta.history.splice(0, meta.history.length - 5000);
+  meta.playlists = meta.playlists || [];
+  for (const pl of doc.playlists || []) {
+    const name = String(pl.name || '').trim();
+    if (!name) continue;
+    const paths = (pl.tracks || []).map(P).filter(Boolean);
+    if (!paths.length) continue;
+    let mine = meta.playlists.find((x) => String(x.name).trim().toLowerCase() === name.toLowerCase());
+    if (!mine) { mine = { id: 'p' + Date.now().toString(36) + n.newPlaylists, name, tracks: [], created: Date.now() }; meta.playlists.push(mine); n.newPlaylists++; }
+    const hs = new Set(mine.tracks);
+    let added = false;
+    for (const p of paths) if (!hs.has(p)) { mine.tracks.push(p); hs.add(p); added = true; }
+    if (added) n.playlists++;
+  }
+  return n;
+}

@@ -17,6 +17,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -498,6 +499,7 @@ fn status_text(code: u16) -> &'static str {
         409 => "Conflict",
         413 => "Payload Too Large",
         415 => "Unsupported Media Type",
+        503 => "Service Unavailable",
         507 => "Insufficient Storage",
         _ => "Error",
     }
@@ -623,6 +625,20 @@ fn handle(app: &AppHandle, stream: TcpStream) -> io::Result<()> {
             io::copy(&mut f, &mut out)?;
             out.flush()
         }
+        // История, оценки, избранное и плейлисты живут в интерфейсе (JS) — спрашиваем его.
+        ("GET", "/glow/v1/data") => match ask_js(app, "get", Value::Null) {
+            Some(doc) => send_raw_json(&mut out, 200, &doc),
+            None => err_json(&mut out, 503, "busy"),
+        },
+        ("POST", "/glow/v1/data") => {
+            let Some(body) = read_json(&mut r, &req) else {
+                return err_json(&mut out, 400, "json");
+            };
+            match ask_js(app, "merge", body) {
+                Some(doc) => send_raw_json(&mut out, 200, &doc),
+                None => err_json(&mut out, 503, "busy"),
+            }
+        }
         ("PUT", "/glow/v1/file") => receive(app, &mut r, &mut out, &req),
         ("POST", "/glow/v1/delete") => {
             let Some(body) = read_json(&mut r, &req) else {
@@ -659,6 +675,67 @@ fn handle(app: &AppHandle, stream: TcpStream) -> io::Result<()> {
         }
         _ => err_json(&mut out, 404, "unknown"),
     }
+}
+
+// ---------- Данные (история, оценки, избранное, плейлисты) ----------
+
+/// Ожидающий ответа интерфейса запрос: id и канал для ответа.
+static DATA_WAIT: Mutex<Option<(u64, mpsc::Sender<String>)>> = Mutex::new(None);
+static NEXT_ASK: AtomicU64 = AtomicU64::new(1);
+
+/// Попросить интерфейс собрать (kind = get) или слить (kind = merge) данные. Ждём до 10 с.
+fn ask_js(app: &AppHandle, kind: &str, body: Value) -> Option<String> {
+    let id = NEXT_ASK.fetch_add(1, Ordering::SeqCst);
+    let (tx, rx) = mpsc::channel();
+    *DATA_WAIT.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, tx));
+    app.emit("sync-data", json!({ "id": id, "kind": kind, "body": body }))
+        .ok()?;
+    let res = rx.recv_timeout(Duration::from_secs(10)).ok();
+    let mut w = DATA_WAIT.lock().unwrap_or_else(|e| e.into_inner());
+    if matches!(&*w, Some((i, _)) if *i == id) {
+        *w = None;
+    }
+    res
+}
+
+/// Ответ интерфейса на `sync-data`: JSON-строка.
+#[tauri::command]
+pub fn sync_data_reply(id: u64, doc: String) {
+    let w = DATA_WAIT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((i, tx)) = &*w {
+        if *i == id {
+            let _ = tx.send(doc);
+        }
+    }
+}
+
+fn send_raw_json(s: &mut TcpStream, code: u16, body: &str) -> io::Result<()> {
+    send_head(
+        s,
+        code,
+        "application/json; charset=utf-8",
+        body.len() as u64,
+        "",
+    )?;
+    s.write_all(body.as_bytes())?;
+    s.flush()
+}
+
+/// Данные телефона (GET) или отправка своих на слияние (POST, тело — документ).
+#[tauri::command]
+pub async fn sync_peer_data(app: AppHandle, doc: Option<Value>) -> Result<Value, String> {
+    blocking(move || {
+        let (base, auth) = peer_base(&app)?;
+        let url = format!("{}/data", base);
+        let resp = match doc {
+            Some(d) => agent().post(&url).set("Authorization", &auth).send_json(d),
+            None => agent().get(&url).set("Authorization", &auth).call(),
+        };
+        resp.map_err(net_err)?
+            .into_json::<Value>()
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Телефон присылает файл: кладём в Glow/Исполнитель/Альбом.

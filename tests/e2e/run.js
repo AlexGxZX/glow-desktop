@@ -405,6 +405,11 @@ await scenario('синхронизация: обе медиатеки и отп�
   const jobs = await pg.evaluate(() => window.__glowJobs);
   check(jobs && jobs.length === 4 && jobs.every((j) => j.kind === 'send'), `заданий: ${jobs && jobs.length}`);
   check(await pg.$$eval('.sy-job', (r) => r.length) === 4, 'очередь не показана');
+  await pg.click('[data-sy="data"]');
+  await sleep(400);
+  const sent = await pg.evaluate(() => window.__glowDataSent);
+  check(sent && sent.kind === 'glow-data' && sent.favorites.length >= 1 && sent.playlists.some((p) => p.name === 'С телефона'), 'данные не слились или не ушли на телефон');
+  check(!JSON.stringify(sent).includes(':\\\\'), 'в данных для телефона пути ПК');
   await pg.screenshot({ path: path.join(shots, 'sync.png') });
 });
 

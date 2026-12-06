@@ -105,6 +105,24 @@ http.createServer(async (req, res) => {
     saveMeta();
     return json(res, 200, { deleted, failed, pending: [] });
   }
+  // Обмен данными: имитатор отдаёт «избранное» и одно прослушивание первого трека, присланное сохраняет в glow-data.json.
+  if (req.method === 'GET' && route === '/glow/v1/data') {
+    const lib = library();
+    const tracks = {};
+    for (const t of lib) tracks[t.id] = { title: t.title, artist: t.artist, album: t.album, duration: t.duration, size: t.size, format: t.format, name: t.name };
+    const first = lib[0];
+    return json(res, 200, {
+      api: 1, kind: 'glow-data', platform: 'test', tracks,
+      favorites: first ? [first.id] : [], ratings: first ? { [first.id]: 5 } : {}, plays: {},
+      history: first ? [{ id: first.id, t: Math.floor(Date.now() / 1000) }] : [],
+      playlists: first ? [{ name: 'С телефона', tracks: [first.id] }] : [],
+    });
+  }
+  if (req.method === 'POST' && route === '/glow/v1/data') {
+    const doc = await readJson(req);
+    fs.writeFileSync(path.join(root, 'glow-data.json'), JSON.stringify(doc, null, 1));
+    return json(res, 200, { ok: true, message: `принято: история ${(doc.history || []).length}, плейлистов ${(doc.playlists || []).length}` });
+  }
   json(res, 404, { error: 'unknown' });
 }).listen(PORT, '0.0.0.0', async () => {
   console.log(`Телефон-имитатор: порт ${PORT}, папка ${root}`);

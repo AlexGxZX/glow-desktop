@@ -978,5 +978,14 @@ export const EN = {
  "Выключена": "Off",
  "Когда телефон будет на связи, здесь появятся обе медиатеки с пометками: ПК, телефон или оба. Отметь треки и выбери, куда их скопировать или где удалить.": "When the phone is connected, both libraries appear here, marked PC, phone or both. Select tracks and choose where to copy or delete them.",
  "Ссылка скопирована": "Link copied",
- "Телефон на связи": "Phone connected"
+ "Телефон на связи": "Phone connected",
+ "в историю": "to history",
+ "в избранное": "to favorites",
+ "оценок": "ratings",
+ "плейлистов": "playlists",
+ "нового нет": "nothing new",
+ "Не удалось обменяться данными": "Couldn't exchange data",
+ "Обмен…": "Exchanging…",
+ "История и плейлисты": "History & playlists",
+ "Данные с телефона": "Data from the phone"
 };

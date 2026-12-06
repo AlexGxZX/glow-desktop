@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeLibraries, groupSyncItems, syncKey, fmtSize } from '../../src/js/pure.js';
+import { mergeLibraries, groupSyncItems, syncKey, fmtSize, pcDataDoc, applyDataDoc } from '../../src/js/pure.js';
 
 const pc = (path, title, artist, duration = 200, extra = {}) => ({ path, title, artist, album: 'A', duration, format: path.split('.').pop().toUpperCase(), size: 100, ...extra });
 const ph = (id, name, title, artist, duration = 200) => ({ id, name, title, artist, album: 'A', duration, format: name.split('.').pop().toUpperCase(), size: 100 });
@@ -50,4 +50,29 @@ test('синхронизация: без тегов и длительности 
 test('синхронизация: неизвестная длительность не мешает совпадению по тегам', () => {
   const m = mergeLibraries([pc('C:\\M\\a.mp3', 'Свет', 'Mira', 200)], [ph('1', 'b.mp3', 'Свет', 'Mira', 0)]);
   assert.equal(m[0].where, 'both');
+});
+
+test('данные: документ ПК без путей, обмен только для треков на обоих', () => {
+  const tracks = [pc('C:\\M\\a.mp3', 'Свет', 'Mira'), pc('C:\\M\\b.mp3', 'Тьма', 'Mira')];
+  const meta = { ratings: { 'C:\\M\\a.mp3': 4 }, plays: {}, history: [{ p: 'C:\\M\\a.mp3', t: 1000 }], playlists: [{ name: 'Дорога', tracks: ['C:\\M\\a.mp3'] }] };
+  const doc = pcDataDoc(tracks, meta, new Set(['C:\\M\\b.mp3']));
+  assert.ok(!JSON.stringify(doc).includes('C:'));
+  assert.equal(Object.keys(doc.tracks).length, 2);
+  // Телефон: тот же «Свет», а «Тьмы» нет.
+  const phoneDoc = {
+    tracks: { 7: { title: 'Свет', artist: 'Mira', format: 'MP3', duration: 201, name: 'a.mp3', size: 100 }, 8: { title: 'Нет', artist: 'X', format: 'MP3', duration: 100, name: 'z.mp3' } },
+    favorites: ['7', '8'], ratings: { 7: 5 }, history: [{ id: '7', t: 1000 }, { id: '7', t: 2000 }, { id: '8', t: 3000 }],
+    playlists: [{ name: 'дорога', tracks: ['7', '8'] }, { name: 'Новый', tracks: ['7'] }],
+  };
+  const favs = new Set();
+  const n = applyDataDoc(phoneDoc, tracks, meta, favs);
+  assert.equal(n.matched, 1);
+  assert.deepEqual([...favs], ['C:\\M\\a.mp3']);
+  assert.equal(meta.ratings['C:\\M\\a.mp3'], 5);
+  assert.equal(meta.history.length, 2);
+  assert.equal(n.newPlaylists, 1);
+  assert.equal(meta.playlists.length, 2);
+  // Повторный обмен ничего не дублирует.
+  const again = applyDataDoc(phoneDoc, tracks, meta, favs);
+  assert.equal(again.history + again.favorites + again.newPlaylists + again.playlists, 0);
 });

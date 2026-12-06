@@ -75,6 +75,10 @@
             { id: 'a3', name: 'Только на телефоне.mp3', title: 'Только на телефоне', artist: 'Phone Band', album: 'Mobile', duration: 200, size: 8e6, format: 'MP3' }];
           if (cmd === 'sync_queue') { window.__glowJobs = args.jobs; const q = args.jobs.map((j, i) => ({ ...j, id: i + 1, done: j.size / 2, state: i ? 'wait' : 'run', error: '' })); setTimeout(() => window.__glowEmit('sync-queue', q), 50); return q; }
           if (cmd === 'sync_peer_delete') return { deleted: args.ids, failed: [], pending: [] };
+          if (cmd === 'sync_peer_data') {
+            if (args.doc) { window.__glowDataSent = args.doc; return { ok: true, message: 'в историю +1' }; }
+            return { tracks: { 7: { title: tracks[0].title, artist: tracks[0].artist, format: 'FLAC', duration: 12, name: '1.flac', size: 3e7 } }, favorites: ['7'], ratings: { 7: 5 }, history: [{ id: '7', t: 1700000000 }], playlists: [{ name: 'С телефона', tracks: ['7'] }] };
+          }
           return null;
         }
         if (cmd === 'read_lyrics') return byPath.get(args.path)?.has_lyrics ? lrc : null;

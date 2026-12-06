@@ -1336,7 +1336,9 @@ pub fn run() {
             sync::sync_queue,
             sync::sync_cancel,
             sync::sync_clear_done,
-            sync::sync_jobs
+            sync::sync_jobs,
+            sync::sync_data_reply,
+            sync::sync_peer_data
         ])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Glow");
