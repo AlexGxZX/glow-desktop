@@ -226,9 +226,16 @@ export function mergeLibraries(pcTracks, phoneTracks) {
       format: syncFormat(t), duration: t.duration || 0, size: t.size || 0, pc: pc || null, phone: phone || null, where,
     };
   };
+  // Запасной признак того же файла: имя и размер совпадают байт в байт (если тегов или длительности нет).
+  const fname = (x) => String(x.name || x.path || '').replace(/^.*[\\/]/, '').toLowerCase();
+  const byFile = new Map();
+  for (const p of phoneTracks || []) if (p.size) byFile.set(`${fname(p)}|${p.size}`, p);
+  // Длительность 0 — неизвестна, по ней не отсекаем.
+  const close = (a, b) => !a || !b || Math.abs(a - b) <= 2;
   for (const t of pcTracks || []) {
     const cands = byKey.get(syncKey(t)) || [];
-    const m = cands.find((p) => !used.has(p) && Math.abs((p.duration || 0) - (t.duration || 0)) <= 2);
+    let m = cands.find((p) => !used.has(p) && close(p.duration, t.duration));
+    if (!m && t.size) { const f = byFile.get(`${fname(t)}|${t.size}`); if (f && !used.has(f)) m = f; }
     if (m) used.add(m);
     out.push(item(t, m || null));
   }

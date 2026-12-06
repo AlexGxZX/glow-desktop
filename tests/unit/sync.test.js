@@ -40,3 +40,14 @@ test('синхронизация: группировка и размер', () =>
   assert.equal(fmtSize(1536, true), '1.5 KB');
   assert.equal(fmtSize(500), '500 Б');
 });
+
+test('синхронизация: без тегов и длительности тот же файл узнаётся по имени и размеру', () => {
+  const m = mergeLibraries([pc('C:\\M\\01 Song.mp3', 'Песня', 'Группа', 200, { size: 5000 })], [{ id: '1', name: '01 song.mp3', title: '01 Song', artist: '', duration: 0, size: 5000, format: 'MP3' }]);
+  assert.equal(m.length, 1);
+  assert.equal(m[0].where, 'both');
+});
+
+test('синхронизация: неизвестная длительность не мешает совпадению по тегам', () => {
+  const m = mergeLibraries([pc('C:\\M\\a.mp3', 'Свет', 'Mira', 200)], [ph('1', 'b.mp3', 'Свет', 'Mira', 0)]);
+  assert.equal(m[0].where, 'both');
+});
