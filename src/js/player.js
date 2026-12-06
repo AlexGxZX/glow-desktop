@@ -529,7 +529,10 @@ export function updateLyricsLine(force = false) {
     const el = box.querySelector(`[data-li="${i}"]`);
     if (el) {
       el.classList.add('cur');
-      box.scrollTop = el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2;
+      // Положение строки считаем от самого окна текста: offsetTop отсчитывается от другого
+      // предка, и в раскладках, где над текстом стоит название (Журнал), строка улетала из виду.
+      const dy = el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      box.scrollTop = box.scrollTop + dy - box.clientHeight / 2 + el.offsetHeight / 2;
     } else if (i < 0) box.scrollTop = 0;
   }
   karaoke(box, i, engine.time);
