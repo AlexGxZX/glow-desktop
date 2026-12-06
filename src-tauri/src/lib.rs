@@ -949,6 +949,20 @@ async fn pick_cover(app: AppHandle) -> Option<String> {
         .map(|p| p.to_string())
 }
 
+/// Сохранить картинку (вставленную из буфера обмена) в папку обложек и вернуть путь.
+#[tauri::command]
+async fn save_cover_bytes(app: AppHandle, data: Vec<u8>) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if data.len() > 20 * 1024 * 1024 {
+            return None;
+        }
+        write_cover(&cover_dir(&app), &hash_bytes(&data), &data)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// Все .lrc в папке с текстами (с подпапками) — для автопоиска текстов по имени.
 #[tauri::command]
 async fn list_lrc(folder: String) -> Vec<String> {
@@ -1294,6 +1308,7 @@ pub fn run() {
             pick_image,
             write_tags,
             pick_cover,
+            save_cover_bytes,
             store_read_all,
             store_write,
             store_delete,

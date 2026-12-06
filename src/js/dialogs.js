@@ -145,6 +145,35 @@ export function fileInfo(t) {
  * для альбома — общие поля, которые записываются во все его треки.
  * Всё пишется прямо в файлы, поэтому видно и в других плеерах.
  */
+// Буфер обложек внутри Glow: путь к картинке, скопированной в окне «Название и обложка».
+let coverClip = null;
+
+/** Картинка из буфера Windows → JPEG до 1500 px в папке обложек. Возвращает путь или null. */
+async function saveClipboardImage(blob) {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, 1500 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k));
+  c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close && bmp.close();
+  const out = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+  if (!out) return null;
+  const data = Array.from(new Uint8Array(await out.arrayBuffer()));
+  return invoke('save_cover_bytes', { data });
+}
+
+/** Прочитать картинку из буфера Windows (без Ctrl+V). null — картинки нет или нет доступа. */
+async function systemClipboardImage() {
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find((x) => x.startsWith('image/'));
+      if (type) return await saveClipboardImage(await item.getType(type));
+    }
+  } catch { /* нет доступа к буферу */ }
+  return null;
+}
+
 export function tagEditor(tracks, album = false) {
   tracks = tracks.filter((t) => !t.missing);
   if (!tracks.length) return;
@@ -162,6 +191,10 @@ export function tagEditor(tracks, album = false) {
       <div class="tg-cover-col">
         <button class="tg-cover" id="tg-cover" title="Выбрать картинку">${coverHtml(t.cover, true)}<span class="tg-cover-hint">${I.edit}Сменить</span></button>
         <button class="btn-text" id="tg-online">${I.globe}Найти в интернете</button>
+        <div class="tg-clip">
+          <button class="btn-text" id="tg-copy" title="Запомнить обложку, чтобы вставить её в другой трек">Копировать</button>
+          <button class="btn-text" id="tg-paste" title="Вставить обложку, скопированную в Glow. Картинку из буфера Windows — Ctrl+V">Вставить</button>
+        </div>
         <button class="btn-text" id="tg-nocover">Убрать обложку</button>
       </div>
       <div class="tg-fields">${fields}</div>
@@ -169,6 +202,32 @@ export function tagEditor(tracks, album = false) {
     <div class="caption" style="margin-top:14px">Изменения записываются в теги ${album ? 'всех файлов альбома' : 'файла'}: новое название и обложку увидят Проводник, телефон и другие плееры.</div>
     <div class="modal-foot"><button class="btn" data-close>Отмена</button><button class="btn primary" id="tg-save">${I.check}Сохранить</button></div>`, { wide: true });
   const el = m.el;
+  const showCover = (p) => {
+    newCover = p; removeCover = false;
+    $('#tg-cover', el).innerHTML = `${coverHtml(p, true)}<span class="tg-cover-hint">${I.edit}Сменить</span>`;
+  };
+  $('#tg-copy', el).addEventListener('click', () => {
+    const cur = removeCover ? null : (newCover || t.cover);
+    if (!cur) { toast('Здесь нет обложки — копировать нечего'); return; }
+    coverClip = cur;
+    toast('Обложка скопирована. Открой другой трек и нажми «Вставить»');
+  });
+  $('#tg-paste', el).addEventListener('click', async () => {
+    if (coverClip) { showCover(coverClip); return; }
+    const p = await systemClipboardImage();
+    if (p) showCover(p);
+    else toast('Буфер пуст: нажми «Копировать» у другого трека или скопируй картинку и нажми Ctrl+V', 5000);
+  });
+  // Ctrl+V в окне: картинка из буфера Windows. Текст в поля вставляется как обычно.
+  const onPaste = async (ev) => {
+    if (!document.contains(el)) { document.removeEventListener('paste', onPaste); return; }
+    const item = [...(ev.clipboardData?.items || [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+    if (!item) return;
+    ev.preventDefault();
+    const p = await saveClipboardImage(item.getAsFile()).catch(() => null);
+    if (p) showCover(p); else toast('Не удалось вставить картинку');
+  };
+  document.addEventListener('paste', onPaste);
   $('#tg-cover', el).addEventListener('click', async () => {
     const p = await invoke('pick_cover').catch(() => null);
     if (!p) return;
