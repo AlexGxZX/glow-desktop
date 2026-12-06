@@ -73,6 +73,13 @@
 - Режим «Без интернета» — Glow не выходит в сеть совсем.
 - Редактор тегов и обложек, которые видят и Проводник, и другие плееры.
 
+**Синхронизация с телефоном (1.15, бета)**
+- Обе медиатеки, ПК и телефона, в одном списке с пометками «ПК», «Телефон» или «Оба». MP3 и FLAC одной песни — разные файлы.
+- Сам выбираешь, что скопировать на телефон или на ПК и что где удалить: группировка, выбор целых групп, очередь передачи, свободное место.
+- Только домашняя Wi-Fi сеть, без интернета и облака. Телефон связывается по QR-коду. Ничего не копируется и не удаляется само.
+- Скачанное ложится в отдельную папку `Музыка/Glow/Исполнитель/Альбом`, твои папки Glow не трогает. Удаление на ПК — только в корзину.
+- Телефонная часть появится в Glow для Android 2.0. Протокол — [docs/SYNC-PROTOCOL.md](docs/SYNC-PROTOCOL.md).
+
 **Язык** — русский и английский интерфейс.
 
 **Windows**
@@ -85,7 +92,7 @@
 
 ## Скоро
 
-- **2.0 — Glow как экосистема:** ПК и телефон — одна медиатека с передачей музыки по Wi-Fi, звуковое ядро на Rust со всеми форматами и настоящим «без пауз».
+- **2.0 — Glow как экосистема:** экран синхронизации на телефоне, общие история, оценки и плейлисты для треков на обоих устройствах, звуковое ядро на Rust со всеми форматами и настоящим «без пауз».
 
 Подробнее — в [планах](docs/ROADMAP.md).
 
@@ -128,11 +135,13 @@ src/                интерфейс: HTML, CSS, JavaScript без сборщ�
   js/audio.js       звуковой движок: Web Audio, эквалайзер, ReplayGain, кроссфейд
   js/theme.js       стили и палитры Material 3
   js/editor.js      редактор своего стиля
+  js/sync.js        экран синхронизации с телефоном
   …                 sidebar, settings, dialogs, handlers, features, smart, updates
 src-tauri/          Rust (Tauri 2)
   src/lib.rs        сканер, теги (lofty), протокол stream://, хранилище, обновления
   src/desktop.rs    трей, горячие клавиши, панель задач, слежение за папками
-tests/              юнит- и сквозные тесты
+  src/sync.rs       синхронизация с телефоном: сервер в Wi-Fi сети, очередь передачи, QR
+tests/              юнит- и сквозные тесты, sync/fake-phone.js — «телефон-имитатор»
 ```
 
 Glow — часть экосистемы: есть версия для Android (Kotlin, Jetpack Compose, Media3), плейлисты и оценки переносятся между ними через файл `.glowsync`.
@@ -145,6 +154,6 @@ Glow — часть экосистемы: есть версия для Android (
 
 Player-screen scenes replace the cover with a glowing vinyl record, a cassette, an LED matrix, liquid light or a glowing planet. The interface is available in English and Russian (Settings → Look → Language). Online extras: synced lyrics from LRCLIB, cover search, Last.fm and ListenBrainz scrobbling, Discord status.
 
-Built with Tauri 2 and Rust; the UI is plain HTML/CSS/JS. Coming in 2.0: one shared library between the PC and Android apps over Wi-Fi and a Rust audio engine. See the [roadmap](docs/ROADMAP.md).
+Built with Tauri 2 and Rust; the UI is plain HTML/CSS/JS. New in 1.15 (beta): a Sync screen that shows the PC and phone libraries side by side (marked PC / phone / both) and lets you copy or delete tracks on either device over home Wi-Fi, paired with a QR code; downloads go to Music/Glow. The Android side arrives in Glow for Android 2.0. Coming in 2.0: shared history, ratings and playlists, and a Rust audio engine. See the [roadmap](docs/ROADMAP.md).
 
 Download the installer from [Releases](../../releases/latest). To build from source: `npm install && npm run build`.

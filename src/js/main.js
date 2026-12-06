@@ -19,6 +19,7 @@ import { render } from './views.js';
 import { checkUpdates } from './updates.js';
 import { initOnline } from './online.js';
 import { initDrop } from './collection.js';
+import { initSync } from './sync.js';
 
 // Перевод интерфейса включается до первой отрисовки.
 initI18n();
@@ -180,6 +181,7 @@ export async function init() {
   invoke('set_ui_lang', { lang: LANG }).catch(() => {});
   initOnline();
   initDrop();
+  initSync();
   startTimeStyle();
   if (settings.scanOnStart && settings.folders.length) scan();
   else setTimeout(() => relinkDialog(false), 800);

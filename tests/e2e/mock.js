@@ -63,6 +63,20 @@
         if (cmd === 'write_folder_image') return args.folder + '\\folder.jpg';
         if (cmd === 'check_update') return sessionStorage.getItem('fakeUpdate') ? { version: '9.9.9', current: '1.13.0', notes: 'Тестовое обновление\n— пункт', date: '' } : null;
         if (cmd === 'install_update') { window.__glowEmit('update-progress', 0.5); return null; }
+        if (cmd.startsWith('sync_')) {
+          const on = sessionStorage.getItem('syncOn');
+          const info = { running: !!on, ip: '192.168.1.5', port: 47631, token: 'x', link: 'glow://pair?v=1', qr: '<svg viewBox="0 0 4 4"><rect width="4" height="4" fill="#fff"/><path d="M1 1h2v2h-2z"/></svg>', name: 'DESKTOP-TEST', peer: on ? { name: 'Redmi Note', host: '192.168.1.7', port: 47632, platform: 'android' } : null, glow_dir: 'C:\\Users\\User\\Music\\Glow', free: 2e11, total: 5e11, error: '' };
+          if (cmd === 'sync_start') { sessionStorage.setItem('syncOn', '1'); return { ...info, running: true, peer: info.peer || { name: 'Redmi Note', host: '192.168.1.7', port: 47632, platform: 'android' } }; }
+          if (cmd === 'sync_status') return info;
+          if (cmd === 'sync_peer_hello') return { name: 'Redmi Note', platform: 'android', free: 8e9, total: 1.28e11 };
+          if (cmd === 'sync_peer_library') return [
+            { id: 'a1', name: '1.flac', title: tracks[0].title, artist: tracks[0].artist, album: tracks[0].album, duration: 12, size: 3e7, format: 'FLAC' },
+            { id: 'a2', name: 'x.mp3', title: tracks[0].title, artist: tracks[0].artist, album: tracks[0].album, duration: 12, size: 9e6, format: 'MP3' },
+            { id: 'a3', name: 'Только на телефоне.mp3', title: 'Только на телефоне', artist: 'Phone Band', album: 'Mobile', duration: 200, size: 8e6, format: 'MP3' }];
+          if (cmd === 'sync_queue') { window.__glowJobs = args.jobs; const q = args.jobs.map((j, i) => ({ ...j, id: i + 1, done: j.size / 2, state: i ? 'wait' : 'run', error: '' })); setTimeout(() => window.__glowEmit('sync-queue', q), 50); return q; }
+          if (cmd === 'sync_peer_delete') return { deleted: args.ids, failed: [], pending: [] };
+          return null;
+        }
         if (cmd === 'read_lyrics') return byPath.get(args.path)?.has_lyrics ? lrc : null;
         return null;
       },

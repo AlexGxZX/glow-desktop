@@ -28,6 +28,7 @@ use tauri_plugin_dialog::DialogExt;
 
 mod desktop;
 mod net;
+mod sync;
 
 const AUDIO_EXT: &[&str] = &[
     "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "webm",
@@ -1324,7 +1325,18 @@ pub fn run() {
             net::cover_url_for,
             net::read_tracks,
             net::trash_file,
-            net::open_url
+            net::open_url,
+            sync::sync_status,
+            sync::sync_start,
+            sync::sync_stop,
+            sync::sync_forget,
+            sync::sync_peer_hello,
+            sync::sync_peer_library,
+            sync::sync_peer_delete,
+            sync::sync_queue,
+            sync::sync_cancel,
+            sync::sync_clear_done,
+            sync::sync_jobs
         ])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Glow");

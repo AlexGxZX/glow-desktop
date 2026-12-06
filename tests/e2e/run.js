@@ -381,6 +381,33 @@ await scenario('итоги года', async (pg) => {
   await pg.screenshot({ path: path.join(shots, 'wrapped.png'), fullPage: false });
 }, { init: "sessionStorage.setItem('seedHistory', '1');" });
 
+await scenario('синхронизация: обе медиатеки и отправка на телефон', async (pg) => {
+  await pg.click('#sidebar [data-view="sync"]');
+  await sleep(200);
+  check(/Включить синхронизацию/.test(await pg.textContent('#content')), 'нет кнопки включения');
+  await pg.click('[data-sy="on"]');
+  await sleep(400);
+  const txt = await pg.textContent('#content');
+  check(/Redmi Note/.test(txt), 'телефон не показан');
+  const marks = await pg.$$eval('.sy-mark', (els) => els.map((e) => e.textContent));
+  check(marks.filter((m) => m === 'Оба').length === 1, `«Оба»: ${marks.filter((m) => m === 'Оба').length}`);
+  check(marks.filter((m) => m === 'Телефон').length === 2, 'MP3 той же песни должен считаться отдельным файлом');
+  await pg.click('[data-syf="phone"]');
+  await pg.click('.sy-ghead');
+  await sleep(100);
+  check(/Выбрано: 1/.test(await pg.textContent('#sy-bar')), 'группа не выделилась');
+  await pg.click('[data-sy="unselect"]');
+  await pg.click('[data-syf="pc"]');
+  await pg.click('.sy-row[data-i="0"]');
+  await pg.click('.sy-row[data-i="3"]', { modifiers: ['Shift'] });
+  await pg.click('[data-sy="to-phone"]');
+  await sleep(200);
+  const jobs = await pg.evaluate(() => window.__glowJobs);
+  check(jobs && jobs.length === 4 && jobs.every((j) => j.kind === 'send'), `заданий: ${jobs && jobs.length}`);
+  check(await pg.$$eval('.sy-job', (r) => r.length) === 4, 'очередь не показана');
+  await pg.screenshot({ path: path.join(shots, 'sync.png') });
+});
+
 await scenario('английский интерфейс', async (pg) => {
   const leftovers = async () => pg.evaluate(() => {
     const skip = '.row, .r-album, .r-title, .r-sub, .card-title, .lyrics, #pb-title, #pb-artist, .now-title, .now-artist, .sh-title, [data-noi18n], textarea, .nav-pin, .vh-meta, .display, .chip, .card, .rl-path, .dupe-path, .field, .lrow';
@@ -402,7 +429,7 @@ await scenario('английский интерфейс', async (pg) => {
     await sleep(150);
     (await leftovers()).forEach((x) => bad.add(x));
   }
-  for (const v of ['albums', 'artists', 'genres', 'folders', 'favorites', 'history', 'stats', 'wrapped']) {
+  for (const v of ['albums', 'artists', 'genres', 'folders', 'favorites', 'history', 'stats', 'wrapped', 'sync']) {
     await pg.click(`#sidebar [data-view="${v}"]`);
     await sleep(150);
     (await leftovers()).forEach((x) => bad.add(x));

@@ -8,12 +8,13 @@ import { S, SORTS, favs, meta, settings, sortTracks, stub, track } from './state
 import { albumCard, artistCard, emptyHtml, folderArt, folderCard, folderName, listMeta, mountList, viewHead } from './ui.js';
 import { $, $$, LOCALE, UNKNOWN_ARTIST, esc, fmtLong, norm, plural, tracksWord } from './util.js';
 import { renderDupes, renderWrapped } from './collection.js';
+import { renderSync } from './sync.js';
 
 // ================= Навигация =================
 
 export const VIEW_TITLES = {
   tracks: 'Треки', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
-  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года',
+  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация',
 };
 export const SMART = {
   recent: 'Недавно добавленные', most: 'Часто слушаю', rated: 'Лучшие по оценкам', forgotten: 'Давно не слушал',
@@ -47,7 +48,7 @@ export function render(scroll = 0) {
   S.viewList = [];
   const v = S.view;
   const libEmpty = !S.tracks.length;
-  if (libEmpty && !['settings', 'playlist', 'stats'].includes(v.name)) {
+  if (libEmpty && !['settings', 'playlist', 'stats', 'sync'].includes(v.name)) {
     c.innerHTML = S.scanning
       ? emptyHtml('refresh', 'Сканирую музыку…', 'Это первое сканирование, дальше будет быстрее.')
       : emptyHtml('folder', 'Добавь папку с музыкой', 'Glow найдёт треки, обложки и теги во всех вложенных папках.',
@@ -240,6 +241,7 @@ export const VIEWS = {
   settings(c) { renderSettings(c); },
   dupes(c) { renderDupes(c); },
   wrapped(c, year) { renderWrapped(c, year); },
+  sync(c) { renderSync(c); },
 };
 
 export function whenText(ts) {

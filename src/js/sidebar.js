@@ -25,6 +25,7 @@ export const BUILTIN_NAV = {
   history: ['history', null, 'История', 'history'],
   stats: ['stats', null, 'Статистика', 'stats'],
   wrapped: ['wrapped', null, 'Итоги года', 'star'],
+  sync: ['sync', null, 'Синхронизация', 'phone'],
   'smart:recent': ['smart', 'recent', 'Недавно добавленные', 'smart'],
   'smart:most': ['smart', 'most', 'Часто слушаю', 'smart'],
   'smart:rated': ['smart', 'rated', 'Лучшие по оценкам', 'smart'],
@@ -37,7 +38,7 @@ export function defaultSidebar(mode = 'full') {
   return {
     mode,
     groups: [
-      g('lib', 'Медиатека', ['tracks', 'albums', 'artists', 'genres', 'folders']),
+      g('lib', 'Медиатека', ['tracks', 'albums', 'artists', 'genres', 'folders', 'sync']),
       g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped']),
       g('smart', 'Подборки', ['smart:recent', 'smart:most', 'smart:rated', 'smart:forgotten']),
       { id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] },

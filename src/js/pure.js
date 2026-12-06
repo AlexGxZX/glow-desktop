@@ -193,3 +193,66 @@ export function computeWrapped(history, byPath, year) {
     discovery,
   };
 }
+
+// ================= Синхронизация с телефоном =================
+
+/** Формат по расширению или полю format: «FLAC», «MP3». */
+export const syncFormat = (t) => String(t.format || String(t.name || t.path || '').split('.').pop() || '').toUpperCase();
+
+/** Ключ сверки: формат + исполнитель + название. MP3 и FLAC одной песни — разные ключи. */
+export function syncKey(t) {
+  return `${syncFormat(t)}|${normTitle(t.artist)}|${normTitle(t.title || String(t.name || t.path || '').replace(/^.*[\\/]/, ''))}`;
+}
+
+/**
+ * Свести медиатеки ПК и телефона в один список.
+ * «На обоих» — тот же формат, теги и длительность (±2 с). Остальное — только там, где лежит.
+ * Возвращает [{ key, title, artist, album, format, duration, size, pc, phone, where }].
+ */
+export function mergeLibraries(pcTracks, phoneTracks) {
+  const byKey = new Map();
+  for (const p of phoneTracks || []) {
+    const k = syncKey(p);
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(p);
+  }
+  const out = [];
+  const used = new Set();
+  const item = (pc, phone) => {
+    const t = pc || phone;
+    const where = pc && phone ? 'both' : pc ? 'pc' : 'phone';
+    return {
+      key: syncKey(t), title: t.title || t.name || '', artist: t.artist || '', album: t.album || '',
+      format: syncFormat(t), duration: t.duration || 0, size: t.size || 0, pc: pc || null, phone: phone || null, where,
+    };
+  };
+  for (const t of pcTracks || []) {
+    const cands = byKey.get(syncKey(t)) || [];
+    const m = cands.find((p) => !used.has(p) && Math.abs((p.duration || 0) - (t.duration || 0)) <= 2);
+    if (m) used.add(m);
+    out.push(item(t, m || null));
+  }
+  for (const p of phoneTracks || []) if (!used.has(p)) out.push(item(null, p));
+  return out;
+}
+
+/** Группы для экрана синхронизации: by = artist | album | format | none. */
+export function groupSyncItems(items, by) {
+  if (by === 'none') return [{ name: '', items }];
+  const m = new Map();
+  for (const it of items) {
+    const k = by === 'album' ? `${it.album || '—'}${it.artist ? ` · ${it.artist}` : ''}` : by === 'format' ? it.format || '—' : it.artist || '—';
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(it);
+  }
+  return [...m.entries()].map(([name, list]) => ({ name, items: list }));
+}
+
+/** Размер файла для людей: 3,4 МБ / 1,2 ГБ. */
+export function fmtSize(b, en = false) {
+  const u = en ? ['B', 'KB', 'MB', 'GB', 'TB'] : ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  let v = Math.max(0, +b || 0), i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  const n = i === 0 ? String(Math.round(v)) : v.toFixed(v < 10 ? 1 : 0);
+  return `${en ? n : n.replace('.', ',')} ${u[i]}`;
+}

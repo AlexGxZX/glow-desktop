@@ -32,6 +32,7 @@ export const DEFAULTS = {
   eq: { enabled: true, gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, balance: 0, limiter: true, preset: 'flat' },
   customPresets: [],
   sidebar: null,
+  syncOn: false,
 };
 export const settings = Object.assign({}, DEFAULTS, LS.get('settings', {}));
 settings.eq = Object.assign({}, DEFAULTS.eq, settings.eq || {});

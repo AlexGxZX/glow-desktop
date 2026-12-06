@@ -1533,3 +1533,50 @@ body[data-lib="poster"]:is([data-cover="gem"], [data-cover="flower"], [data-cove
 body[data-lib="poster"]:is([data-cover="gem"], [data-cover="flower"], [data-cover="cookie"], [data-cover="circle"]) .card:not(.round):hover .card-play { opacity: 1; }
 body[data-lib="poster"]:is([data-cover="gem"], [data-cover="flower"], [data-cover="cookie"], [data-cover="circle"]) .card:not(.round) :is(.card-title, .card-sub) { right: 14px; text-align: center; }
 body[data-lib="shelf"] .card, body[data-lib="shelf"] .card:hover { background: none; border: 0; border-radius: 0; box-shadow: none; transform: none; }
+
+/* ================= Синхронизация (2.0) ================= */
+.sy-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin: 8px 0 20px; }
+.sy-dev { display: flex; gap: 16px; padding: 18px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+.sy-dev-ico { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: rgb(var(--accent-rgb) / .16); color: var(--accent-text); box-shadow: 0 0 36px rgb(var(--accent-rgb) / calc(.45 * var(--glow))); }
+.sy-dev-ico svg { width: 24px; height: 24px; }
+.sy-dev-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sy-path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sy-err { color: #ff8a8a; }
+.sy-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.sy-space { height: 6px; border-radius: 3px; background: rgb(var(--text-rgb) / .1); overflow: hidden; margin-top: 4px; }
+.sy-space > div, .sy-prog > div { height: 100%; border-radius: inherit; background: var(--accent); box-shadow: 0 0 12px rgb(var(--accent-rgb) / .6); transition: width .25s var(--ease); }
+.sy-qr-wrap { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.sy-qr { flex: none; width: 168px; height: 168px; padding: 6px; border-radius: 14px; background: #fff; box-shadow: 0 0 40px rgb(var(--accent-rgb) / calc(.5 * var(--glow))); }
+.sy-qr svg { width: 100%; height: 100%; display: block; }
+.sy-qr-text { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 6px; }
+.sy-hint { padding: 24px 4px; max-width: 640px; }
+.sy-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 12px; }
+.sy-search { width: 220px; }
+.sy-group { content-visibility: auto; contain-intrinsic-size: auto 400px; }
+.sy-ghead { display: flex; align-items: center; gap: 10px; padding: 14px 10px 6px; cursor: pointer; position: sticky; top: 0; z-index: 1; background: linear-gradient(var(--bg), rgb(0 0 0 / 0)); }
+.sy-row { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 10px; border-radius: var(--row-radius, 10px); cursor: pointer; user-select: none; }
+.sy-row:hover { background: rgb(var(--text-rgb) / .05); }
+.sy-row.on { background: rgb(var(--accent-rgb) / .16); }
+.sy-check { flex: none; width: 20px; height: 20px; border-radius: 6px; border: 1.6px solid rgb(var(--text-rgb) / .35); display: grid; place-items: center; color: var(--on-btn); }
+.sy-row.on .sy-check, .sy-ghead .sy-check:not(:empty) { background: var(--accent); border-color: var(--accent); }
+.sy-check svg { width: 14px; height: 14px; }
+.sy-main { flex: 1; min-width: 0; }
+.sy-title, .sy-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sy-fmt { flex: none; width: 52px; font-size: 11px; color: var(--muted); }
+.sy-size { flex: none; width: 70px; text-align: right; }
+.sy-dur { flex: none; width: 48px; text-align: right; }
+.sy-mark { flex: none; width: 78px; text-align: center; font-size: 11px; font-weight: 600; padding: 3px 0; border-radius: 999px; border: 1px solid var(--line); }
+.sy-mark.sy-both { background: rgb(var(--accent-rgb) / .22); border-color: rgb(var(--accent-rgb) / .6); color: var(--accent-text); }
+.sy-mark.sy-phone { border-style: dashed; }
+.sy-more { padding: 16px 10px; }
+.sy-bar { position: sticky; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-high, var(--surface)); border: 1px solid rgb(var(--accent-rgb) / .45); backdrop-filter: blur(var(--gblur, 20px)); box-shadow: 0 10px 40px rgb(0 0 0 / .35), 0 0 30px rgb(var(--accent-rgb) / calc(.35 * var(--glow))); }
+.sy-bar .btn[disabled] { opacity: .4; pointer-events: none; }
+.sy-q { margin-bottom: 16px; padding: 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.sy-qhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.sy-jobs { max-height: 260px; overflow: auto; }
+.sy-job { display: flex; align-items: center; gap: 12px; padding: 6px 4px; }
+.sy-dir { flex: none; color: var(--accent-text); display: grid; }
+.sy-prog { height: 4px; border-radius: 2px; background: rgb(var(--text-rgb) / .1); overflow: hidden; margin-top: 5px; }
+.sy-jst { flex: none; width: 160px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sy-j-err .sy-jst { color: #ff8a8a; }
+.sy-j-ok .sy-prog > div, .sy-j-skip .sy-prog > div { box-shadow: none; }
