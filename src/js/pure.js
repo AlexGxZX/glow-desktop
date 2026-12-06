@@ -235,7 +235,7 @@ export function mergeLibraries(pcTracks, phoneTracks) {
   for (const t of pcTracks || []) {
     const cands = byKey.get(syncKey(t)) || [];
     let m = cands.find((p) => !used.has(p) && close(p.duration, t.duration));
-    if (!m && t.size) { const f = byFile.get(`${fname(t)}|${t.size}`); if (f && !used.has(f)) m = f; }
+    if (!m && t.size) { const f = byFile.get(`${fname(t)}|${t.size}`); if (f && !used.has(f) && close(f.duration, t.duration)) m = f; }
     if (m) used.add(m);
     out.push(item(t, m || null));
   }
