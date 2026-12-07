@@ -36,6 +36,16 @@ const redraw = () => { if (onView()) render($('#content').scrollTop); };
 
 async function refreshInfo() {
   try { Y.info = await invoke('sync_status'); } catch (e) { Y.info = { running: false, error: String(e) }; }
+  try { Y.backups = await invoke('sync_backups'); } catch { Y.backups = null; }
+}
+
+/** Резервные копии телефона, которые он прислал на ПК. */
+function backupsHtml() {
+  const b = Y.backups;
+  if (!b || !b.list || !b.list.length) return `<div class="caption">${t('Резервных копий телефона на ПК пока нет. Телефон присылает их сам раз в сутки.')}</div>`;
+  const last = b.list[0];
+  const when = new Date(last.time * 1000).toLocaleString(EN ? 'en-GB' : 'ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return `<div class="caption">${t('Резервных копий телефона')}: ${b.list.length} · ${t('последняя')} <span data-noi18n>${esc(when)}, ${size(last.size)}</span></div>`;
 }
 
 async function loadPhone() {
@@ -243,8 +253,10 @@ function phoneCard() {
       <div class="heading" data-noi18n>${esc(h.name || p.name || '')}</div>
       <div class="caption${Y.err ? ' sy-err' : ''}">${status}</div>
       ${spaceHtml(h.free, h.total)}
+      ${backupsHtml()}
       <div class="sy-btns"><button class="btn" data-sy="reload">${I.refresh}${t('Обновить')}</button>
         <button class="btn" data-sy="data"${Y.dataBusy ? ' disabled' : ''}>${I.refresh}${t(Y.dataBusy ? 'Обмен…' : 'История и плейлисты')}</button>
+        ${Y.backups && Y.backups.list && Y.backups.list.length ? `<button class="btn" data-sy="backups">${t('Папка копий')}</button>` : ''}
         <button class="btn" data-sy="show-qr">${t('QR-код')}</button>
         <button class="btn" data-sy="forget">${t('Забыть телефон')}</button>
         <button class="btn" data-sy="off">${t('Выключить')}</button></div>`;
@@ -425,6 +437,7 @@ function bind(root) {
       case 'off': turnOff(); break;
       case 'forget': forget(); break;
       case 'data': exchangeData(); break;
+      case 'backups': if (Y.backups && Y.backups.dir) invoke('reveal', { path: Y.backups.dir }).catch(() => {}); break;
       case 'reload': Y.lib = null; Y.err = ''; refreshInfo().then(loadPhone); break;
       case 'show-qr': Y.showQr = true; redraw(); break;
       case 'hide-qr': Y.showQr = false; redraw(); break;
@@ -481,6 +494,11 @@ export async function initSync() {
       doc = { ok: false, error: String(err) };
     }
     invoke('sync_data_reply', { id, doc: JSON.stringify(doc) }).catch(() => {});
+  });
+  TAURI.event.listen('sync-backup', async (e) => {
+    try { Y.backups = await invoke('sync_backups'); } catch { /* нет */ }
+    toast(`${t('Резервная копия телефона сохранена на ПК')}: ${(e.payload) || ''}`, 5000);
+    if (onView()) redraw();
   });
   TAURI.event.listen('sync-changed', (e) => { if (e.payload === 'received') ensureGlowFolder(); scan(true); });
   if (settings.syncOn) {
