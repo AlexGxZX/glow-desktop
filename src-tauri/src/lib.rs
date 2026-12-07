@@ -26,6 +26,7 @@ use tauri::http::{Request, Response};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
+mod audio;
 mod desktop;
 mod net;
 mod shelf;
@@ -33,6 +34,8 @@ mod sync;
 
 const AUDIO_EXT: &[&str] = &[
     "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "webm",
+    // С 1.21 их читает звуковое ядро на Rust.
+    "aiff", "aif", "aifc", "caf", "ape", "wma", "dsf", "dff",
 ];
 const COVER_NAMES: &[&str] = &["cover", "folder", "front", "album", "albumart"];
 const COVER_EXT: &[&str] = &["jpg", "jpeg", "png", "webp"];
@@ -447,6 +450,18 @@ fn read_track(p: &Path, ps: &str, mtime: u64, size: u64, added: u64, covers: &Pa
         }
     }
 
+    // DSD, WMA и другие файлы, которые не описали теги: длительность и параметры — от ядра.
+    if t.duration <= 0.0 {
+        if let Some(i) = audio::probe(p) {
+            t.duration = i.duration();
+            t.sample_rate = i.rate();
+            t.bit_depth = i.bits();
+            t.channels = i.channels() as u32;
+            if t.size > 0 && t.duration > 0.0 && t.bitrate == 0 {
+                t.bitrate = (t.size as f64 * 8.0 / t.duration / 1000.0) as u32;
+            }
+        }
+    }
     if t.cover.is_none() {
         t.cover = folder_cover(&folder_path);
     }
@@ -1289,6 +1304,7 @@ pub fn run() {
         .manage(MiniState(Mutex::new(None)))
         .setup(|app| {
             desktop::setup(app.handle());
+            audio::init(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1380,7 +1396,19 @@ pub fn run() {
             shelf::shelf_list,
             shelf::shelf_put,
             shelf::shelf_back,
-            shelf::shelf_open
+            shelf::shelf_open,
+            audio::audio_devices,
+            audio::audio_open,
+            audio::audio_load,
+            audio::audio_prepare,
+            audio::audio_play,
+            audio::audio_pause,
+            audio::audio_seek,
+            audio::audio_stop,
+            audio::audio_set,
+            audio::audio_fade_out,
+            audio::audio_vis,
+            audio::audio_loudness
         ])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Glow");

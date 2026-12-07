@@ -5,7 +5,7 @@ import { I } from './icons.js';
 import { openModal } from './dialogs.js';
 import { row } from './settings.js';
 import { renderSidebar } from './sidebar.js';
-import { S, favs, meta, saveMeta, settings } from './state.js';
+import { S, engine, favs, meta, saveMeta, settings } from './state.js';
 import { $, UNKNOWN_ARTIST, baseName, esc, fileSrc, invoke, norm, toast, tracksWord } from './util.js';
 import { render } from './views.js';
 
@@ -189,6 +189,11 @@ export async function importSync() {
 
 /** Громкость по EBU R128 (K-фильтр, стробирование −70 и −10 LU) → поправка до −18 LUFS. */
 export async function measureLoudness(path) {
+  // С 1.21 громкость считает ядро на Rust (EBU R128, все форматы, в фоновом потоке).
+  try {
+    const db = await engine.loudness(path);
+    if (db !== undefined) return db;
+  } catch (e) { console.warn('core loudness', path, e); }
   const data = await (await fetch(fileSrc(path))).arrayBuffer();
   const audio = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data);
   const sr = audio.sampleRate;

@@ -1,5 +1,6 @@
 // Glow для ПК — settings.js (часть интерфейса, вынесена из main.js).
 
+import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { STYLES, ACCENTS, MD3_SEEDS, md3Scheme } from './theme.js';
 import { BACKDROPS, MOTIONS, PART_PRESETS, QUALITIES } from './visuals.js';
@@ -10,7 +11,7 @@ import { loadCustom, getCustom, exportData, addImported, duplicateCustom, delete
 import { confirmModal, showMenu } from './dialogs.js';
 import { applyDesktop, scan, watchFolders } from './library.js';
 import { prepareNext, prev, renderNowRight } from './player.js';
-import { S, curTrack, editor, flushNow, meta, saveSettings, settings, track } from './state.js';
+import { S, curTrack, editor, engine, flushNow, meta, saveSettings, settings, track } from './state.js';
 import { applyAudio, applyVisualSettings, refreshTheme, viewHead } from './ui.js';
 import { $, APP_VERSION, esc, invoke, toast, tracksWord } from './util.js';
 import { pendingScrobbles, scheduleFlush, updateDiscord } from './online.js';
@@ -88,6 +89,19 @@ export async function setAppIcon(name, shortcuts) {
   } catch (e) {
     if (shortcuts) toast(`Не удалось сменить иконку: ${e}`);
   }
+}
+
+/** Список устройств вывода: сначала текущее, остальные подгружаются из ядра. */
+function deviceSelect() {
+  const cur = settings.audioDevice || '';
+  setTimeout(async () => {
+    const box = $('select[data-set="audioDevice"]');
+    if (!box) return;
+    const { list = [] } = await engine.devices();
+    const names = [...new Set([...(cur ? [cur] : []), ...list])];
+    box.innerHTML = `<option value="">${esc(tl('Системное по умолчанию'))}</option>` + names.map((n) => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  }, 0);
+  return `<select class="select" data-set="audioDevice" data-noi18n><option value="">${esc(tl('Системное по умолчанию'))}</option>${cur ? `<option selected value="${esc(cur)}">${esc(cur)}</option>` : ''}</select>`;
 }
 
 export const tog = (key, on) => `<button class="toggle${on ? ' on' : ''}" data-toggle="${key}"></button>`;
@@ -224,6 +238,9 @@ export function renderSettings(c) {
     <div class="set-group"><div class="heading">Звук и воспроизведение</div><div class="set-card">
       ${row('Эквалайзер, усиление, баланс', '10 полос, пресеты и свои пресеты, лимитер', `<button class="btn" data-cmd="open-eq">${I.eq}Открыть</button>`)}
       ${row('ReplayGain', 'Выравнивание громкости по тегам', sel('replayGain', { off: 'Выкл', track: 'По треку', album: 'По альбому' }))}
+      ${row('Звуковое ядро', 'Glow — своё ядро на Rust: все форматы (ALAC, APE, AIFF, WMA, DSD), переход без пауз до сэмпла. Браузер — прежний движок', sel('audioCore', { rust: 'Glow (Rust)', web: 'Браузер' }))}
+      ${row('Устройство вывода', 'Колонки, наушники или ЦАП. Работает с ядром Glow', deviceSelect())}
+      ${row('Пропускать тишину', 'Тишина в начале и в конце трека не играет. Файлы не меняются', tog('trimSilence', settings.trimSilence))}
       ${row('Без пауз между треками', 'Следующий трек загружается заранее', tog('gapless', settings.gapless))}
       ${row('Плавный переход между треками', 'Кроссфейд: конец трека плавно перетекает в начало следующего. 0 — выключен', range('crossfade', 0, 12, 1, settings.crossfade, settings.crossfade ? settings.crossfade + ' с' : 'выкл'))}
       ${row('Громкость для файлов без ReplayGain', `Glow сам измерит громкость (как ReplayGain 2, −18 LUFS). Посчитано: ${Object.keys(meta.rgCalc || {}).length}`, `<button class="btn" data-cmd="rg-scan">${I.eq}${S.rgScan ? 'Остановить' : 'Посчитать все'}</button>`)}
@@ -364,7 +381,7 @@ export async function importStyle() {
 export function afterSetting(key, rerender = true) {
   saveSettings();
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
-  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade'].includes(key)) { applyAudio(); prepareNext(); }
+  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'trimSilence'].includes(key)) { applyAudio(); prepareNext(); }
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();
   if (key === 'watchFolders') { watchFolders(); if (settings.watchFolders) scan(true); }

@@ -1,6 +1,6 @@
 [package]
 name = "glow"
-version = "1.20.0"
+version = "1.21.0"
 description = "Glow — музыкальный плеер для ПК"
 edition = "2021"
 
@@ -27,6 +27,12 @@ serde_json = "1"
 walkdir = "2"
 lofty = "~0.22"
 qrcode = { version = "0.15", default-features = false }
+# Звуковое ядро (1.21): декодеры, вывод звука, пересчёт частоты, громкость R128.
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "flac", "alac", "aac", "pcm", "vorbis", "adpcm", "wav", "aiff", "isomp4", "ogg", "caf", "mkv"] }
+ape-decoder = "0.3"
+cpal = "0.15"
+rubato = "0.15"
+ebur128 = "0.1"
 
 [profile.release]
 opt-level = 3
@@ -37,6 +43,9 @@ strip = true
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [
   "Win32_Foundation",
+  "Win32_Media_MediaFoundation",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_UI_Shell",

@@ -102,6 +102,9 @@ export function applyAudio() {
   engine.setPreamp(eq.enabled ? eq.preamp : 0);
   engine.setBalance(eq.balance || 0);
   engine.setLimiter(eq.limiter);
+  engine.setTrimSilence(settings.trimSilence);
+  if (engine.device !== (settings.audioDevice || '')) engine.setDevice(settings.audioDevice).catch((e) => console.warn('audio device', e));
+  engine.setCore(settings.audioCore !== 'web');
 }
 
 // ================= Разметка общих элементов =================

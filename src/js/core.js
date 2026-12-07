@@ -1,0 +1,419 @@
+// Звуковое ядро на Rust (1.21): декодирование и вывод звука в src-tauri/src/audio.
+// Тот же интерфейс, что у Engine из audio.js, поэтому остальной код не знает, кто играет.
+// Форматы, которые ядро не читает (Opus, WebM), и режим «Браузер» играет старый движок.
+import { Engine } from './audio.js';
+import { binRanges, bandFluxDb, createOnsetDetector } from './beat.js';
+import { TAURI, invoke } from './util.js';
+
+const dbToGain = (db) => Math.pow(10, db / 20);
+const parseGain = (s) => {
+  if (!s) return null;
+  const m = String(s).match(/-?\d+(?:[.,]\d+)?/);
+  return m ? parseFloat(m[0].replace(',', '.')) : null;
+};
+const ZERO = { bass: 0, mid: 0, high: 0, level: 0, beat: 0, bandBeat: { bass: 0, mid: 0, high: 0 } };
+
+export class CoreEngine extends EventTarget {
+  constructor(srcOf) {
+    super();
+    this.web = new Engine(srcOf);
+    this.useRust = true; // настройка «Звуковое ядро»
+    this.mode = 'rust'; // кто играет текущий трек: 'rust' или 'web'
+    this.device = '';
+    this.trimSilence = false;
+    this.track = null;
+    this.nextTrack = null;
+    this.info = null;
+    this.rgMode = 'track';
+    this.rgPreamp = 0;
+    this.volume = 0.8;
+    this.muted = false;
+    this.loop = false;
+    this._gapless = true;
+    this._crossfade = 0;
+    this._id = 0;
+    this._cur = 0;
+    this._next = 0;
+    this._t = 0;
+    this._dur = 0;
+    this._playing = false;
+    this._open = null; // обещание открытия устройства; null — ещё не открывали
+    this._ok = !!TAURI;
+    this._q = Promise.resolve();
+    this._onsets = { all: createOnsetDetector(), bass: createOnsetDetector(), mid: createOnsetDetector(), high: createOnsetDetector() };
+    this._vf = null;
+    this._visAt = 0;
+    this._visBusy = false;
+
+    // События старого движка пропускаем наружу, только когда играет он.
+    for (const type of ['statechange', 'timeupdate', 'advanced', 'ended', 'error']) {
+      this.web.addEventListener(type, (e) => {
+        if (this.mode !== 'web') return;
+        if (type === 'advanced') this.track = e.detail;
+        this.dispatchEvent(e.detail !== undefined ? new CustomEvent(type, { detail: e.detail }) : new Event(type));
+      });
+    }
+    if (TAURI && TAURI.event) {
+      TAURI.event.listen('audio-time', (e) => this._onTime(e.payload || {}));
+      TAURI.event.listen('audio-advanced', (e) => this._onAdvanced(e.payload || {}));
+      TAURI.event.listen('audio-ended', (e) => this._onEnded(e.payload || {}));
+      TAURI.event.listen('audio-state', () => this.dispatchEvent(new Event('statechange')));
+      TAURI.event.listen('audio-device', () => this._reload());
+    }
+  }
+
+  get rust() { return this.mode === 'rust'; }
+  get playing() { return this.rust ? this._playing && !!this.track : this.web.playing; }
+  get time() { return this.rust ? this._t : this.web.time; }
+  get duration() { return this.rust ? (this._dur || this.track?.duration || 0) : this.web.duration; }
+  get gapless() { return this._gapless; }
+  set gapless(v) { this._gapless = !!v; this.web.gapless = !!v; }
+  get crossfade() { return this._crossfade; }
+  set crossfade(v) { this._crossfade = v || 0; this.web.crossfade = v || 0; this._set({ crossfade: this._crossfade }); }
+
+  // ---------- Связь с ядром ----------
+
+  /** Команды идут строго по очереди: пауза не обгонит загрузку трека. */
+  _cmd(name, args) {
+    const p = this._q.then(() => invoke(name, args));
+    this._q = p.catch(() => {});
+    return p;
+  }
+
+  _set(p) { if (this._open) this._cmd('audio_set', { p }).catch(() => {}); }
+
+  /** Открыть устройство вывода один раз. false — ядра нет (не Tauri или тесты). */
+  _ensure() {
+    if (!this._ok || !this.useRust) return Promise.resolve(false);
+    if (!this._open) {
+      this._open = this._cmd('audio_open', { device: this.device })
+        .then((info) => {
+          if (!info || typeof info !== 'object') { this._ok = false; return false; }
+          this.deviceInfo = info;
+          this._sendAll();
+          return true;
+        })
+        .catch((e) => { console.warn('audio core', e); this._ok = false; return false; });
+    }
+    return this._open;
+  }
+
+  _sendAll() {
+    const p = this._pending || {};
+    this._cmd('audio_set', { p: {
+      volume: this.muted ? 0 : this.volume * this.volume, muted: this.muted, crossfade: this._crossfade, looping: this.loop,
+      eq: p.eq || new Array(10).fill(0), preamp: p.preampDb || 0, balance: p.balance || 0, limiter: p.limiter !== false,
+      trim_silence: this.trimSilence,
+    } }).catch(() => {});
+  }
+
+  _onTime({ id, t, playing }) {
+    if (!this.rust || id !== this._cur) return;
+    this._t = t;
+    const was = this._playing;
+    this._playing = !!playing;
+    if (was !== this._playing) this.dispatchEvent(new Event('statechange'));
+    this.dispatchEvent(new Event('timeupdate'));
+  }
+
+  _onAdvanced({ id }) {
+    if (!this.rust || id !== this._next) return;
+    this._cur = id;
+    this._next = 0;
+    this.track = this.nextTrack;
+    this.info = this._nextInfo || null;
+    this._dur = this.info?.duration || this.track?.duration || 0;
+    this.nextTrack = null;
+    this._t = 0;
+    this.dispatchEvent(new CustomEvent('advanced', { detail: this.track }));
+  }
+
+  _onEnded({ id }) {
+    if (!this.rust || id !== this._cur) return;
+    this._playing = false;
+    this.dispatchEvent(new Event('statechange'));
+    this.dispatchEvent(new Event('ended'));
+  }
+
+  /** Устройство сменилось или пропало — тот же трек с того же места. */
+  _reload() {
+    if (!this.rust || !this.track) return;
+    const t = this.track, at = this._t, play = this._playing, next = this.nextTrack;
+    this.nextTrack = null;
+    this.load(t, { autoplay: play, startAt: at });
+    if (next) this.prepareNext(next);
+  }
+
+  // ---------- Загрузка и управление ----------
+
+  load(track, { autoplay = true, startAt = 0 } = {}) {
+    const id = ++this._id;
+    this._cur = id;
+    this._next = 0;
+    this.track = track;
+    this.nextTrack = null;
+    this.info = null;
+    this._t = startAt;
+    this._dur = track.duration || 0;
+    this._resetBeats();
+    this._ensure().then((ok) => {
+      if (id !== this._cur) return;
+      if (!ok) { this._toWeb(track, autoplay, startAt); return; }
+      if (this.mode === 'web') this.web.pause();
+      this.mode = 'rust';
+      this._playing = autoplay;
+      this.dispatchEvent(new Event('statechange'));
+      this._cmd('audio_load', { id, path: track.path, start: startAt, play: autoplay, gain: this._rgGain(track), duration: track.duration || 0 })
+        .then((info) => {
+          if (id !== this._cur) return;
+          this.info = info;
+          if (info && info.duration > 0) this._dur = info.duration;
+          this.dispatchEvent(new Event('statechange'));
+        })
+        .catch((err) => {
+          if (id !== this._cur) return;
+          if (String(err).includes('unsupported')) { this._toWeb(track, autoplay, startAt); return; }
+          console.warn('audio core load', track.path, err);
+          this._playing = false;
+          this.dispatchEvent(new CustomEvent('error', { detail: track }));
+        });
+    });
+  }
+
+  _toWeb(track, autoplay, startAt) {
+    if (this.mode === 'rust' && this._open) this._cmd('audio_pause').catch(() => {});
+    this.mode = 'web';
+    this.info = null;
+    this.web.setLoop(this.loop);
+    this.web.load(track, { autoplay, startAt });
+    this.dispatchEvent(new Event('statechange'));
+  }
+
+  /** Подготовить следующий трек: ядро декодирует его заранее, стык — без паузы, до сэмпла. */
+  prepareNext(track) {
+    if (!this.rust) {
+      // Старый движок доигрывает свой трек; следующий запустит ядро обычным образом.
+      this.web.prepareNext(null);
+      this.nextTrack = null;
+      return;
+    }
+    if ((!this._gapless && !(this._crossfade > 0)) || !track) {
+      if (this._next) this._cmd('audio_prepare', { id: 0, path: null, gain: 1, duration: 0 }).catch(() => {});
+      this.nextTrack = null;
+      this._next = 0;
+      return;
+    }
+    if (this.nextTrack && this.nextTrack.path === track.path) return;
+    const id = ++this._id;
+    this._next = id;
+    this.nextTrack = track;
+    this._nextInfo = null;
+    this._ensure().then((ok) => {
+      if (!ok || id !== this._next) return;
+      this._cmd('audio_prepare', { id, path: track.path, gain: this._rgGain(track), duration: track.duration || 0 })
+        .then((info) => { if (id === this._next) this._nextInfo = info; })
+        .catch(() => {
+          // Ядро этот файл не читает — следующий трек запустится обычной загрузкой.
+          if (id === this._next) { this._next = 0; this.nextTrack = null; }
+        });
+    });
+  }
+
+  play() {
+    if (!this.rust) { this.web.play(); return; }
+    if (!this.track) return;
+    this._playing = true;
+    this._cmd('audio_play').catch(() => {});
+    this.dispatchEvent(new Event('statechange'));
+  }
+
+  pause() {
+    if (!this.rust) { this.web.pause(); return; }
+    this._playing = false;
+    this._cmd('audio_pause').catch(() => {});
+    this.dispatchEvent(new Event('statechange'));
+  }
+
+  toggle() { this.playing ? this.pause() : this.play(); }
+
+  seek(sec) {
+    if (!this.rust) { this.web.seek(sec); return; }
+    const d = this.duration;
+    if (!d) return;
+    this._t = Math.max(0, Math.min(d - 0.05, sec));
+    this._resetBeats();
+    this._cmd('audio_seek', { sec: this._t }).catch(() => {});
+    this.dispatchEvent(new Event('timeupdate'));
+  }
+
+  stop() {
+    if (!this.rust) { this.web.stop(); return; }
+    this._playing = false;
+    this._t = 0;
+    this._cmd('audio_stop').catch(() => {});
+    this.dispatchEvent(new Event('statechange'));
+  }
+
+  setLoop(on) {
+    this.loop = !!on;
+    this.web.setLoop(on);
+    this._set({ looping: this.loop });
+  }
+
+  // ---------- Настройки ядра ----------
+
+  /** «Звуковое ядро»: true — Rust, false — движок браузера. Текущий трек перезапускается с того же места. */
+  setCore(rust) {
+    rust = !!rust;
+    if (rust === this.useRust) return;
+    this.useRust = rust;
+    const t = this.track, at = this.time, play = this.playing;
+    if (!rust) {
+      if (this._open) this._cmd('audio_pause').catch(() => {});
+      if (t && this.mode === 'rust') { this.mode = 'web'; this.web.setLoop(this.loop); this.web.load(t, { autoplay: play, startAt: at }); }
+    } else if (t) {
+      this.web.pause();
+      this.load(t, { autoplay: play, startAt: at });
+    }
+  }
+
+  /** Устройство вывода по имени ('' — системное). */
+  async setDevice(name) {
+    this.device = name || '';
+    if (!this._open) return null;
+    const info = await this._cmd('audio_open', { device: this.device });
+    this.deviceInfo = info;
+    this._sendAll();
+    this._reload();
+    return info;
+  }
+
+  async devices() {
+    if (!this._ok) return { list: [], default: '' };
+    try { return (await invoke('audio_devices')) || { list: [], default: '' }; } catch { return { list: [], default: '' }; }
+  }
+
+  setTrimSilence(on) { this.trimSilence = !!on; this._set({ trim_silence: this.trimSilence }); }
+
+  /** Громкость файла по EBU R128 в ядре (все форматы). null — ядра нет. */
+  async loudness(path) {
+    if (!(await this._ensure())) return undefined;
+    return invoke('audio_loudness', { path });
+  }
+
+  // ---------- Громкость, ReplayGain, эквалайзер ----------
+
+  setVolume(v) { this.volume = Math.max(0, Math.min(1, v)); this.web.setVolume(v); this._set({ volume: this.volume * this.volume }); }
+  setMuted(m) { this.muted = !!m; this.web.setMuted(m); this._set({ muted: this.muted }); }
+
+  setReplayGain(mode, preampDb = 0) {
+    this.rgMode = mode;
+    this.rgPreamp = preampDb;
+    this.web.setReplayGain(mode, preampDb);
+    if (this.track) this._set({ gain: this._rgGain(this.track) });
+  }
+
+  _rgGain(track) {
+    if (!track || this.rgMode === 'off') return 1;
+    const tg = parseGain(track.rg_track), ag = parseGain(track.rg_album);
+    const db = this.rgMode === 'album' ? (ag ?? tg) : (tg ?? ag);
+    if (db === null || db === undefined) return 1;
+    return dbToGain(db + this.rgPreamp);
+  }
+
+  _store(k, v) { this._pending = { ...(this._pending || {}), [k]: v }; }
+  setEq(gains) { this._store('eq', gains); this.web.setEq(gains); this._set({ eq: gains.map((g) => g || 0) }); }
+  setPreamp(db) { this._store('preampDb', db); this.web.setPreamp(db); this._set({ preamp: db || 0 }); }
+  setBalance(p) { this._store('balance', p); this.web.setBalance(p); this._set({ balance: p || 0 }); }
+  setLimiter(on) { this._store('limiter', on); this.web.setLimiter(on); this._set({ limiter: on !== false }); }
+  response(freqs, gains) { return this.web.response(freqs, gains); }
+
+  // ---------- Анализ для визуала (отвод сразу после декодера) ----------
+
+  _frame() {
+    const now = performance.now();
+    if (!this._visBusy && now - this._visAt > 15) {
+      this._visBusy = true;
+      this._visAt = now;
+      invoke('audio_vis').then((f) => { this._vf = f; }).catch(() => {}).finally(() => { this._visBusy = false; });
+    }
+    return this._vf && this._vf.playing ? this._vf : null;
+  }
+
+  levels() {
+    if (!this.rust) return this.web.levels();
+    const t = performance.now();
+    if (this._lv && t - this._lvAt < 12) return this._lv;
+    this._lvAt = t;
+    try { this._lv = this._levels(); } catch (err) { console.warn('beat detector error', err); this._lv = ZERO; }
+    return this._lv;
+  }
+
+  _levels() {
+    const f = this.playing ? this._frame() : null;
+    if (!f) { this._resetBeats(); return ZERO; }
+    const spec = f.spec, binHz = f.rate / 1024;
+    const avg = (a, b) => {
+      const i0 = Math.max(1, Math.floor(a / binHz)), i1 = Math.max(i0 + 1, Math.floor(b / binHz));
+      let s = 0;
+      for (let i = i0; i < i1; i++) s += spec[i] || 0;
+      return s / (i1 - i0) / 255;
+    };
+    const bass = avg(35, 160), mid = avg(250, 2000), high = avg(4000, 12000);
+    const level = bass * 0.5 + mid * 0.35 + high * 0.15;
+    // Один кадр анализа не считаем дважды, иначе удары «пропадают».
+    if (f === this._lastF) return { ...(this._lv || ZERO), bass, mid, high, level, beat: 0, bandBeat: { bass: 0, mid: 0, high: 0 } };
+    this._lastF = f;
+    const db = Float32Array.from(f.db);
+    const ranges = binRanges([[40, 12000], [35, 160], [250, 2000], [4000, 12000]], binHz, db.length);
+    const flux = bandFluxDb(this._prevDb, db, ranges);
+    this._prevDb = db;
+    const now = performance.now(), o = this._onsets;
+    const beat = o.all.step(flux[0], now);
+    const bandBeat = { bass: o.bass.step(flux[1], now), mid: o.mid.step(flux[2], now), high: o.high.step(flux[3], now) };
+    return { bass, mid, high, level, beat, bandBeat };
+  }
+
+  _resetBeats() {
+    this._prevDb = null;
+    for (const k in this._onsets) this._onsets[k].reset();
+  }
+
+  setBeatSensitivity(k) {
+    this.web.setBeatSensitivity(k);
+    const ratio = 2 - Math.max(0, Math.min(1, k));
+    for (const key in this._onsets) this._onsets[key].setRatio(ratio);
+  }
+
+  meters() {
+    if (!this.rust) return this.web.meters();
+    const f = this.playing ? this._frame() : null;
+    if (!f) return { l: 0, r: 0, pl: 0, pr: 0 };
+    const toK = (x) => Math.max(0, Math.min(1, (20 * Math.log10(x || 1e-6) + 48) / 48));
+    const [l, r, pl, pr] = f.meters;
+    return { l: toK(l), r: toK(r), pl: toK(pl), pr: toK(pr) };
+  }
+
+  spectrum(n) {
+    if (!this.rust) return this.web.spectrum(n);
+    const out = new Array(n).fill(0);
+    const f = this.playing ? this._frame() : null;
+    if (!f) return out;
+    const spec = f.spec, binHz = f.rate / 1024;
+    for (let i = 0; i < n; i++) {
+      const f0 = 40 * Math.pow(400, i / n), f1 = 40 * Math.pow(400, (i + 1) / n);
+      const a = Math.max(1, Math.floor(f0 / binHz)), b = Math.max(a + 1, Math.ceil(f1 / binHz));
+      let m = 0;
+      for (let k = a; k < b && k < spec.length; k++) m = Math.max(m, spec[k]);
+      out[i] = m / 255;
+    }
+    return out;
+  }
+
+  // ---------- Таймер сна ----------
+
+  fadeOutAndPause(seconds = 12) {
+    if (!this.rust) { this.web.fadeOutAndPause(seconds); return; }
+    this._cmd('audio_fade_out', { secs: seconds }).catch(() => {});
+  }
+}

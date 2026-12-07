@@ -1,0 +1,339 @@
+//! Декодеры: Symphonia (MP3, FLAC, ALAC, AAC, WAV, AIFF, OGG Vorbis, CAF), APE,
+//! DSD (DSF/DFF, свой перевод в PCM) и WMA через Media Foundation Windows.
+
+use std::fs::File;
+use std::io::BufReader;
+use std::path::Path;
+
+use symphonia::core::audio::SampleBuffer;
+use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::errors::Error as SymError;
+use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::probe::Hint;
+use symphonia::core::units::Time;
+
+/// Источник PCM в родной частоте файла. Сэмплы чередуются по каналам.
+pub trait Source: Send {
+    fn rate(&self) -> u32;
+    fn channels(&self) -> usize;
+    /// Длина в кадрах (сэмплах на канал), если известна.
+    fn total_frames(&self) -> Option<u64>;
+    fn bits(&self) -> u32 {
+        0
+    }
+    fn codec(&self) -> String;
+    /// Следующий кусок; None — конец файла.
+    fn next_block(&mut self) -> Result<Option<Vec<f32>>, String>;
+    /// Перейти к кадру. После перехода первый кусок начинается ровно с него.
+    fn seek(&mut self, frame: u64) -> Result<(), String>;
+}
+
+/// Ошибка «этот формат ядро не читает» — интерфейс тогда играет трек старым движком.
+pub const UNSUPPORTED: &str = "unsupported";
+
+pub fn open(path: &Path) -> Result<Box<dyn Source>, String> {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "ape" => Ok(Box::new(ApeSource::open(path)?)),
+        "dsf" | "dff" => Ok(Box::new(super::dsd::DsdSource::open(path)?)),
+        "wma" | "asf" | "wmv" => open_mf(path),
+        _ => match SymSource::open(path, &ext) {
+            Ok(s) => Ok(Box::new(s)),
+            Err(e) => open_mf(path).map_err(|_| e),
+        },
+    }
+}
+
+#[cfg(windows)]
+fn open_mf(path: &Path) -> Result<Box<dyn Source>, String> {
+    Ok(Box::new(super::mf::MfSource::open(path)?))
+}
+
+#[cfg(not(windows))]
+fn open_mf(_path: &Path) -> Result<Box<dyn Source>, String> {
+    Err(UNSUPPORTED.into())
+}
+
+// ---------------- Symphonia ----------------
+
+pub struct SymSource {
+    format: Box<dyn FormatReader>,
+    dec: Box<dyn symphonia::core::codecs::Decoder>,
+    track_id: u32,
+    rate: u32,
+    ch: usize,
+    bits: u32,
+    total: Option<u64>,
+    codec: String,
+    buf: Option<SampleBuffer<f32>>,
+    /// Сколько кадров выбросить после перехода (точная перемотка).
+    skip: u64,
+}
+
+impl SymSource {
+    fn open(path: &Path, ext: &str) -> Result<Self, String> {
+        let file = File::open(path).map_err(|e| e.to_string())?;
+        let mss = MediaSourceStream::new(Box::new(file), Default::default());
+        let mut hint = Hint::new();
+        if !ext.is_empty() {
+            hint.with_extension(ext);
+        }
+        let fmt_opts = FormatOptions {
+            enable_gapless: true,
+            ..Default::default()
+        };
+        let probed = symphonia::default::get_probe()
+            .format(&hint, mss, &fmt_opts, &MetadataOptions::default())
+            .map_err(|e| match e {
+                SymError::Unsupported(_) => UNSUPPORTED.to_string(),
+                e => e.to_string(),
+            })?;
+        let format = probed.format;
+        let track = format
+            .tracks()
+            .iter()
+            .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+            .ok_or_else(|| UNSUPPORTED.to_string())?;
+        let cp = track.codec_params.clone();
+        let dec = symphonia::default::get_codecs()
+            .make(&cp, &DecoderOptions::default())
+            .map_err(|_| UNSUPPORTED.to_string())?;
+        let codec = symphonia::default::get_codecs()
+            .get_codec(cp.codec)
+            .map(|d| d.short_name.to_uppercase())
+            .unwrap_or_default();
+        Ok(SymSource {
+            track_id: track.id,
+            rate: cp.sample_rate.unwrap_or(44100),
+            ch: cp.channels.map(|c| c.count()).unwrap_or(2).max(1),
+            bits: cp.bits_per_sample.unwrap_or(0),
+            total: cp.n_frames,
+            codec,
+            format,
+            dec,
+            buf: None,
+            skip: 0,
+        })
+    }
+}
+
+impl Source for SymSource {
+    fn rate(&self) -> u32 {
+        self.rate
+    }
+    fn channels(&self) -> usize {
+        self.ch
+    }
+    fn total_frames(&self) -> Option<u64> {
+        self.total
+    }
+    fn bits(&self) -> u32 {
+        self.bits
+    }
+    fn codec(&self) -> String {
+        self.codec.clone()
+    }
+
+    fn next_block(&mut self) -> Result<Option<Vec<f32>>, String> {
+        loop {
+            let packet = match self.format.next_packet() {
+                Ok(p) => p,
+                Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    return Ok(None)
+                }
+                Err(SymError::ResetRequired) => return Ok(None),
+                Err(e) => return Err(e.to_string()),
+            };
+            if packet.track_id() != self.track_id {
+                continue;
+            }
+            let audio = match self.dec.decode(&packet) {
+                Ok(a) => a,
+                // Битый кадр пропускаем, как делают все плееры.
+                Err(SymError::DecodeError(_)) | Err(SymError::IoError(_)) => continue,
+                Err(e) => return Err(e.to_string()),
+            };
+            let spec = *audio.spec();
+            let frames = audio.frames();
+            if frames == 0 {
+                continue;
+            }
+            let need = audio.capacity() as u64;
+            if self.buf.as_ref().map_or(true, |b| {
+                b.capacity() < need as usize * spec.channels.count()
+            }) {
+                self.buf = Some(SampleBuffer::<f32>::new(need, spec));
+            }
+            let buf = self.buf.as_mut().unwrap();
+            buf.copy_interleaved_ref(audio);
+            let ch = spec.channels.count().max(1);
+            self.ch = ch;
+            let mut s = buf.samples().to_vec();
+            if self.skip > 0 {
+                let drop = (self.skip as usize).min(frames);
+                self.skip -= drop as u64;
+                s.drain(..drop * ch);
+                if s.is_empty() {
+                    continue;
+                }
+            }
+            return Ok(Some(s));
+        }
+    }
+
+    fn seek(&mut self, frame: u64) -> Result<(), String> {
+        let secs = frame as f64 / self.rate as f64;
+        let to = SeekTo::Time {
+            time: Time::from(secs),
+            track_id: Some(self.track_id),
+        };
+        match self.format.seek(SeekMode::Accurate, to) {
+            Ok(s) => {
+                self.dec.reset();
+                // Метки времени дорожки обычно в кадрах; если нет — считаем через time_base.
+                let delta = s.required_ts.saturating_sub(s.actual_ts);
+                let tb = self
+                    .format
+                    .tracks()
+                    .iter()
+                    .find(|t| t.id == self.track_id)
+                    .and_then(|t| t.codec_params.time_base);
+                self.skip = match tb {
+                    Some(tb) => (delta as f64 * tb.numer as f64 / tb.denom as f64
+                        * self.rate as f64)
+                        .round() as u64,
+                    None => delta,
+                };
+                Ok(())
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+
+// ---------------- APE (Monkey's Audio) ----------------
+
+pub struct ApeSource {
+    dec: ape_decoder::ApeDecoder<BufReader<File>>,
+    rate: u32,
+    ch: usize,
+    bits: u32,
+    total: u64,
+    frames: u32,
+    float: bool,
+    frame: u32,
+    skip: usize,
+}
+
+impl ApeSource {
+    fn open(path: &Path) -> Result<Self, String> {
+        let f = File::open(path).map_err(|e| e.to_string())?;
+        let dec = ape_decoder::ApeDecoder::new(BufReader::new(f)).map_err(|e| e.to_string())?;
+        let i = dec.info().clone();
+        Ok(ApeSource {
+            rate: i.sample_rate,
+            ch: i.channels.max(1) as usize,
+            bits: i.bits_per_sample as u32,
+            total: i.total_samples,
+            frames: i.total_frames,
+            float: i.is_floating_point,
+            dec,
+            frame: 0,
+            skip: 0,
+        })
+    }
+}
+
+impl Source for ApeSource {
+    fn rate(&self) -> u32 {
+        self.rate
+    }
+    fn channels(&self) -> usize {
+        self.ch
+    }
+    fn total_frames(&self) -> Option<u64> {
+        Some(self.total)
+    }
+    fn bits(&self) -> u32 {
+        self.bits
+    }
+    fn codec(&self) -> String {
+        "APE".into()
+    }
+
+    fn next_block(&mut self) -> Result<Option<Vec<f32>>, String> {
+        if self.frame >= self.frames {
+            return Ok(None);
+        }
+        let pcm = self
+            .dec
+            .decode_frame(self.frame)
+            .map_err(|e| e.to_string())?;
+        self.frame += 1;
+        let mut out = pcm_to_f32(&pcm, self.bits, self.float);
+        if self.skip > 0 {
+            let n = (self.skip * self.ch).min(out.len());
+            out.drain(..n);
+            self.skip = 0;
+        }
+        Ok(Some(out))
+    }
+
+    fn seek(&mut self, frame: u64) -> Result<(), String> {
+        let r = self.dec.seek(frame).map_err(|e| e.to_string())?;
+        self.frame = r.frame_index;
+        self.skip = r.skip_samples as usize;
+        Ok(())
+    }
+}
+
+/// Целые PCM (little-endian) в float.
+pub fn pcm_to_f32(b: &[u8], bits: u32, float: bool) -> Vec<f32> {
+    match bits {
+        8 => b.iter().map(|&v| (v as f32 - 128.0) / 128.0).collect(),
+        16 => b
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0)
+            .collect(),
+        24 => b
+            .chunks_exact(3)
+            .map(|c| (i32::from_le_bytes([0, c[0], c[1], c[2]]) >> 8) as f32 / 8_388_608.0)
+            .collect(),
+        32 if float => b
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect(),
+        32 => b
+            .chunks_exact(4)
+            .map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as f32 / 2_147_483_648.0)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Свести любое число каналов в стерео.
+pub fn to_stereo(s: &[f32], ch: usize) -> Vec<f32> {
+    match ch {
+        2 => s.to_vec(),
+        1 => s.iter().flat_map(|&v| [v, v]).collect(),
+        _ => {
+            const K: f32 = std::f32::consts::FRAC_1_SQRT_2;
+            let norm = 1.0 / (1.0 + 2.0 * K);
+            let mut out = Vec::with_capacity(s.len() / ch * 2);
+            for f in s.chunks_exact(ch) {
+                // Порядок WAV: FL FR FC LFE BL BR SL SR.
+                let g = |i: usize| f.get(i).copied().unwrap_or(0.0);
+                let l = g(0) + K * g(2) + K * g(4) + K * g(6);
+                let r = g(1) + K * g(2) + K * g(5) + K * g(7);
+                out.push(l * norm * 1.4);
+                out.push(r * norm * 1.4);
+            }
+            out
+        }
+    }
+}
