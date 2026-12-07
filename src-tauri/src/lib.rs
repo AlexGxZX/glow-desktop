@@ -28,6 +28,7 @@ use tauri_plugin_dialog::DialogExt;
 
 mod desktop;
 mod net;
+mod shelf;
 mod sync;
 
 const AUDIO_EXT: &[&str] = &[
@@ -461,7 +462,9 @@ fn scan_blocking(app: &AppHandle, folders: Vec<String>, excluded: Vec<String>) -
         .map(|t| (t.path.clone(), t))
         .collect();
     let first_scan = cache.is_empty();
-    let excl: Vec<String> = excluded.iter().map(|e| norm(e)).collect();
+    let mut excl: Vec<String> = excluded.iter().map(|e| norm(e)).collect();
+    // «Отложенные» (1.18) не попадают в медиатеку никогда.
+    excl.push(norm(&shelf::shelf_dir(app).to_string_lossy()));
 
     let mut files: Vec<PathBuf> = Vec::new();
     for f in &folders {
@@ -1079,7 +1082,10 @@ async fn save_profile(app: AppHandle, name: String, content: String) -> Result<b
     let picked = app
         .dialog()
         .file()
-        .add_filter(desktop::l("Профиль визуала Glow", "Glow visual profile"), &["glowvis"])
+        .add_filter(
+            desktop::l("Профиль визуала Glow", "Glow visual profile"),
+            &["glowvis"],
+        )
         .set_file_name(&safe)
         .blocking_save_file();
     let Some(fp) = picked else {
@@ -1367,7 +1373,11 @@ pub fn run() {
             sync::sync_jobs,
             sync::sync_data_reply,
             sync::sync_peer_data,
-            sync::sync_backups
+            sync::sync_backups,
+            shelf::shelf_list,
+            shelf::shelf_put,
+            shelf::shelf_back,
+            shelf::shelf_open
         ])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Glow");

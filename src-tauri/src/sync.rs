@@ -108,6 +108,8 @@ pub struct Job {
     /// wait, run, ok, skip, err, cancel
     pub state: String,
     pub error: String,
+    /// fetch в «Отложенные» (1.18): файл ляжет на ПК, но в медиатеку не попадёт.
+    pub shelf: bool,
 }
 
 static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
@@ -609,7 +611,11 @@ fn handle(app: &AppHandle, stream: TcpStream) -> io::Result<()> {
         }
         ("GET", "/glow/v1/library") => {
             let list: Vec<RTrack> = local_tracks(app).into_iter().map(|(t, _)| t).collect();
-            send_json(&mut out, 200, &json!({ "tracks": list }))
+            send_json(
+                &mut out,
+                200,
+                &json!({ "tracks": list, "shelf": crate::shelf::shelf_for_phone(app) }),
+            )
         }
         ("GET", p) if p.starts_with("/glow/v1/file/") => {
             let id = &p["/glow/v1/file/".len()..];
@@ -857,7 +863,11 @@ fn list_backups(app: &AppHandle) -> Vec<Value> {
     for d in devs.flatten().filter(|d| d.path().is_dir()) {
         let device = d.file_name().to_string_lossy().to_string();
         if let Ok(files) = fs::read_dir(d.path()) {
-            out.extend(files.flatten().filter_map(|f| backup_entry(&device, &f.path())));
+            out.extend(
+                files
+                    .flatten()
+                    .filter_map(|f| backup_entry(&device, &f.path())),
+            );
         }
     }
     out.sort_by_key(|v| std::cmp::Reverse(v["time"].as_u64().unwrap_or(0)));
@@ -867,7 +877,11 @@ fn list_backups(app: &AppHandle) -> Vec<Value> {
 /// Путь к копии по id «телефон/файл». Только внутри папки копий.
 fn backup_path(app: &AppHandle, id: &str) -> Option<PathBuf> {
     let (dev, file) = id.split_once('/')?;
-    if dev != safe_part(dev, "") || file != safe_part(file, "") || !file.ends_with(".zip") || file.contains('/') {
+    if dev != safe_part(dev, "")
+        || file != safe_part(file, "")
+        || !file.ends_with(".zip")
+        || file.contains('/')
+    {
         return None;
     }
     let p = backups_root(app).join(dev).join(file);
@@ -912,16 +926,30 @@ fn receive_backup(
         let _ = fs::remove_file(&part);
         return err_json(out, 400, "not a backup");
     }
-    let name = format!("{}_{}.zip", now_secs(), if version.is_empty() { "0" } else { &version });
+    let name = format!(
+        "{}_{}.zip",
+        now_secs(),
+        if version.is_empty() { "0" } else { &version }
+    );
     let fin = dir.join(&name);
     fs::rename(&part, &fin)?;
     // Оставляем 5 последних копий этого телефона.
     let mut old: Vec<PathBuf> = fs::read_dir(&dir)
-        .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |e| e == "zip")).collect())
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().map_or(false, |e| e == "zip"))
+                .collect()
+        })
         .unwrap_or_default();
     old.sort_by_key(|p| {
         p.file_stem()
-            .and_then(|s| s.to_string_lossy().split('_').next().and_then(|x| x.parse::<u64>().ok()))
+            .and_then(|s| {
+                s.to_string_lossy()
+                    .split('_')
+                    .next()
+                    .and_then(|x| x.parse::<u64>().ok())
+            })
             .unwrap_or(0)
     });
     while old.len() > KEEP_BACKUPS {
@@ -1083,7 +1111,11 @@ fn run_send(app: &AppHandle, job: &Job) -> Result<(String, String), String> {
 
 fn run_fetch(app: &AppHandle, job: &Job) -> Result<(String, String), String> {
     let (base, auth) = peer_base(app)?;
-    let root = glow_dir(app);
+    let root = if job.shelf {
+        crate::shelf::shelf_dir(app)
+    } else {
+        glow_dir(app)
+    };
     let dest = dest_for(&root, &job.artist, &job.album, &job.name);
     if job.size > 0 && same_exists(&dest, job.size) {
         return Ok(("skip".into(), dest.to_string_lossy().into_owned()));

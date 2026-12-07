@@ -466,15 +466,15 @@ export function renderNowRight() {
   if (settings.nowSide === 'lyrics') {
     if (S.lyrics && S.lyricsFor === (t && t.path)) {
       box.innerHTML = `<div class="lyrics${S.lyrics.synced ? '' : ' plain'}" id="ly">${S.lyrics.lines.map((l, i) => `<div class="ly" data-li="${i}" data-t="${l.t}">${l.words ? l.words.map((w) => `<span class="kw">${esc(w.text)}</span>`).join('') : esc(l.text) || '♪'}</div>`).join('')}</div>`
-        + (S.lyricsOnline ? `<div class="ly-source caption">Текст из LRCLIB · <button class="btn-text" data-ncmd="lyrics-wrong">не тот текст</button></div>` : '');
+        + (S.lyricsOnline ? `<div class="ly-source caption">Текст: ${esc(S.lyricsOnline)} · <button class="btn-text" data-ncmd="lyrics-wrong">не тот текст</button></div>` : '');
       S.lyIdx = -1;
       updateLyricsLine(true);
     } else if (S.lyricsSearching) {
-      box.innerHTML = `<div class="lyrics-empty">${I.globe}<div>Ищу текст в LRCLIB…</div></div>`;
+      box.innerHTML = `<div class="lyrics-empty">${I.globe}<div>Ищу текст в интернете…</div></div>`;
     } else {
       box.innerHTML = `<div class="lyrics-empty">${I.lyrics}<div>Текста для этого трека нет</div>
         <div class="actions" style="justify-content:center;margin:0"><button class="btn" data-ncmd="lyrics-online">${I.globe}Найти в интернете</button><button class="btn" data-ncmd="lyrics-edit">${I.edit}Ввести вручную</button><button class="btn" data-ncmd="lyrics-pick">${I.folder}Выбрать .lrc</button></div>
-        <div class="caption">Glow сам находит .lrc рядом с треком, текст в тегах${settings.onlineLyrics && !settings.offline ? ' и в LRCLIB' : ''}.</div></div>`;
+        <div class="caption">Glow сам находит .lrc рядом с треком, текст в тегах${settings.onlineLyrics && !settings.offline ? ' и в открытых базах текстов' : ''}.</div></div>`;
     }
   } else {
     let html = '<div class="upnext"><div class="overline q-label">Далее в очереди</div>';
@@ -502,13 +502,13 @@ export async function loadLyrics(force = false) {
   } catch { text = null; }
   if (req !== lyReq) return;
   if (!text && settings.onlineLyrics && !settings.offline) {
-    // Своего текста нет — спросим LRCLIB. Найденное сохраняется, второй раз в сеть не пойдём.
+    // Своего текста нет — спросим открытые базы (LRCLIB, NetEase, lyrics.ovh). Найденное сохраняется, второй раз в сеть не пойдём.
     S.lyricsSearching = true;
     if (S.nowOpen && settings.nowSide === 'lyrics') renderNowRight();
     const r = await fetchOnlineLyrics(t, force);
     if (req !== lyReq) return;
     S.lyricsSearching = false;
-    if (r) { text = r.text; S.lyricsOnline = true; }
+    if (r) { text = r.text; S.lyricsOnline = r.source || 'LRCLIB'; }
   }
   S.lyrics = parseLrc(text || '');
   S.lyricsFor = t.path;

@@ -73,13 +73,15 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
         .map_err(|e| e.to_string())
 }
 
-// =============== Тексты из LRCLIB ===============
+// =============== Тексты: LRCLIB, NetEase, lyrics.ovh ===============
 
 #[derive(Serialize)]
 pub struct OnlineLyrics {
     text: String,
     synced: bool,
     cached: bool,
+    /// Откуда текст: LRCLIB, NetEase, lyrics.ovh (1.18).
+    source: String,
 }
 
 fn lyrics_cache(app: &AppHandle, path: &str) -> PathBuf {
@@ -88,7 +90,7 @@ fn lyrics_cache(app: &AppHandle, path: &str) -> PathBuf {
     dir.join(format!("{}.lrc", hash_bytes(path.as_bytes())))
 }
 
-/// Текст для трека: из кэша, иначе из LRCLIB. «Не найдено» тоже запоминаем на неделю,
+/// Текст для трека: из кэша, иначе из открытых источников по очереди (`sources`). «Не найдено» тоже запоминаем на неделю,
 /// чтобы не спрашивать сервер при каждом запуске трека.
 #[tauri::command]
 pub async fn online_lyrics(
@@ -99,16 +101,20 @@ pub async fn online_lyrics(
     album: String,
     duration: f64,
     force: bool,
+    sources: Option<Vec<String>>,
 ) -> Result<Option<OnlineLyrics>, String> {
     let cache = lyrics_cache(&app, &path);
     let miss = cache.with_extension("none");
+    let src_file = cache.with_extension("src");
     if !force {
         if let Ok(text) = fs::read_to_string(&cache) {
             let synced = text.contains("[0") || text.contains("[1");
+            let source = fs::read_to_string(&src_file).unwrap_or_else(|_| "LRCLIB".into());
             return Ok(Some(OnlineLyrics {
                 text,
                 synced,
                 cached: true,
+                source,
             }));
         }
         if let Ok(m) = fs::metadata(&miss) {
@@ -122,15 +128,18 @@ pub async fn online_lyrics(
             }
         }
     }
-    let found = blocking(move || lrclib_find(&artist, &title, &album, duration)).await??;
+    let sources = sources.unwrap_or_else(|| vec!["lrclib".into()]);
+    let found = blocking(move || find_lyrics(&sources, &artist, &title, &album, duration)).await?;
     match found {
-        Some((text, synced)) => {
+        Some((text, synced, source)) => {
             let _ = fs::write(&cache, &text);
+            let _ = fs::write(&src_file, &source);
             let _ = fs::remove_file(&miss);
             Ok(Some(OnlineLyrics {
                 text,
                 synced,
                 cached: false,
+                source,
             }))
         }
         None => {
@@ -201,7 +210,192 @@ fn lrclib_find(
             }
         }
     }
+    if best.is_none() {
+        // 3. Свободный поиск одной строкой: выручает, когда исполнитель записан иначе.
+        let q = format!("{} {}", artist, title);
+        let v = get_json("https://lrclib.net/api/search", &[("q", q.trim())])?;
+        for item in v.as_array().into_iter().flatten() {
+            let name = item.get("trackName").and_then(Value::as_str).unwrap_or("");
+            let d = item.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
+            if !same_title(name, title) || (duration > 0.0 && (d - duration).abs() > 3.0) {
+                continue;
+            }
+            if let Some((text, synced)) = pick_lyrics(item) {
+                let score = (d - duration).abs() + if synced { 0.0 } else { 100.0 };
+                if best.as_ref().map_or(true, |b| score < b.0) {
+                    best = Some((score, text, synced));
+                }
+            }
+        }
+    }
     Ok(best.map(|(_, t, s)| (t, s)))
+}
+
+/// Обходит источники по порядку: сначала ищем синхронный текст везде, потом обычный.
+/// Ошибка сети в одном источнике не мешает спросить остальные.
+fn find_lyrics(
+    sources: &[String],
+    artist: &str,
+    title: &str,
+    album: &str,
+    duration: f64,
+) -> Option<(String, bool, String)> {
+    let mut plain: Option<(String, bool, String)> = None;
+    for s in sources {
+        let (r, name) = match s.as_str() {
+            "lrclib" => (lrclib_find(artist, title, album, duration), "LRCLIB"),
+            "netease" => (netease_find(artist, title, duration), "NetEase"),
+            "ovh" => (ovh_find(artist, title), "lyrics.ovh"),
+            _ => continue,
+        };
+        if let Ok(Some((text, synced))) = r {
+            if synced {
+                return Some((text, true, name.into()));
+            }
+            if plain.is_none() {
+                plain = Some((text, false, name.into()));
+            }
+        }
+    }
+    plain
+}
+
+/// Кодирование части пути URL (для lyrics.ovh: /v1/исполнитель/название).
+fn path_enc(s: &str) -> String {
+    let mut o = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                o.push(b as char)
+            }
+            _ => o.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    o
+}
+
+/// Похоже ли название из базы на наше: без регистра, скобок и «feat.».
+fn loose(s: &str) -> String {
+    let s = s.to_lowercase();
+    let cut = s.find(|c| c == '(' || c == '[').unwrap_or(s.len());
+    let s = &s[..cut];
+    let s = s.split(" feat").next().unwrap_or(s);
+    s.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+fn same_title(a: &str, b: &str) -> bool {
+    let (a, b) = (loose(a), loose(b));
+    !a.is_empty() && !b.is_empty() && (a == b || a.contains(&b) || b.contains(&a))
+}
+
+/// NetEase Cloud Music: открытые веб-методы поиска и текста, без ключа.
+/// Много синхронных текстов, в том числе русских и азиатских песен.
+fn netease_find(
+    artist: &str,
+    title: &str,
+    duration: f64,
+) -> Result<Option<(String, bool)>, String> {
+    let q = format!("{} {}", artist, title);
+    let get = |url: &str, query: &[(&str, &str)]| -> Result<Value, String> {
+        let mut req = agent().get(url).set("Referer", "https://music.163.com/");
+        for (k, v) in query {
+            req = req.query(k, v);
+        }
+        req.call()
+            .map_err(|e| e.to_string())?
+            .into_json::<Value>()
+            .map_err(|e| e.to_string())
+    };
+    let v = get(
+        "https://music.163.com/api/search/get/web",
+        &[("s", q.trim()), ("type", "1"), ("limit", "10")],
+    )?;
+    let mut best: Option<(f64, i64)> = None;
+    for song in v
+        .pointer("/result/songs")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let name = song.get("name").and_then(Value::as_str).unwrap_or("");
+        if !same_title(name, title) {
+            continue;
+        }
+        let d = song.get("duration").and_then(Value::as_f64).unwrap_or(0.0) / 1000.0;
+        if duration > 0.0 && d > 0.0 && (d - duration).abs() > 4.0 {
+            continue;
+        }
+        let Some(id) = song.get("id").and_then(Value::as_i64) else {
+            continue;
+        };
+        let diff = if duration > 0.0 {
+            (d - duration).abs()
+        } else {
+            0.0
+        };
+        if best.map_or(true, |b| diff < b.0) {
+            best = Some((diff, id));
+        }
+    }
+    let Some((_, id)) = best else { return Ok(None) };
+    let ids = id.to_string();
+    let v = get(
+        "https://music.163.com/api/song/lyric",
+        &[("id", ids.as_str()), ("lv", "1"), ("kv", "1"), ("tv", "-1")],
+    )?;
+    if v.get("nolyric").and_then(Value::as_bool) == Some(true)
+        || v.get("pureMusic").and_then(Value::as_bool) == Some(true)
+    {
+        return Ok(Some((
+            format!(
+                "[00:00.00]♪ {}",
+                crate::desktop::l("Инструментал", "Instrumental")
+            ),
+            true,
+        )));
+    }
+    let raw = v
+        .pointer("/lrc/lyric")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    // Служебные строки NetEase: «作词 : …», «作曲 : …» и т. п.
+    const CREDITS: [&str; 8] = [
+        "作词", "作曲", "编曲", "制作", "混音", "母带", "和声", "监制",
+    ];
+    let lines: Vec<&str> = raw
+        .lines()
+        .filter(|l| {
+            let body = l.rsplit(']').next().unwrap_or("").trim();
+            !CREDITS.iter().any(|c| body.starts_with(c))
+        })
+        .collect();
+    let text = lines.join("\n");
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    let synced = lines.iter().any(|l| {
+        let b = l.as_bytes();
+        b.len() > 3 && b[0] == b'[' && b[1].is_ascii_digit()
+    });
+    Ok(Some((text, synced)))
+}
+
+/// lyrics.ovh: открытый API, только обычный текст (без времени строк).
+fn ovh_find(artist: &str, title: &str) -> Result<Option<(String, bool)>, String> {
+    if artist.trim().is_empty() || title.trim().is_empty() {
+        return Ok(None);
+    }
+    let url = format!(
+        "https://api.lyrics.ovh/v1/{}/{}",
+        path_enc(artist.trim()),
+        path_enc(title.trim())
+    );
+    let v = get_json(&url, &[])?;
+    Ok(v.get("lyrics")
+        .and_then(Value::as_str)
+        .map(|s| s.replace("\r\n", "\n"))
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| (s.trim().to_string(), false)))
 }
 
 /// Забыть скачанный текст трека (например, если он не тот).
@@ -209,6 +403,7 @@ fn lrclib_find(
 pub fn forget_online_lyrics(app: AppHandle, path: String) {
     let c = lyrics_cache(&app, &path);
     let _ = fs::remove_file(&c);
+    let _ = fs::remove_file(c.with_extension("src"));
     let _ = fs::write(c.with_extension("none"), b"");
 }
 
@@ -223,7 +418,7 @@ pub struct CoverCandidate {
     size: String,
 }
 
-/// До 8 вариантов обложки альбома: iTunes и MusicBrainz / Cover Art Archive.
+/// До 12 вариантов обложки альбома: iTunes, Deezer, MusicBrainz / Cover Art Archive, Last.fm.
 /// Картинки скачиваются в кэш, чтобы окно выбора показало их без сети.
 #[tauri::command]
 pub async fn search_covers(
@@ -256,6 +451,74 @@ pub async fn search_covers(
                             .unwrap_or("")
                     );
                     urls.push((big, "iTunes".into(), t));
+                }
+            }
+        }
+        // Deezer: открытый поиск без ключа, обложки 1000×1000.
+        let dq = if artist.trim().is_empty() {
+            format!("album:\"{}\"", album.replace('"', ""))
+        } else {
+            format!(
+                "artist:\"{}\" album:\"{}\"",
+                artist.replace('"', ""),
+                album.replace('"', "")
+            )
+        };
+        if let Ok(v) = get_json(
+            "https://api.deezer.com/search/album",
+            &[("q", dq.as_str()), ("limit", "5")],
+        ) {
+            for it in v
+                .get("data")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(u) = it
+                    .get("cover_xl")
+                    .or_else(|| it.get("cover_big"))
+                    .and_then(Value::as_str)
+                {
+                    let t = format!(
+                        "{} — {}",
+                        it.pointer("/artist/name")
+                            .and_then(Value::as_str)
+                            .unwrap_or(""),
+                        it.get("title").and_then(Value::as_str).unwrap_or("")
+                    );
+                    urls.push((u.to_string(), "Deezer".into(), t));
+                }
+            }
+        }
+        // Last.fm (если в сборке есть ключ): album.getinfo, самая большая картинка.
+        if let (Ok((key, _)), false) = (lastfm_keys(), artist.trim().is_empty()) {
+            if let Ok(v) = get_json(
+                "https://ws.audioscrobbler.com/2.0/",
+                &[
+                    ("method", "album.getinfo"),
+                    ("api_key", key),
+                    ("artist", artist.trim()),
+                    ("album", album.trim()),
+                    ("autocorrect", "1"),
+                    ("format", "json"),
+                ],
+            ) {
+                let big = v
+                    .pointer("/album/image")
+                    .and_then(Value::as_array)
+                    .and_then(|a| {
+                        a.iter()
+                            .rev()
+                            .find_map(|i| i.get("#text").and_then(Value::as_str))
+                    })
+                    .filter(|u| !u.is_empty())
+                    .map(|u| u.replace("/300x300/", "/"));
+                if let Some(u) = big {
+                    urls.push((
+                        u,
+                        "Last.fm".into(),
+                        format!("{} — {}", artist.trim(), album.trim()),
+                    ));
                 }
             }
         }
@@ -301,7 +564,7 @@ pub async fn search_covers(
         }
         let mut out = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        for (url, source, title) in urls.into_iter().take(10) {
+        for (url, source, title) in urls.into_iter().take(16) {
             let Ok(bytes) = get_bytes(&url, 12 * 1024 * 1024) else {
                 continue;
             };
@@ -330,7 +593,7 @@ pub async fn search_covers(
                 title,
                 size,
             });
-            if out.len() >= 8 {
+            if out.len() >= 12 {
                 break;
             }
         }

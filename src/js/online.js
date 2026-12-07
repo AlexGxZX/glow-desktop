@@ -1,4 +1,4 @@
-// Glow для ПК — онлайн-функции: тексты из LRCLIB, поиск обложек, Last.fm, ListenBrainz, Discord.
+// Glow для ПК — онлайн-функции: тексты (LRCLIB, NetEase, lyrics.ovh), поиск обложек, Last.fm, ListenBrainz, Discord.
 // Всё необязательное. Без интернета Glow работает как обычно: найденное хранится у себя,
 // прослушивания копятся в очереди и уходят, когда связь появится.
 
@@ -11,12 +11,18 @@ export const online = () => !settings.offline && navigator.onLine !== false;
 
 // ================= Тексты =================
 
-/** Текст из LRCLIB для трека, у которого нет своего. force — искать заново, мимо кэша. */
+/** Список включённых источников текстов, по порядку опроса. */
+export const lyricsSources = () => [['lrclib', 'lyrLrclib'], ['netease', 'lyrNetease'], ['ovh', 'lyrOvh']]
+  .filter(([, k]) => settings[k] !== false).map(([id]) => id);
+
+/** Текст из открытых баз для трека, у которого нет своего. force — искать заново, мимо кэша. */
 export async function fetchOnlineLyrics(t, force = false) {
   if (!t || !settings.onlineLyrics || (!online() && !force)) return null;
+  const sources = lyricsSources();
+  if (!sources.length) return null;
   try {
     const r = await invoke('online_lyrics', {
-      path: t.path, artist: t.artist || '', title: t.title || '', album: t.album || '', duration: t.duration || 0, force,
+      path: t.path, artist: t.artist || '', title: t.title || '', album: t.album || '', duration: t.duration || 0, force, sources,
     });
     return r && r.text ? r : null;
   } catch {
@@ -39,7 +45,7 @@ export function pickOnlineCover(artist, album) {
         <input class="field" id="oc-album" value="${esc(album || '')}" placeholder="Альбом" spellcheck="false">
         <button class="btn" id="oc-go">${I.search}Искать</button></div>
       <div class="oc-grid" id="oc-grid"></div>
-      <div class="caption" style="margin-top:10px">Источники: iTunes и MusicBrainz / Cover Art Archive. Картинка запишется в файлы так же, как выбранная с диска.</div>`,
+      <div class="caption" style="margin-top:10px">Источники: iTunes, Deezer, MusicBrainz / Cover Art Archive и Last.fm. Картинка запишется в файлы так же, как выбранная с диска.</div>`,
     { wide: true, onClose: () => { if (!done) resolve(null); } });
     const grid = $('#oc-grid', m.el);
     const search = async () => {

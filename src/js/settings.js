@@ -243,8 +243,11 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Интернет</div><div class="set-card">
       ${row('Без интернета', 'Glow не ходит в сеть совсем: ни тексты, ни обложки, ни скробблинг. Прослушивания копятся и уйдут, когда выключишь', tog('offline', settings.offline))}
-      ${row('Тексты песен из LRCLIB', 'Если у трека нет своего текста, Glow найдёт синхронный в открытой базе LRCLIB и сохранит у себя — дальше он работает без сети', tog('onlineLyrics', settings.onlineLyrics))}
-      ${row('Обложки из интернета', 'Правый клик по альбому или треку → «Изменить название и обложку» → «Найти в интернете». Источники: iTunes и MusicBrainz', '')}
+      ${row('Тексты песен из интернета', 'Если у трека нет своего текста, Glow найдёт его в открытых базах и сохранит у себя — дальше он работает без сети. Синхронный текст важнее обычного', tog('onlineLyrics', settings.onlineLyrics))}
+      ${settings.onlineLyrics ? `${row('LRCLIB', 'Открытая база синхронных текстов', tog('lyrLrclib', settings.lyrLrclib !== false))}
+      ${row('NetEase', 'Много синхронных текстов, в том числе русских и азиатских песен', tog('lyrNetease', settings.lyrNetease !== false))}
+      ${row('lyrics.ovh', 'Обычный текст без времени строк — если синхронного нигде нет', tog('lyrOvh', settings.lyrOvh !== false))}` : ''}
+      ${row('Обложки из интернета', 'Правый клик по альбому или треку → «Изменить название и обложку» → «Найти в интернете». Источники: iTunes, Deezer, MusicBrainz и Last.fm', '')}
     </div></div>
 
     <div class="set-group"><div class="heading">Скробблинг</div><div class="set-card">

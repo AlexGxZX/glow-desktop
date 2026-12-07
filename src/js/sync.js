@@ -25,6 +25,7 @@ const Y = {
   info: null, hello: null, lib: null, loading: false, err: '',
   filter: 'all', group: 'artist', q: '', sel: new Set(), last: -1,
   jobs: [], showQr: false, items: [], itemsFor: null, libFor: null, visible: [], dataBusy: false,
+  shelf: [], shelfOpen: false, shelfSel: new Set(),
 };
 
 const uid = (it) => (it.pc ? `p:${it.pc.path}` : `r:${it.phone.id}`);
@@ -37,6 +38,75 @@ const redraw = () => { if (onView()) render($('#content').scrollTop); };
 async function refreshInfo() {
   try { Y.info = await invoke('sync_status'); } catch (e) { Y.info = { running: false, error: String(e) }; }
   try { Y.backups = await invoke('sync_backups'); } catch { Y.backups = null; }
+  await loadShelf();
+}
+
+// ================= Отложенные (1.18) =================
+// Файлы лежат в «Музыка/Glow/Отложенные», но в медиатеку Glow не попадают ни на ПК, ни на телефоне.
+
+async function loadShelf() {
+  try { Y.shelf = (await invoke('shelf_list')) || []; } catch { Y.shelf = []; }
+  const alive = new Set(Y.shelf.map((x) => x.path));
+  for (const k of [...Y.shelfSel]) if (!alive.has(k)) Y.shelfSel.delete(k);
+}
+
+/** Ключ «имя|размер»: так телефон узнаёт свои копии отложенного. */
+const shelfKey = (name, sz) => `${String(name).toLowerCase()}|${sz || 0}`;
+
+async function shelvePc(list) {
+  if (!list.length) return;
+  const ok = await confirmModal(t('Отложить треки?'),
+    `${esc(plural(list.length, 'файл', 'файла', 'файлов'))} ${t('переедут в папку «Отложенные». Они останутся на диске, но пропадут из медиатеки Glow на ПК и на телефоне. Вернуть можно здесь же.')}`, t('Отложить'));
+  if (!ok) return;
+  try {
+    const n = await invoke('shelf_put', { items: list.map((it) => ({ path: it.pc.path, artist: it.pc.album_artist || it.artist || '', album: it.album || '' })) });
+    toast(`${t('Отложено')}: ${n}`);
+  } catch (e) { toast(String(e)); }
+  for (const it of list) Y.sel.delete(uid(it));
+  await loadShelf();
+  scan(true);
+}
+
+async function shelfBack(paths) {
+  if (!paths.length) return;
+  try {
+    const n = await invoke('shelf_back', { paths });
+    toast(`${t('Возвращено в медиатеку')}: ${n}`);
+  } catch (e) { toast(String(e)); }
+  Y.shelfSel.clear();
+  await loadShelf();
+  ensureGlowFolder();
+  scan(true);
+  redraw();
+}
+
+function shelfHtml() {
+  const n = Y.shelf.length;
+  const total = Y.shelf.reduce((a, x) => a + (x.size || 0), 0);
+  const head = `<div class="sy-qhead"><span class="heading">${t('Отложенные')}</span>
+    <span class="caption">${n ? `${plural(n, 'трек', 'трека', 'треков')} · ${size(total)}` : t('пусто')}</span><span class="spacer"></span>
+    ${n ? `<button class="btn" data-sy="shelf-toggle">${t(Y.shelfOpen ? 'Свернуть' : 'Показать')}</button>` : ''}
+    <button class="btn" data-sy="shelf-folder">${I.folder}${t('Папка')}</button></div>`;
+  if (!n) return `<div class="sy-q">${head}<div class="caption">${t('Отметь треки ниже и нажми «Отложить»: файлы останутся на диске ПК, но не будут видны в медиатеке Glow ни на ПК, ни на телефоне.')}</div></div>`;
+  if (!Y.shelfOpen) return `<div class="sy-q">${head}</div>`;
+  const sel = Y.shelf.filter((x) => Y.shelfSel.has(x.path));
+  const rows = Y.shelf.slice(0, LIMIT).map((x, i) => {
+    const on = Y.shelfSel.has(x.path);
+    return `<div class="sy-row${on ? ' on' : ''}" data-shi="${i}"><span class="sy-check">${on ? I.check : ''}</span>
+      <div class="sy-main"><div class="sy-title" data-noi18n>${esc(x.title || fileName(x.path))}</div>
+      <div class="sy-sub caption" data-noi18n>${esc(x.artist || '')}${x.album ? ` — ${esc(x.album)}` : ''}</div></div>
+      <span class="sy-fmt mono">${esc(x.format || '')}</span><span class="sy-size caption">${size(x.size)}</span>
+      <span class="sy-dur caption">${fmt(x.duration)}</span><span class="sy-mark sy-shelf">${t('Отложен')}</span></div>`;
+  }).join('');
+  return `<div class="sy-q">${head}<div class="sy-btns">
+    <button class="btn primary" data-sy="shelf-back"${sel.length ? '' : ' disabled'}>${I.refresh}${t('Вернуть в медиатеку')} · ${sel.length}</button>
+    <button class="btn" data-sy="shelf-all">${t(sel.length === n ? 'Снять выбор' : 'Выбрать все')}</button></div>
+    <div class="sy-jobs">${rows}</div></div>`;
+}
+
+function drawShelf() {
+  const host = $('#sy-shelf');
+  if (host) host.innerHTML = shelfHtml();
 }
 
 /** Резервные копии телефона, которые он прислал на ПК. */
@@ -157,13 +227,13 @@ function sendToPhone(list) {
   })));
 }
 
-function fetchToPc(list) {
+function fetchToPc(list, shelf = false) {
   const need = list.reduce((s, it) => s + (it.phone.size || 0), 0);
   const free = Y.info && Y.info.free;
   if (free != null && need > free) { toast(`${t('На ПК не хватит места')}: ${size(need)} / ${size(free)}`, 4000); return; }
   queue(list.map((it) => ({
     kind: 'fetch', title: it.title, artist: it.phone.album_artist || it.artist, album: it.album,
-    name: it.phone.name || `${it.title}.${it.format.toLowerCase()}`, rid: it.phone.id, size: it.phone.size || 0,
+    name: it.phone.name || `${it.title}.${it.format.toLowerCase()}`, rid: it.phone.id, size: it.phone.size || 0, shelf,
   })));
 }
 
@@ -265,10 +335,14 @@ function phoneCard() {
 }
 
 function filtered() {
-  if (Y.itemsFor !== S.tracks || Y.libFor !== Y.lib) {
-    Y.items = Y.lib ? mergeLibraries(S.tracks, Y.lib) : [];
+  if (Y.itemsFor !== S.tracks || Y.libFor !== Y.lib || Y.shelfFor !== Y.shelf) {
+    // Копии отложенного на телефоне не показываем: они «отложены» и там.
+    const hidden = new Set(Y.shelf.map((x) => shelfKey(fileName(x.path), x.size)));
+    const lib = Y.lib ? Y.lib.filter((r) => !hidden.has(shelfKey(r.name, r.size))) : null;
+    Y.items = lib ? mergeLibraries(S.tracks, lib) : [];
     Y.itemsFor = S.tracks;
     Y.libFor = Y.lib;
+    Y.shelfFor = Y.shelf;
     const alive = new Set(Y.items.map(uid));
     for (const k of [...Y.sel]) if (!alive.has(k)) Y.sel.delete(k);
   }
@@ -350,6 +424,8 @@ function drawBar() {
   bar.innerHTML = `<span class="body-strong">${t('Выбрано')}: ${sel.length}</span>
     ${b('to-phone', I.phone, 'На телефон', toPhone, 'primary', 'pc')}
     ${b('to-pc', I.pc, 'На ПК', toPc, 'primary', 'phone')}
+    ${b('shelve', I.folder, 'Отложить', delPc, '', 'pc')}
+    ${b('shelve-phone', I.folder, 'Отложить на ПК', toPc, '', 'phone')}
     ${b('del-pc', I.trash, 'Удалить с ПК', delPc, 'danger')}
     ${b('del-phone', I.trash, 'Удалить с телефона', delPhone, 'danger')}
     <span class="spacer"></span><button class="btn" data-sy="unselect">${t('Снять выбор')}</button>`;
@@ -392,6 +468,7 @@ export function renderSync(c) {
   c.innerHTML = `<div id="sy">${viewHead({ title: 'Синхронизация', metaText: meta, noCover: true, actions: false })}
     <div class="sy-top">${pcCard()}${phoneCard()}</div>
     <div id="sy-queue"></div>
+    <div id="sy-shelf">${shelfHtml()}</div>
     ${ready ? `${toolsHtml()}<div id="sy-list"></div>` : `<div class="caption sy-hint">${t('Когда телефон будет на связи, здесь появятся обе медиатеки с пометками: ПК, телефон или оба. Отметь треки и выбери, куда их скопировать или где удалить.')}</div>`}
     <div id="sy-bar" class="sy-bar hidden"></div></div>`;
   drawQueue();
@@ -416,6 +493,13 @@ function bind(root) {
       const all = Y.visible.slice(a, z).every((it) => Y.sel.has(uid(it)));
       toggleRange(a, z, !all);
       drawList();
+      return;
+    }
+    const sr = e.target.closest('[data-shi]');
+    if (sr) {
+      const x = Y.shelf[+sr.dataset.shi];
+      if (x) { if (Y.shelfSel.has(x.path)) Y.shelfSel.delete(x.path); else Y.shelfSel.add(x.path); }
+      drawShelf();
       return;
     }
     const r = e.target.closest('.sy-row');
@@ -444,6 +528,12 @@ function bind(root) {
       case 'copy': navigator.clipboard.writeText(Y.info.link || '').then(() => toast(t('Ссылка скопирована'))).catch(() => {}); break;
       case 'to-phone': sendToPhone(sel.filter((it) => it.where === 'pc')); break;
       case 'to-pc': fetchToPc(sel.filter((it) => it.where === 'phone')); break;
+      case 'shelve': shelvePc(sel.filter((it) => it.pc)); break;
+      case 'shelve-phone': fetchToPc(sel.filter((it) => it.where === 'phone'), true); break;
+      case 'shelf-toggle': Y.shelfOpen = !Y.shelfOpen; drawShelf(); break;
+      case 'shelf-folder': invoke('shelf_open').catch(() => {}); break;
+      case 'shelf-all': if (Y.shelfSel.size === Y.shelf.length) Y.shelfSel.clear(); else Y.shelf.forEach((x) => Y.shelfSel.add(x.path)); drawShelf(); break;
+      case 'shelf-back': shelfBack([...Y.shelfSel]); break;
       case 'del-pc': deleteOnPc(sel.filter((it) => it.pc)); break;
       case 'del-phone': deleteOnPhone(sel.filter((it) => it.phone)); break;
       case 'unselect': Y.sel.clear(); drawList(); break;
@@ -467,7 +557,7 @@ export async function initSync() {
   if (!TAURI) return;
   TAURI.event.listen('sync-queue', (e) => { Y.jobs = e.payload || []; if (onView()) drawQueue(); });
   TAURI.event.listen('sync-queue-done', async (e) => {
-    if (e.payload) { await refreshInfo(); ensureGlowFolder(); scan(true); }
+    if (e.payload) { await refreshInfo(); ensureGlowFolder(); scan(true); if (onView()) drawShelf(); }
     Y.lib = null;
     loadPhone();
   });
