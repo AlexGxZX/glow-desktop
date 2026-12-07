@@ -438,6 +438,7 @@ export function openNow(side) {
 
 export function closeNow() {
   if (!S.nowOpen) return;
+  document.getElementById('lab-dock')?.remove(); // панель Design Lab живёт только поверх плеера
   S.nowOpen = false;
   const n = $('#now');
   n.classList.add('closing');

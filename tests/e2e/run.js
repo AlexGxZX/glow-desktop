@@ -523,6 +523,35 @@ await scenario('подписи стилей', async (pg) => {
   }
 });
 
+await scenario('Design Lab: плеер ПК на живом экране и тема телефона', async (pg) => {
+  await pg.click('#sidebar [data-view="lab"]');
+  await sleep(200);
+  check(await pg.$$eval('.lab-pre', (e) => e.length) > 10, 'пресетов мало');
+  await pg.click('[data-lpre="own:1"]');
+  await sleep(150);
+  check(await pg.evaluate(() => document.body.classList.contains('pl-on') && document.body.dataset.plCs === 'vinyl'), 'пресет не применился');
+  await pg.click('[data-lcmd="dock"]');
+  await sleep(250);
+  check(await pg.isVisible('#lab-dock') && await pg.isVisible('#now'), 'панель не открылась поверх плеера');
+  await pg.$eval('#lab-dock [data-lp="pc.size"]', (el) => { el.value = '60'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await sleep(150);
+  check(await pg.evaluate(() => document.body.style.getPropertyValue('--pl-cover')) === '60vh', 'размер обложки не меняется');
+  await pg.click('#lab-dock [data-lb="TITLE"]');
+  await sleep(100);
+  check(await pg.evaluate(() => document.body.classList.contains('pl-hide-title')), 'блок не скрылся');
+  await pg.click('#lab-dock .lab-dock-foot [data-ld="close"]');
+  await pg.keyboard.press('Escape');
+  await sleep(300);
+  await pg.click('[data-ltab="phone"]');
+  await sleep(150);
+  check(await pg.isVisible('.lab-phone'), 'нет предпросмотра телефона');
+  await pg.selectOption('#lab-form [data-lp="player.cs"]', 'CIRCLE');
+  await sleep(120);
+  check(/50%/.test(await pg.$eval('.lm-cov', (e) => e.style.borderRadius)), 'предпросмотр не обновился');
+  await pg.click('[data-lcmd="send"]');
+  await sleep(200);
+});
+
 await scenario('обновление: кнопка в настройках показывает новую версию', async (pg) => {
   await pg.evaluate(() => sessionStorage.setItem('fakeUpdate', '1'));
   await pg.click('#sidebar [data-view="settings"]');

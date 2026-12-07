@@ -26,6 +26,7 @@ export const BUILTIN_NAV = {
   stats: ['stats', null, 'Статистика', 'stats'],
   wrapped: ['wrapped', null, 'Итоги года', 'star'],
   sync: ['sync', null, 'Синхронизация', 'phone'],
+  lab: ['lab', null, 'Design Lab', 'palette'],
   'smart:recent': ['smart', 'recent', 'Недавно добавленные', 'smart'],
   'smart:most': ['smart', 'most', 'Часто слушаю', 'smart'],
   'smart:rated': ['smart', 'rated', 'Лучшие по оценкам', 'smart'],
@@ -39,7 +40,7 @@ export function defaultSidebar(mode = 'full') {
     mode,
     groups: [
       g('lib', 'Медиатека', ['tracks', 'albums', 'artists', 'genres', 'folders', 'sync']),
-      g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped']),
+      g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped', 'lab']),
       g('smart', 'Подборки', ['smart:recent', 'smart:most', 'smart:rated', 'smart:forgotten']),
       { id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] },
     ],
@@ -58,7 +59,7 @@ export function normalizeSidebar(sb) {
   // Новые встроенные пункты: «Итоги года» — в «Моё», остальные — в первую группу.
   for (const id of Object.keys(BUILTIN_NAV)) {
     if (seen.has(id)) continue;
-    const target = (id === 'wrapped' && sb.groups.find((g) => g.id === 'mine')) || first;
+    const target = (['wrapped', 'lab'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || first;
     if (target) target.items.push({ id });
   }
   if (!sb.groups.some((g) => g.type === 'playlists')) sb.groups.push({ id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] });

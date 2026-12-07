@@ -9,6 +9,9 @@ import { $, TAURI, UNKNOWN_ARTIST, esc, fileSrc, invoke, toast } from './util.js
 
 export const online = () => !settings.offline && navigator.onLine !== false;
 
+// Есть ли в сборке ключ Last.fm (с 2026 года ключи выдают только с подпиской Pro). Нет — кнопку не показываем.
+invoke('lastfm_available').then((v) => { S.lfmAvail = !!v; }).catch(() => {});
+
 // ================= Тексты =================
 
 /** Список включённых источников текстов, по порядку опроса. */

@@ -221,6 +221,18 @@ export const FONT_STACKS = {
   georgia: 'Georgia, Cambria, "Times New Roman", serif',
   mono: '"Cascadia Mono", Consolas, ui-monospace, monospace',
   rounded: '"Segoe UI Variable Display", "Arial Rounded MT Bold", "Segoe UI", sans-serif',
+  pixel: '"Glow Pixel", monospace',
+  unbounded: '"Glow Unbounded", sans-serif',
+  pacifico: '"Glow Pacifico", cursive',
+  cormorant: '"Glow Cormorant", serif',
+  inter: '"Glow Inter", sans-serif',
+  orbitron: '"Glow Orbitron", sans-serif',
+  fraunces: '"Glow Fraunces", serif',
+  bebas: '"Glow Bebas", sans-serif',
+  spacemono: '"Glow Space Mono", monospace',
+  playfair: '"Glow Playfair", serif',
+  bungee: '"Glow Bungee", sans-serif',
+  caveat: '"Glow Caveat", cursive',
 };
 
 /** Сдвиг оттенка цвета на deg градусов (для переливов Aurora и туманностей). */

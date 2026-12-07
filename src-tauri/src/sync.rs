@@ -617,6 +617,18 @@ fn handle(app: &AppHandle, stream: TcpStream) -> io::Result<()> {
                 &json!({ "tracks": list, "shelf": crate::shelf::shelf_for_phone(app) }),
             )
         }
+        // Тема телефона из Design Lab (1.19) и схемы Flow (1.20), которые ПК отдаёт телефону.
+        ("GET", "/glow/v1/theme") | ("GET", "/glow/v1/flow") => {
+            let kind = if req.path.ends_with("theme") {
+                "theme"
+            } else {
+                "flow"
+            };
+            match fs::read_to_string(published_path(app, kind)) {
+                Ok(body) => send_raw_json(&mut out, 200, &body),
+                Err(_) => err_json(&mut out, 404, "none"),
+            }
+        }
         ("GET", p) if p.starts_with("/glow/v1/file/") => {
             let id = &p["/glow/v1/file/".len()..];
             let Some((t, path)) = local_tracks(app).into_iter().find(|(t, _)| t.id == id) else {
@@ -1215,6 +1227,59 @@ fn worker(app: AppHandle) {
     }
     WORKER.store(false, Ordering::SeqCst);
     let _ = app.emit("sync-queue-done", fetched);
+}
+
+// ---------- Документы для телефона: тема (1.19), Flow (1.20) ----------
+
+fn published_path(app: &AppHandle, kind: &str) -> PathBuf {
+    super::data_dir(app).join(format!("phone-{}.json", kind))
+}
+
+/// Сохранить документ, который телефон заберёт GET /glow/v1/theme или /flow.
+/// Тема получает новый `id` при каждом сохранении и `src: "pc"`. Возвращает id.
+#[tauri::command]
+pub fn sync_publish(app: AppHandle, kind: String, doc: Value) -> Result<String, String> {
+    if kind != "theme" && kind != "flow" {
+        return Err("unknown kind".into());
+    }
+    let mut doc = doc;
+    let id = format!(
+        "{:x}",
+        now_secs() * 1000 + (NEXT_JOB.fetch_add(1, Ordering::SeqCst) % 1000)
+    );
+    if let Some(o) = doc.as_object_mut() {
+        o.insert("id".into(), json!(id));
+        o.insert("src".into(), json!("pc"));
+    }
+    let body = serde_json::to_string(&doc).map_err(|e| e.to_string())?;
+    fs::write(published_path(&app, &kind), body).map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
+/// Убрать документ: телефон получит 404.
+#[tauri::command]
+pub fn sync_unpublish(app: AppHandle, kind: String) {
+    if kind == "theme" || kind == "flow" {
+        let _ = fs::remove_file(published_path(&app, &kind));
+    }
+}
+
+/// Сказать телефону «забери»: POST /glow/v1/theme-ready (или flow-ready). Старый телефон ответит 404 — это не ошибка.
+#[tauri::command]
+pub async fn sync_notify(app: AppHandle, kind: String) -> Result<bool, String> {
+    blocking(move || {
+        let (base, auth) = peer_base(&app)?;
+        match agent()
+            .post(&format!("{}/{}-ready", base, kind))
+            .set("Authorization", &auth)
+            .send_string("")
+        {
+            Ok(_) => Ok(true),
+            Err(ureq::Error::Status(404, _)) => Ok(false),
+            Err(e) => Err(net_err(e)),
+        }
+    })
+    .await
 }
 
 // ---------- Команды для интерфейса ----------

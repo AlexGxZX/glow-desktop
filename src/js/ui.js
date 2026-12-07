@@ -12,6 +12,7 @@ import { setLavaQuality } from './scenes.js';
 import { S, ambient, curTrack, engine, favs, meta, saveMeta, settings, track, vis, visuals } from './state.js';
 import { $, ROW, UNKNOWN_ARTIST, esc, fileSrc, fmt, fmtLong, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
+import { applyPlayerLook, normalizePlayer } from './playerlook.js';
 
 // ================= Тема =================
 
@@ -25,6 +26,7 @@ export async function refreshTheme() {
   if (req !== themeReq) return;
   S.palette = pal;
   S.theme = applyTheme(settings, pal);
+  applyPlayerLook(settings.playerLook ? normalizePlayer(settings.playerLook) : null);
   visuals.setTheme(backgroundTheme(S.theme));
   ambient.set(S.theme.fx || (settings.styleMotifs !== false ? S.theme.motif : null), S.theme, settings.animations);
   startMeters();

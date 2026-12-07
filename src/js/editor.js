@@ -31,7 +31,7 @@ const normColor = (c) => { const p = parseColor(c); return toColor(p.hex, p.a); 
 
 // ---------- Схема слоёв ----------
 
-const FONTS = { system: 'Системный', helvetica: 'Helvetica / Arial', bahnschrift: 'Bahnschrift', georgia: 'Georgia (с засечками)', mono: 'Моноширинный', rounded: 'Округлый' };
+const FONTS = { system: 'Системный', helvetica: 'Helvetica / Arial', bahnschrift: 'Bahnschrift', georgia: 'Georgia (с засечками)', mono: 'Моноширинный', rounded: 'Округлый', pixel: 'Пиксельный (Press Start 2P)', unbounded: 'Unbounded', pacifico: 'Pacifico (рукописный)', cormorant: 'Cormorant', inter: 'Inter', orbitron: 'Orbitron', fraunces: 'Fraunces', bebas: 'Bebas Neue', spacemono: 'Space Mono', playfair: 'Playfair Display', bungee: 'Bungee', caveat: 'Caveat (рукописный)' };
 const PARTICLES = { dot: 'Светящиеся точки', square: 'Квадраты', bubble: 'Пузырьки', spark: 'Искры', streak: 'Неоновые штрихи', star: 'Звёздочки', prism: 'Перламутровые ромбики' };
 
 // Варианты облика и сцены для редактора (значения — те же, что в LOOKS и SCENES).

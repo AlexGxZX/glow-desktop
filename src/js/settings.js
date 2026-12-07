@@ -251,7 +251,7 @@ export function renderSettings(c) {
     </div></div>
 
     <div class="set-group"><div class="heading">Скробблинг</div><div class="set-card">
-      ${row('Last.fm', settings.lfmSession ? `Подключён: ${esc(settings.lfmUser)}. Трек засчитывается, когда дослушан до половины или 4 минут` : 'Прослушивания попадут в твой профиль Last.fm. Откроется страница входа в браузере',
+      ${S.lfmAvail === false && !settings.lfmSession ? '' : row('Last.fm', settings.lfmSession ? `Подключён: ${esc(settings.lfmUser)}. Трек засчитывается, когда дослушан до половины или 4 минут` : 'Прослушивания попадут в твой профиль Last.fm. Откроется страница входа в браузере',
         settings.lfmSession ? `<button class="btn" data-cmd="lfm-disconnect">${I.close}Отключить</button>` : `<button class="btn" data-cmd="lfm-connect">${I.globe}Подключить</button>`)}
       ${row('ListenBrainz', settings.lbToken ? `Подключён: ${esc(settings.lbUser)}` : 'Открытая альтернатива Last.fm. Токен — на listenbrainz.org → Settings → User token',
         settings.lbToken ? `<button class="btn" data-cmd="lb-disconnect">${I.close}Отключить</button>` : `<input class="field lb-token" id="lb-token" placeholder="Токен" spellcheck="false"><button class="btn" data-cmd="lb-connect">${I.check}Подключить</button>`)}
