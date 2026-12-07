@@ -993,5 +993,10 @@ export const EN = {
  "Не удалось обменяться данными": "Couldn't exchange data",
  "Обмен…": "Exchanging…",
  "История и плейлисты": "History & playlists",
- "Данные с телефона": "Data from the phone"
+ "Данные с телефона": "Data from the phone",
+ "Резервных копий телефона на ПК пока нет. Телефон присылает их сам раз в сутки.": "No phone backups on this PC yet. The phone sends them by itself once a day.",
+ "Резервных копий телефона": "Phone backups",
+ "последняя": "latest",
+ "Папка копий": "Backups folder",
+ "Резервная копия телефона сохранена на ПК": "Phone backup saved on this PC"
 };
