@@ -1723,3 +1723,56 @@ body:has(#lab-dock) .now-body, body:has(#lab-dock) .now-bottom { margin-right: 3
 @font-face { font-family: "Glow Playfair"; src: url("fonts/playfairdisplay.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Glow Bungee"; src: url("fonts/bungee.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Glow Caveat"; src: url("fonts/caveat.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+/* ===== Glow Flow (1.20): редактор схем ===== */
+.fl-wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
+.fl-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 8px; }
+.fl-list { display: flex; flex-direction: column; gap: 6px; }
+.fl-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid transparent; cursor: pointer; }
+.fl-item.on { border-color: var(--accent); }
+.fl-side-btns { display: flex; flex-direction: column; gap: 6px; }
+.fl-side-btns .btn { justify-content: flex-start; }
+.fl-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fl-name { width: 220px; }
+.fl-canvas { position: relative; height: min(620px, calc(100vh - 300px)); min-height: 380px; overflow: auto; border-radius: 16px; border: 1px solid var(--line);
+  background: radial-gradient(circle, rgb(var(--text-rgb) / .09) 1px, transparent 1.4px) 0 0 / 22px 22px, var(--surface); }
+.fl-plane { position: relative; }
+.fl-plane > svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.fl-plane > svg .fl-edge:not(.temp) { pointer-events: stroke; }
+.fl-empty { padding: 40px; text-align: center; }
+.fl-edge { fill: none; stroke: rgb(var(--text-rgb) / .45); stroke-width: 2.5; cursor: pointer; pointer-events: stroke; }
+.fl-edge:hover { stroke: #ff6b6b; stroke-width: 4; }
+.fl-edge.yes { stroke: #4fc98a; }
+.fl-edge.no { stroke: #f0a04b; }
+.fl-edge.lit { stroke: var(--accent); stroke-width: 4; filter: drop-shadow(0 0 6px rgb(var(--accent-rgb))); }
+.fl-edge.temp { stroke: var(--accent); stroke-dasharray: 6 5; pointer-events: none; }
+.fl-node { position: absolute; border-radius: 14px; background: var(--strong); border: 1px solid var(--line); box-shadow: 0 12px 30px -16px rgba(0,0,0,.6); user-select: none; }
+.fl-node.lit { box-shadow: 0 0 0 2px var(--accent), 0 0 26px -4px rgb(var(--accent-rgb)); }
+.fl-head { display: flex; align-items: center; gap: 4px; padding: 6px 6px 4px 12px; cursor: grab; border-radius: 14px 14px 0 0; }
+.fl-head:active { cursor: grabbing; }
+.fl-kind { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.fl-when .fl-kind { color: var(--accent-text, var(--accent)); }
+.fl-if .fl-kind { color: #f0a04b; }
+.fl-do .fl-kind { color: #4fc98a; }
+.fl-wait .fl-kind { color: var(--muted); }
+.fl-when { border-color: rgb(var(--accent-rgb) / .5); }
+.fl-mini { width: 26px; height: 26px; }
+.fl-mini svg { width: 14px; height: 14px; }
+.fl-body { display: flex; flex-direction: column; gap: 6px; padding: 0 10px 12px; }
+.fl-body .select, .fl-body .field { width: 100%; font-size: 13px; }
+.fl-if .fl-body { padding-bottom: 46px; }
+.fl-days { display: flex; gap: 3px; }
+.fl-day { flex: 1; padding: 4px 0; font-size: 11px; border-radius: 6px; background: var(--surface); color: var(--muted); }
+.fl-day.on { background: var(--accent); color: var(--on-btn, #fff); }
+.fl-port { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid rgb(var(--text-rgb) / .5); }
+.fl-port.in { left: -8px; top: 15px; }
+.fl-port.out { right: -8px; top: calc(50% - 7px); cursor: crosshair; border-color: var(--accent); }
+.fl-port.out:hover { background: var(--accent); }
+.fl-port.out.yes, .fl-port.out.no { width: auto; height: 18px; padding: 0 6px; border-radius: 9px; font-size: 10px; line-height: 14px; right: -14px; }
+.fl-port.out.yes { top: auto; bottom: 27px; border-color: #4fc98a; color: #4fc98a; }
+.fl-port.out.no { top: auto; bottom: 5px; border-color: #f0a04b; color: #f0a04b; }
+.fl-warn { color: #f0a04b; }
+.fl-ok { display: flex; align-items: center; gap: 6px; }
+.fl-ok svg { width: 16px; height: 16px; color: #4fc98a; }
+.fl-item .grow { flex: 1; min-width: 0; }

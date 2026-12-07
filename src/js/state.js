@@ -35,6 +35,8 @@ export const DEFAULTS = {
   syncOn: false,
   // Design Lab (1.19): свой плеер ПК (.glowplayer v2), тема телефона (.glowtheme v3), мои пресеты.
   playerLook: null, labPhone: null, labPresets: [],
+  // Glow Flow (1.20): схемы из узлов для телефона (.glowflow v2).
+  flow: null,
 };
 export const settings = Object.assign({}, DEFAULTS, LS.get('settings', {}));
 settings.eq = Object.assign({}, DEFAULTS.eq, settings.eq || {});

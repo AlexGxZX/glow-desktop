@@ -5,17 +5,18 @@ import { closeNow } from './player.js';
 import { renderSettings, row } from './settings.js';
 import { evalSmart, ruleText } from './smart.js';
 import { S, SORTS, favs, meta, settings, sortTracks, stub, track } from './state.js';
-import { albumCard, artistCard, emptyHtml, folderArt, folderCard, folderName, listMeta, mountList, viewHead } from './ui.js';
+import { albumCard, artistCard, emptyHtml, folderArt, folderCard, folderDur, folderName, listMeta, mountList, viewHead } from './ui.js';
 import { $, $$, LOCALE, UNKNOWN_ARTIST, esc, fmtLong, norm, plural, tracksWord } from './util.js';
 import { renderDupes, renderWrapped } from './collection.js';
 import { renderSync } from './sync.js';
 import { renderLab } from './lab.js';
+import { renderFlow } from './flow.js';
 
 // ================= Навигация =================
 
 export const VIEW_TITLES = {
   tracks: 'Треки', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
-  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab',
+  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow',
 };
 export const SMART = {
   recent: 'Недавно добавленные', most: 'Часто слушаю', rated: 'Лучшие по оценкам', forgotten: 'Давно не слушал',
@@ -49,7 +50,7 @@ export function render(scroll = 0) {
   S.viewList = [];
   const v = S.view;
   const libEmpty = !S.tracks.length;
-  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab'].includes(v.name)) {
+  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow'].includes(v.name)) {
     c.innerHTML = S.scanning
       ? emptyHtml('refresh', 'Сканирую музыку…', 'Это первое сканирование, дальше будет быстрее.')
       : emptyHtml('folder', 'Добавь папку с музыкой', 'Glow найдёт треки, обложки и теги во всех вложенных папках.',
@@ -65,6 +66,7 @@ export function render(scroll = 0) {
 
 export const VIEWS = {
   lab(c) { renderLab(c); },
+  flow(c) { renderFlow(c); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);
     c.innerHTML = viewHead({
@@ -120,10 +122,10 @@ export const VIEWS = {
   folders(c) {
     const grid = settings.folderView !== 'list';
     const toggle = `<span class="spacer"></span><div class="chips"><button class="chip${grid ? ' on' : ''}" data-cmd="folder-view" data-key="grid">Плитка</button><button class="chip${grid ? '' : ' on'}" data-cmd="folder-view" data-key="list">Список</button></div>`;
-    c.innerHTML = viewHead({ title: 'Папки', metaText: plural(S.folders.length, 'папка', 'папки', 'папок'), noCover: true, actions: false, extra: toggle })
+    c.innerHTML = viewHead({ title: 'Папки', metaText: `${plural(S.folders.length, 'папка', 'папки', 'папок')} · ${fmtLong(S.folders.reduce((s, f) => s + folderDur(f), 0))}`, noCover: true, actions: false, extra: toggle })
       + (grid
         ? `<div class="grid">${S.folders.map(folderCard).join('')}</div>`
-        : `<div class="list-rows">${S.folders.map((f) => `<div class="lrow" data-go="folder" data-key="${esc(f.path)}"><div class="r-cover">${folderArt(f, true)}</div><div class="grow">${esc(f.path)}</div><span class="caption">${f.tracks.length}</span></div>`).join('')}</div>`);
+        : `<div class="list-rows">${S.folders.map((f) => `<div class="lrow" data-go="folder" data-key="${esc(f.path)}"><div class="r-cover">${folderArt(f, true)}</div><div class="grow">${esc(f.path)}</div><span class="caption">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f))}</span></div>`).join('')}</div>`);
   },
 
   folder(c, path) {

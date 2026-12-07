@@ -209,11 +209,14 @@ export function folderArt(f, small = false) {
   return `<div class="ph">${I.folder}</div>`;
 }
 
+/** Общая длительность треков папки (1.19.1, как на телефоне). */
+export const folderDur = (f) => f.tracks.reduce((s, t) => s + (t.duration || 0), 0);
+
 export function folderCard(f) {
   const parent = f.path.replace(/[\\/][^\\/]*[\\/]?$/, '');
   return `<div class="card" data-go="folder" data-key="${esc(f.path)}" title="${esc(f.path)}">
     <div class="card-art">${folderArt(f)}<button class="card-play" data-cmd="play-folder" data-key="${esc(f.path)}">${I.play}</button></div>
-    <div class="card-title">${esc(folderName(f.path))}</div><div class="card-sub">${tracksWord(f.tracks.length)} · ${esc(folderName(parent))}</div></div>`;
+    <div class="card-title">${esc(folderName(f.path))}</div><div class="card-sub">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f))} · ${esc(folderName(parent))}</div></div>`;
 }
 
 export function folderMenu(path, x, y) {

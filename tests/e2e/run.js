@@ -552,6 +552,34 @@ await scenario('Design Lab: плеер ПК на живом экране и те
   await sleep(200);
 });
 
+await scenario('Glow Flow: схема из узлов и связи', async (pg) => {
+  await pg.click('#sidebar [data-view="flow"]');
+  await sleep(200);
+  await pg.click('[data-fl="new"]');
+  await sleep(150);
+  await pg.click('[data-add="do"]');
+  await sleep(150);
+  check(await pg.$$eval('.fl-node', (e) => e.length) === 2, 'узлы не добавились');
+  const out = await pg.$('.fl-when .fl-port.out');
+  const target = await pg.$('.fl-do .fl-head');
+  const a = await out.boundingBox(), b = await target.boundingBox();
+  await pg.mouse.move(a.x + 7, a.y + 7);
+  await pg.mouse.down();
+  await pg.mouse.move(b.x + 40, b.y + 10, { steps: 6 });
+  await pg.mouse.up();
+  await sleep(150);
+  check(await pg.$$eval('path.fl-edge:not(.temp)', (e) => e.length) === 1, 'связь не провелась');
+  await pg.fill('.fl-do [data-arg]', 'Дорога');
+  await sleep(100);
+  check(/Схема готова/.test(await pg.textContent('#fl-problems')), 'остались замечания');
+  await pg.screenshot({ path: path.join(shots, 'flow.png') });
+  await pg.click('.fl-when [data-try]');
+  await sleep(100);
+  check(await pg.$$eval('.fl-node.lit', (e) => e.length) === 2, 'пробный прогон не подсветил путь');
+  await pg.click('[data-fl="send"]');
+  await sleep(200);
+});
+
 await scenario('обновление: кнопка в настройках показывает новую версию', async (pg) => {
   await pg.evaluate(() => sessionStorage.setItem('fakeUpdate', '1'));
   await pg.click('#sidebar [data-view="settings"]');
