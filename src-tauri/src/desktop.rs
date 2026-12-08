@@ -487,7 +487,7 @@ static WATCHER: Mutex<Option<Debouncer<RecommendedWatcher>>> = Mutex::new(None);
 
 const WATCH_EXT: &[&str] = &[
     "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "alac", "aiff", "aif", "wma", "ape",
-    "wv", "mpc", "dsf", "dff", "aifc", "caf", "lrc", "jpg", "jpeg", "png",
+    "wv", "mpc", "dsf", "dff", "aifc", "caf", "lrc", "cue", "jpg", "jpeg", "png",
 ];
 
 /// Следить за папками: появился, удалён или изменён трек — окну приходит "library-changed".

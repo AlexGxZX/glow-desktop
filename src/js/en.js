@@ -1285,5 +1285,17 @@ export const EN = {
  "Это не файл Glow Flow": "This is not a Glow Flow file",
  "узел": "node",
  "узла": "nodes",
- "узлов": "nodes"
+ "узлов": "nodes",
+ "Умный кроссфейд": "Smart crossfade",
+ "Внутри альбома — без кроссфейда, между альбомами переход начинается, когда трек затихает. Работает с ядром Glow": "No crossfade inside an album; between albums the transition starts when the track fades out. Works with the Glow core",
+ "Оба канала смешиваются в один — удобно с одним наушником": "Both channels are mixed into one — handy with a single earbud",
+ "Кроссфид для наушников": "Headphone crossfeed",
+ "Немного низов из одного канала подмешивается в другой — звук не «сидит в голове», как в колонках": "A bit of the low end of each channel is fed into the other, so the sound feels less “inside your head”, like speakers",
+ "Мягкий": "Soft",
+ "Средний": "Medium",
+ "Сильный": "Strong",
+ "Ночной режим": "Night mode",
+ "Сжимает громкость: тихое громче, громкое тише. Для фильмов и музыки на ночь": "Compresses dynamics: quiet parts louder, loud parts softer. For films and late-night listening",
+ "Волна трека в перемотке": "Waveform seek bar",
+ "Полоса перемотки показывает громкость по всему треку. Считается в фоне один раз": "The seek bar shows the loudness of the whole track. Calculated once in the background",
 };

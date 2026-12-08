@@ -330,6 +330,8 @@ fn local_tracks(app: &AppHandle) -> Vec<(RTrack, String)> {
     let gd = super::norm(&glow_dir(app).to_string_lossy());
     super::load_cache(app)
         .into_iter()
+        // Треки из CUE — куски одного файла, телефон их не сыграет.
+        .filter(|t| !t.cue)
         .map(|t| {
             let name = Path::new(&t.path)
                 .file_name()

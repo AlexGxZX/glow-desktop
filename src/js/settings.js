@@ -10,7 +10,7 @@ import { SCENES } from './scenes.js';
 import { loadCustom, getCustom, exportData, addImported, duplicateCustom, deleteCustom } from './editor.js';
 import { confirmModal, showMenu } from './dialogs.js';
 import { applyDesktop, scan, watchFolders } from './library.js';
-import { prepareNext, prev, renderNowRight } from './player.js';
+import { prepareNext, prev, renderNowRight, renderWave } from './player.js';
 import { S, curTrack, editor, engine, flushNow, meta, saveSettings, settings, track } from './state.js';
 import { applyAudio, applyVisualSettings, refreshTheme, viewHead } from './ui.js';
 import { $, APP_VERSION, esc, invoke, toast, tracksWord } from './util.js';
@@ -243,6 +243,11 @@ export function renderSettings(c) {
       ${row('Пропускать тишину', 'Тишина в начале и в конце трека не играет. Файлы не меняются', tog('trimSilence', settings.trimSilence))}
       ${row('Без пауз между треками', 'Следующий трек загружается заранее', tog('gapless', settings.gapless))}
       ${row('Плавный переход между треками', 'Кроссфейд: конец трека плавно перетекает в начало следующего. 0 — выключен', range('crossfade', 0, 12, 1, settings.crossfade, settings.crossfade ? settings.crossfade + ' с' : 'выкл'))}
+      ${row('Умный кроссфейд', 'Внутри альбома — без кроссфейда, между альбомами переход начинается, когда трек затихает. Работает с ядром Glow', tog('smartCrossfade', settings.smartCrossfade !== false))}
+      ${row('Моно', 'Оба канала смешиваются в один — удобно с одним наушником', tog('mono', settings.mono))}
+      ${row('Кроссфид для наушников', 'Немного низов из одного канала подмешивается в другой — звук не «сидит в голове», как в колонках', sel('crossfeed', { 0: 'Выкл', 1: 'Мягкий', 2: 'Средний', 3: 'Сильный' }))}
+      ${row('Ночной режим', 'Сжимает громкость: тихое громче, громкое тише. Для фильмов и музыки на ночь', tog('nightMode', settings.nightMode))}
+      ${row('Волна трека в перемотке', 'Полоса перемотки показывает громкость по всему треку. Считается в фоне один раз', tog('waveSeek', settings.waveSeek !== false))}
       ${row('Громкость для файлов без ReplayGain', `Glow сам измерит громкость (как ReplayGain 2, −18 LUFS). Посчитано: ${Object.keys(meta.rgCalc || {}).length}`, `<button class="btn" data-cmd="rg-scan">${I.eq}${S.rgScan ? 'Остановить' : 'Посчитать все'}</button>`)}
       ${row('Считать громкость при проигрывании', 'Для трека без ReplayGain громкость измеряется в фоне при первом запуске и применяется со следующего', tog('rgAuto', settings.rgAuto))}
       ${row('Продолжать похожими', 'Когда очередь кончилась — тот же исполнитель, жанр и любимые', tog('autoContinue', settings.autoContinue))}
@@ -381,7 +386,7 @@ export async function importStyle() {
 export function afterSetting(key, rerender = true) {
   saveSettings();
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
-  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'trimSilence'].includes(key)) { applyAudio(); prepareNext(); }
+  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'waveSeek'].includes(key)) { applyAudio(); prepareNext(); if (key === 'waveSeek') renderWave(); }
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();
   if (key === 'watchFolders') { watchFolders(); if (settings.watchFolders) scan(true); }

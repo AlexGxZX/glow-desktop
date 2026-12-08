@@ -1,4 +1,5 @@
-//! Обработка звука после декодера: предусиление, 10 полос эквалайзера, баланс, лимитер.
+//! Обработка звука после декодера: предусиление, 10 полос эквалайзера, кроссфид, моно,
+//! баланс, ночной режим (компрессор), лимитер.
 //! Формулы фильтров те же, что у BiquadFilterNode в браузере, — звук эквалайзера не меняется
 //! при переходе со старого движка.
 
@@ -84,6 +85,131 @@ impl Biquad {
     }
 }
 
+/// Кроссфид для наушников по схеме Бауэра (как bs2b): в каждое ухо подмешивается
+/// задержанный и приглушённый низ другого канала — звук перестаёт «сидеть в голове».
+#[derive(Default)]
+struct Crossfeed {
+    on: bool,
+    a0_lo: f64,
+    b1_lo: f64,
+    a0_hi: f64,
+    a1_hi: f64,
+    b1_hi: f64,
+    gain: f64,
+    lo: [f64; 2],
+    hi: [f64; 2],
+    asis: [f64; 2],
+}
+
+impl Crossfeed {
+    /// `fcut` — частота среза, Гц; `feed` — уровень подмешивания, дБ.
+    fn set(&mut self, level: u8, rate: f64) {
+        let (fcut, feed) = match level {
+            1 => (700.0, 4.5),
+            2 => (700.0, 6.0),
+            3 => (650.0, 9.5),
+            _ => {
+                self.on = false;
+                return;
+            }
+        };
+        let gb_lo = feed * -5.0 / 6.0 - 3.0;
+        let gb_hi = feed / 6.0 - 3.0;
+        let g_lo = 10f64.powf(gb_lo / 20.0);
+        let g_hi = 1.0 - 10f64.powf(gb_hi / 20.0);
+        let fc_hi = fcut * 2f64.powf((gb_lo - 20.0 * g_hi.log10()) / 12.0);
+        let x = (-2.0 * PI * fcut / rate).exp();
+        self.b1_lo = x;
+        self.a0_lo = g_lo * (1.0 - x);
+        let x = (-2.0 * PI * fc_hi / rate).exp();
+        self.b1_hi = x;
+        self.a0_hi = 1.0 - g_hi * (1.0 - x);
+        self.a1_hi = -x;
+        self.gain = 1.0 / (1.0 - g_hi + g_lo);
+        if !self.on {
+            self.lo = [0.0; 2];
+            self.hi = [0.0; 2];
+            self.asis = [0.0; 2];
+        }
+        self.on = true;
+    }
+
+    #[inline]
+    fn run(&mut self, l: f64, r: f64) -> (f64, f64) {
+        let x = [l, r];
+        for c in 0..2 {
+            self.lo[c] = self.a0_lo * x[c] + self.b1_lo * self.lo[c];
+            self.hi[c] = self.a0_hi * x[c] + self.a1_hi * self.asis[c] + self.b1_hi * self.hi[c];
+            self.asis[c] = x[c];
+        }
+        (
+            (self.hi[0] + self.lo[1]) * self.gain,
+            (self.hi[1] + self.lo[0]) * self.gain,
+        )
+    }
+}
+
+/// Ночной режим: компрессор сжимает разницу между тихим и громким (порог −30 дБ, 4:1)
+/// и поднимает тихое, чтобы шёпот было слышно, а взрывы не будили соседей.
+struct Night {
+    on: bool,
+    env: f32,
+    gain: f32,
+    att: f32,
+    rel: f32,
+    g_att: f32,
+    g_rel: f32,
+}
+
+const NIGHT_THR: f32 = -30.0;
+const NIGHT_RATIO: f32 = 4.0;
+const NIGHT_MAKEUP: f32 = 12.0;
+
+impl Night {
+    fn new() -> Self {
+        Night {
+            on: false,
+            env: 0.0,
+            gain: 1.0,
+            att: 0.0,
+            rel: 0.0,
+            g_att: 0.0,
+            g_rel: 0.0,
+        }
+    }
+
+    fn set_rate(&mut self, r: f32) {
+        self.att = (-1.0 / (0.005 * r)).exp();
+        self.rel = (-1.0 / (0.08 * r)).exp();
+        self.g_att = (-1.0 / (0.010 * r)).exp();
+        self.g_rel = (-1.0 / (0.300 * r)).exp();
+    }
+
+    #[inline]
+    fn run(&mut self, l: f32, r: f32) -> f32 {
+        let peak = l.abs().max(r.abs());
+        let k = if peak > self.env { self.att } else { self.rel };
+        self.env = peak + k * (self.env - peak);
+        let db = 20.0 * self.env.max(1e-6).log10();
+        // Совсем тихое (паузы, шум) не тянем вверх.
+        let target_db = if db < -50.0 {
+            NIGHT_MAKEUP * ((db + 70.0) / 20.0).clamp(0.0, 1.0)
+        } else if db > NIGHT_THR {
+            NIGHT_MAKEUP - (db - NIGHT_THR) * (1.0 - 1.0 / NIGHT_RATIO)
+        } else {
+            NIGHT_MAKEUP
+        };
+        let target = 10f32.powf(target_db / 20.0);
+        let k = if target < self.gain {
+            self.g_att
+        } else {
+            self.g_rel
+        };
+        self.gain = target + k * (self.gain - target);
+        self.gain
+    }
+}
+
 pub struct Dsp {
     rate: f64,
     bands: [Biquad; 10],
@@ -91,6 +217,10 @@ pub struct Dsp {
     preamp: f32,
     balance: f32,
     limiter: bool,
+    mono: bool,
+    crossfeed: Crossfeed,
+    crossfeed_level: u8,
+    night: Night,
     env: f32,
     att: f32,
     rel: f32,
@@ -105,6 +235,10 @@ impl Dsp {
             preamp: 1.0,
             balance: 0.0,
             limiter: true,
+            mono: false,
+            crossfeed: Crossfeed::default(),
+            crossfeed_level: 0,
+            night: Night::new(),
             env: 0.0,
             att: 0.0,
             rel: 0.0,
@@ -118,6 +252,9 @@ impl Dsp {
         let r = rate as f32;
         self.att = (-1.0 / (0.003 * r)).exp();
         self.rel = (-1.0 / (0.12 * r)).exp();
+        self.night.set_rate(r);
+        let lv = self.crossfeed_level;
+        self.crossfeed.set(lv, self.rate);
         let g = self.gains;
         self.set_eq(&g);
     }
@@ -154,6 +291,25 @@ impl Dsp {
         self.limiter = on;
     }
 
+    pub fn set_mono(&mut self, on: bool) {
+        self.mono = on;
+    }
+
+    /// 0 — выключен, 1 — мягкий, 2 — средний, 3 — сильный.
+    pub fn set_crossfeed(&mut self, level: u8) {
+        self.crossfeed_level = level.min(3);
+        let r = self.rate;
+        self.crossfeed.set(self.crossfeed_level, r);
+    }
+
+    pub fn set_night(&mut self, on: bool) {
+        if on && !self.night.on {
+            self.night.env = 0.0;
+            self.night.gain = 1.0;
+        }
+        self.night.on = on;
+    }
+
     /// Стерео-буфер (L, R, L, R…) на месте.
     pub fn process(&mut self, buf: &mut [f32]) {
         let any_eq = self.bands.iter().any(|b| b.on);
@@ -181,6 +337,17 @@ impl Dsp {
                 l = xl as f32;
                 r = xr as f32;
             }
+            // Кроссфид — только для стерео; в моно он не нужен.
+            if self.crossfeed.on && !self.mono {
+                let (a, b) = self.crossfeed.run(l as f64, r as f64);
+                l = a as f32;
+                r = b as f32;
+            }
+            if self.mono {
+                let m = (l + r) * 0.5;
+                l = m;
+                r = m;
+            }
             // Баланс как у StereoPannerNode: равная мощность.
             if bal != 0.0 {
                 if bal < 0.0 {
@@ -193,7 +360,13 @@ impl Dsp {
                     r = nr;
                 }
             }
-            if self.limiter {
+            if self.night.on {
+                let g = self.night.run(l, r);
+                l *= g;
+                r *= g;
+            }
+            // В ночном режиме тихое поднято — лимитер нужен всегда.
+            if self.limiter || self.night.on {
                 let peak = l.abs().max(r.abs());
                 let k = if peak > self.env { self.att } else { self.rel };
                 self.env = peak + k * (self.env - peak);

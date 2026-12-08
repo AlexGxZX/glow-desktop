@@ -11,6 +11,24 @@ const parseGain = (s) => {
   const m = String(s).match(/-?\d+(?:[.,]\d+)?/);
   return m ? parseFloat(m[0].replace(',', '.')) : null;
 };
+/** Трек из CUE: путь «файл.cue|номер». */
+export const isCue = (t) => !!t && (t.cue || String(t.path || '').includes('|'));
+
+/** Треки одного альбома: тот же альбом и исполнитель альбома (или та же папка). */
+export function sameAlbum(a, b) {
+  if (!a || !b || !a.album || a.album !== b.album) return false;
+  if (a.album_artist || b.album_artist) return a.album_artist === b.album_artist;
+  return a.folder === b.folder || a.artist === b.artist;
+}
+
+/** План перехода по волне: [начало, длина]. Без затухания — [конец, 0] (стык без паузы); волны нет — [] (по таймеру). */
+export function xfPlan(w, maxLen) {
+  if (!w || !(w.end > 0)) return [];
+  if (!(w.fade >= 0.5)) return [w.end, 0];
+  const len = Math.min(w.fade, maxLen);
+  return [Math.max(0, w.end - len), len];
+}
+
 const ZERO = { bass: 0, mid: 0, high: 0, level: 0, beat: 0, bandBeat: { bass: 0, mid: 0, high: 0 } };
 
 export class CoreEngine extends EventTarget {
@@ -21,6 +39,12 @@ export class CoreEngine extends EventTarget {
     this.mode = 'rust'; // кто играет текущий трек: 'rust' или 'web'
     this.device = '';
     this.trimSilence = false;
+    this.mono = false;
+    this.crossfeed = 0; // 0 — выкл, 1…3 — сила
+    this.night = false;
+    this.smartXf = true; // умный кроссфейд (1.22)
+    this.wantWave = false; // считать волну трека (полоса перемотки, умный кроссфейд)
+    this._waves = new Map(); // путь → обещание волны
     this.track = null;
     this.nextTrack = null;
     this.info = null;
@@ -83,8 +107,8 @@ export class CoreEngine extends EventTarget {
   _set(p) { if (this._open) this._cmd('audio_set', { p }).catch(() => {}); }
 
   /** Открыть устройство вывода один раз. false — ядра нет (не Tauri или тесты). */
-  _ensure() {
-    if (!this._ok || !this.useRust) return Promise.resolve(false);
+  _ensure(force = false) {
+    if (!this._ok || (!this.useRust && !force)) return Promise.resolve(false);
     if (!this._open) {
       this._open = this._cmd('audio_open', { device: this.device })
         .then((info) => {
@@ -103,7 +127,7 @@ export class CoreEngine extends EventTarget {
     this._cmd('audio_set', { p: {
       volume: this.muted ? 0 : this.volume * this.volume, muted: this.muted, crossfade: this._crossfade, looping: this.loop,
       eq: p.eq || new Array(10).fill(0), preamp: p.preampDb || 0, balance: p.balance || 0, limiter: p.limiter !== false,
-      trim_silence: this.trimSilence,
+      trim_silence: this.trimSilence, mono: this.mono, crossfeed: this.crossfeed, night: this.night,
     } }).catch(() => {});
   }
 
@@ -126,6 +150,7 @@ export class CoreEngine extends EventTarget {
     this.nextTrack = null;
     this._t = 0;
     this.dispatchEvent(new CustomEvent('advanced', { detail: this.track }));
+    this._needWave(this.track);
   }
 
   _onEnded({ id }) {
@@ -156,7 +181,9 @@ export class CoreEngine extends EventTarget {
     this._t = startAt;
     this._dur = track.duration || 0;
     this._resetBeats();
-    this._ensure().then((ok) => {
+    this._needWave(track);
+    // Трек из CUE — кусок общего файла: его играет только ядро.
+    this._ensure(isCue(track)).then((ok) => {
       if (id !== this._cur) return;
       if (!ok) { this._toWeb(track, autoplay, startAt); return; }
       if (this.mode === 'web') this.web.pause();
@@ -211,7 +238,7 @@ export class CoreEngine extends EventTarget {
     this._ensure().then((ok) => {
       if (!ok || id !== this._next) return;
       this._cmd('audio_prepare', { id, path: track.path, gain: this._rgGain(track), duration: track.duration || 0 })
-        .then((info) => { if (id === this._next) this._nextInfo = info; })
+        .then((info) => { if (id === this._next) { this._nextInfo = info; this._plan(); } })
         .catch(() => {
           // Ядро этот файл не читает — следующий трек запустится обычной загрузкой.
           if (id === this._next) { this._next = 0; this.nextTrack = null; }
@@ -269,6 +296,7 @@ export class CoreEngine extends EventTarget {
     this.useRust = rust;
     const t = this.track, at = this.time, play = this.playing;
     if (!rust) {
+      if (t && isCue(t)) return; // трек из CUE доиграет ядро
       if (this._open) this._cmd('audio_pause').catch(() => {});
       if (t && this.mode === 'rust') { this.mode = 'web'; this.web.setLoop(this.loop); this.web.load(t, { autoplay: play, startAt: at }); }
     } else if (t) {
@@ -291,6 +319,52 @@ export class CoreEngine extends EventTarget {
   async devices() {
     if (!this._ok) return { list: [], default: '' };
     try { return (await invoke('audio_devices')) || { list: [], default: '' }; } catch { return { list: [], default: '' }; }
+  }
+
+  setMono(on) { this.mono = !!on; this._set({ mono: this.mono }); }
+  setCrossfeed(level) { this.crossfeed = Math.max(0, Math.min(3, level | 0)); this._set({ crossfeed: this.crossfeed }); }
+  setNight(on) { this.night = !!on; this._set({ night: this.night }); }
+  setSmartCrossfade(on) { this.smartXf = !!on; this._plan(); }
+  setWantWave(on) { this.wantWave = !!on; if (on && this.track) this._needWave(this.track); }
+
+  // ---------- Волна трека и умный кроссфейд (1.22) ----------
+
+  /** Волна трека: { peaks: 0…255 × 600, duration, end, fade } или null. Считается в ядре в фоне, хранится в кэше. */
+  wave(path) {
+    if (!this._ok || !path) return Promise.resolve(null);
+    let p = this._waves.get(path);
+    if (!p) {
+      p = invoke('audio_wave', { path }).catch(() => null);
+      this._waves.set(path, p);
+      if (this._waves.size > 40) this._waves.delete(this._waves.keys().next().value);
+    }
+    return p;
+  }
+
+  _needWave(track) {
+    if (!track || !(this.wantWave || (this.smartXf && this._crossfade > 0))) return;
+    this.wave(track.path).then((w) => {
+      if (!w || this.track !== track) return;
+      this.dispatchEvent(new CustomEvent('wave', { detail: { path: track.path, wave: w } }));
+      this._plan();
+    });
+  }
+
+  /**
+   * Умный кроссфейд: внутри альбома — без кроссфейда (стык без паузы); между альбомами
+   * переход начинается, когда трек затихает (по волне), а не за N секунд до конца.
+   */
+  _plan() {
+    if (!this.rust || !this._next || !this.track || !this.nextTrack || !(this._crossfade > 0)) return;
+    const cur = this.track, nx = this.nextTrack, next = this._next;
+    if (!this.smartXf) { this._set({ xf_plan: [] }); return; }
+    if (sameAlbum(cur, nx)) { this._set({ xf_plan: [0, 0] }); return; }
+    const p = this._waves.get(cur.path);
+    if (!p) { this._set({ xf_plan: [] }); return; }
+    p.then((w) => {
+      if (next !== this._next || cur !== this.track) return;
+      this._set({ xf_plan: xfPlan(w, this._crossfade) });
+    });
   }
 
   setTrimSilence(on) { this.trimSilence = !!on; this._set({ trim_silence: this.trimSilence }); }

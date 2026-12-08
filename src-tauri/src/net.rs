@@ -1090,6 +1090,9 @@ pub async fn read_tracks(app: AppHandle, paths: Vec<String>) -> Result<Vec<Track
 /// Отправить файл в корзину Windows (не удаляет насовсем).
 #[tauri::command]
 pub async fn trash_file(path: String) -> Result<(), String> {
+    if crate::cue::is_cue_path(&path) {
+        return Err("Трек из CUE — часть общего файла альбома, удалить отдельно нельзя".into());
+    }
     blocking(move || trash::delete(&path).map_err(|e| e.to_string())).await?
 }
 

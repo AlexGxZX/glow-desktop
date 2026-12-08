@@ -34,6 +34,17 @@ pub trait Source: Send {
 pub const UNSUPPORTED: &str = "unsupported";
 
 pub fn open(path: &Path) -> Result<Box<dyn Source>, String> {
+    // Трек из CUE (1.22): кусок большого файла.
+    let ps = path.to_string_lossy();
+    if crate::cue::is_cue_path(&ps) {
+        let seg = crate::cue::resolve(&ps)?;
+        let inner = open_file(&seg.file)?;
+        return Ok(Box::new(CueSource::new(inner, seg.start, seg.end)?));
+    }
+    open_file(path)
+}
+
+fn open_file(path: &Path) -> Result<Box<dyn Source>, String> {
     let ext = path
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
@@ -46,6 +57,86 @@ pub fn open(path: &Path) -> Result<Box<dyn Source>, String> {
             Ok(s) => Ok(Box::new(s)),
             Err(e) => open_mf(path).map_err(|_| e),
         },
+    }
+}
+
+/// Кусок файла от `start` до `end` (трек из CUE): время и длина считаются от начала куска.
+pub struct CueSource {
+    inner: Box<dyn Source>,
+    start: u64,
+    end: Option<u64>,
+    /// Текущий кадр внутри файла.
+    at: u64,
+}
+
+impl CueSource {
+    fn new(mut inner: Box<dyn Source>, start: f64, end: Option<f64>) -> Result<Self, String> {
+        let r = inner.rate().max(1) as f64;
+        let start = (start * r).round() as u64;
+        let mut end = end.map(|e| (e * r).round() as u64);
+        if let (Some(e), Some(t)) = (end, inner.total_frames()) {
+            end = Some(e.min(t));
+        }
+        if start > 0 {
+            inner.seek(start)?;
+        }
+        Ok(CueSource {
+            inner,
+            start,
+            end,
+            at: start,
+        })
+    }
+}
+
+impl Source for CueSource {
+    fn rate(&self) -> u32 {
+        self.inner.rate()
+    }
+    fn channels(&self) -> usize {
+        self.inner.channels()
+    }
+    fn total_frames(&self) -> Option<u64> {
+        match self.end {
+            Some(e) => Some(e.saturating_sub(self.start)),
+            None => self
+                .inner
+                .total_frames()
+                .map(|t| t.saturating_sub(self.start)),
+        }
+    }
+    fn bits(&self) -> u32 {
+        self.inner.bits()
+    }
+    fn codec(&self) -> String {
+        self.inner.codec()
+    }
+    fn next_block(&mut self) -> Result<Option<Vec<f32>>, String> {
+        if let Some(e) = self.end {
+            if self.at >= e {
+                return Ok(None);
+            }
+        }
+        let Some(mut b) = self.inner.next_block()? else {
+            return Ok(None);
+        };
+        let ch = self.channels().max(1);
+        let n = (b.len() / ch) as u64;
+        if let Some(e) = self.end {
+            if self.at + n > e {
+                b.truncate(((e - self.at) as usize) * ch);
+            }
+        }
+        self.at += (b.len() / ch) as u64;
+        Ok(Some(b))
+    }
+    fn seek(&mut self, frame: u64) -> Result<(), String> {
+        let mut f = self.start + frame;
+        if let Some(e) = self.end {
+            f = f.min(e);
+        }
+        self.at = f;
+        self.inner.seek(f)
     }
 }
 

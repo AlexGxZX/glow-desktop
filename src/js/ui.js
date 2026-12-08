@@ -103,6 +103,11 @@ export function applyAudio() {
   engine.setBalance(eq.balance || 0);
   engine.setLimiter(eq.limiter);
   engine.setTrimSilence(settings.trimSilence);
+  engine.setMono(settings.mono);
+  engine.setCrossfeed(+settings.crossfeed || 0);
+  engine.setNight(settings.nightMode);
+  engine.setSmartCrossfade(settings.smartCrossfade !== false);
+  engine.setWantWave(settings.waveSeek !== false);
   if (engine.device !== (settings.audioDevice || '')) engine.setDevice(settings.audioDevice).catch((e) => console.warn('audio device', e));
   engine.setCore(settings.audioCore !== 'web');
 }

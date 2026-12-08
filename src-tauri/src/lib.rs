@@ -27,6 +27,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 mod audio;
+mod cue;
 mod desktop;
 mod net;
 mod shelf;
@@ -75,6 +76,8 @@ pub struct Track {
     /// Теги удалось прочитать. До 1.16.3 файлы с битой датой читались без тегов —
     /// такие записи в кэше без этого флага перечитываются один раз.
     tags_read: bool,
+    /// Трек из CUE (1.22): путь вида `<файл .cue>|<номер>`, теги правятся в самом .cue.
+    cue: bool,
 }
 
 // ---------- Пути и утилиты ----------
@@ -482,24 +485,47 @@ fn scan_blocking(app: &AppHandle, folders: Vec<String>, excluded: Vec<String>) -
     excl.push(norm(&shelf::shelf_dir(app).to_string_lossy()));
 
     let mut files: Vec<PathBuf> = Vec::new();
+    let mut cues: Vec<PathBuf> = Vec::new();
     for f in &folders {
         let walker = walkdir::WalkDir::new(f)
             .follow_links(true)
             .into_iter()
             .filter_entry(|e| !is_excluded(e.path(), &excl));
         for entry in walker.filter_map(|e| e.ok()) {
-            if entry.file_type().is_file() && is_audio(entry.path()) {
-                files.push(entry.into_path());
+            if entry.file_type().is_file() {
+                if is_audio(entry.path()) {
+                    files.push(entry.into_path());
+                } else if ext_of(entry.path()).as_deref() == Some("cue") {
+                    cues.push(entry.into_path());
+                }
             }
         }
     }
     files.sort();
     files.dedup();
+    cues.sort();
+    cues.dedup();
 
-    let total = files.len();
+    // CUE: большой файл альбома заменяется треками из CUE.
     let covers = cover_dir(app);
     let now = now_secs();
-    let mut out = Vec::with_capacity(total);
+    let mut out = Vec::with_capacity(files.len());
+    let mut covered: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    for c in &cues {
+        let (tracks, used) = cue_tracks(
+            c,
+            &cache,
+            &covers,
+            if first_scan { None } else { Some(now) },
+        );
+        if !tracks.is_empty() {
+            covered.extend(used);
+            out.extend(tracks);
+        }
+    }
+    files.retain(|f| !covered.contains(f));
+
+    let total = files.len();
     let _ = app.emit("scan-progress", (0usize, total));
 
     for (i, p) in files.iter().enumerate() {
@@ -537,6 +563,114 @@ fn scan_blocking(app: &AppHandle, folders: Vec<String>, excluded: Vec<String>) -
 
     save_cache(app, &out);
     out
+}
+
+fn file_meta(p: &Path) -> (u64, u64) {
+    let meta = fs::metadata(p).ok();
+    let mtime = meta
+        .as_ref()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    (mtime, meta.map(|m| m.len()).unwrap_or(0))
+}
+
+/// Треки из одного .cue и файлы, которые они заменяют. Файл, на который в CUE один трек,
+/// остаётся обычным треком. `now` — время добавления новых треков (None — дата файла).
+fn cue_tracks(
+    cue_path: &Path,
+    cache: &HashMap<String, Track>,
+    covers: &Path,
+    now: Option<u64>,
+) -> (Vec<Track>, Vec<PathBuf>) {
+    let Some(sheet) = cue::load(cue_path) else {
+        return (Vec::new(), Vec::new());
+    };
+    let cs = cue_path.to_string_lossy().to_string();
+    let (cue_mtime, _) = file_meta(cue_path);
+    let mut out = Vec::new();
+    let mut used = Vec::new();
+    let mut groups: Vec<&str> = sheet.tracks.iter().map(|t| t.file.as_str()).collect();
+    groups.dedup();
+    for g in groups {
+        let list: Vec<&cue::CueTrack> = sheet.tracks.iter().filter(|t| t.file == g).collect();
+        if list.len() < 2 {
+            continue;
+        }
+        let Some(audio) = cue::find_audio(cue_path, g, is_audio) else {
+            continue;
+        };
+        // Opus и WebM ядро не читает, а кусок файла играет только ядро.
+        if matches!(ext_of(&audio).as_deref(), Some("opus" | "webm")) {
+            continue;
+        }
+        let (amtime, size) = file_meta(&audio);
+        let mtime = amtime.max(cue_mtime);
+        let paths: Vec<String> = list.iter().map(|t| cue::track_path(&cs, t.no)).collect();
+        let fresh = paths.iter().all(|p| {
+            cache.get(p).map_or(false, |t| {
+                t.mtime == mtime
+                    && t.size == size
+                    && t.cover.as_ref().map_or(true, |c| Path::new(c).exists())
+            })
+        });
+        if fresh {
+            out.extend(paths.iter().map(|p| cache[p].clone()));
+            used.push(audio);
+            continue;
+        }
+        let aps = audio.to_string_lossy().to_string();
+        let base = read_track(&audio, &aps, amtime, size, 0, covers);
+        for (t, p) in list.iter().zip(paths) {
+            let start = t.start as f64 / 75.0;
+            let end = t.end.map(|e| e as f64 / 75.0).unwrap_or(base.duration);
+            let mut x = base.clone();
+            x.path = p.clone();
+            x.cue = true;
+            x.tags_read = true;
+            x.has_lyrics = false;
+            x.mtime = mtime;
+            x.added = cache
+                .get(&p)
+                .map(|c| c.added)
+                .unwrap_or(now.unwrap_or(mtime));
+            x.title = if t.title.is_empty() {
+                format!("Трек {:02}", t.no)
+            } else {
+                t.title.clone()
+            };
+            if !t.performer.is_empty() {
+                x.artist = t.performer.clone();
+            } else if !sheet.performer.is_empty() {
+                x.artist = sheet.performer.clone();
+            }
+            if !sheet.performer.is_empty() {
+                x.album_artist = sheet.performer.clone();
+            }
+            if !sheet.title.is_empty() {
+                x.album = sheet.title.clone();
+            }
+            if !sheet.genre.is_empty() {
+                x.genre = sheet.genre.clone();
+            }
+            if !sheet.date.is_empty() {
+                x.year = sheet.date.clone();
+            }
+            if sheet.disc > 0 {
+                x.disc_no = sheet.disc;
+            }
+            x.track_no = t.no;
+            x.duration = (end - start).max(0.0);
+            x.rg_track = t.rg_gain.clone();
+            if !sheet.rg_album.is_empty() {
+                x.rg_album = sheet.rg_album.clone();
+            }
+            out.push(x);
+        }
+        used.push(audio);
+    }
+    (out, used)
 }
 
 // ---------- Текст в Windows-1251 ----------
@@ -788,6 +922,9 @@ async fn scan_library(
 /// Текст песни: сначала .lrc рядом с треком, потом встроенный в теги.
 #[tauri::command]
 async fn read_lyrics(path: String) -> Option<String> {
+    if cue::is_cue_path(&path) {
+        return None;
+    }
     let p = Path::new(&path);
     if let Ok(b) = fs::read(p.with_extension("lrc")) {
         return Some(decode_text(b));
@@ -866,6 +1003,9 @@ fn set_or_remove(tag: &mut Tag, key: ItemKey, v: &str) {
 }
 
 fn write_tags_blocking(app: &AppHandle, path: &str, e: TagEdit) -> Result<Track, String> {
+    if cue::is_cue_path(path) {
+        return Err("Трек из CUE: теги хранятся в файле .cue".into());
+    }
     let p = Path::new(path);
     let mut tagged = read_tagged(p).map_err(|err| format!("Не удалось открыть файл: {err}"))?;
     if tagged.primary_tag().is_none() {
@@ -1127,6 +1267,7 @@ async fn pick_profile(app: AppHandle) -> Option<String> {
 /// Открыть папку с файлом и выделить его.
 #[tauri::command]
 fn reveal(path: String) {
+    let path = cue::file_part(&path).to_string();
     #[cfg(target_os = "windows")]
     {
         let _ = std::process::Command::new("explorer")
@@ -1408,7 +1549,8 @@ pub fn run() {
             audio::audio_set,
             audio::audio_fade_out,
             audio::audio_vis,
-            audio::audio_loudness
+            audio::audio_loudness,
+            audio::audio_wave
         ])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Glow");

@@ -330,7 +330,49 @@ export function updateButtons() {
   $('#volume').style.setProperty('--p', settings.muted ? 0 : settings.volume);
 }
 
+// ---------- Волна трека в полосе перемотки (1.22) ----------
+
+let waveKey = '';
+
+function waveMask(peaks) {
+  const n = 160, src = peaks || [];
+  let rects = '';
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor((i * src.length) / n), b = Math.max(a + 1, Math.floor(((i + 1) * src.length) / n));
+    let m = 0;
+    for (let k = a; k < b; k++) m = Math.max(m, src[k] || 0);
+    const h = Math.max(8, (m / 255) * 100);
+    rects += `<rect x="${i * 10 + 2}" y="${((100 - h) / 2).toFixed(1)}" width="6" height="${h.toFixed(1)}" rx="2"/>`;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n * 10} 100" preserveAspectRatio="none">${rects}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+function showWave(w) {
+  for (const id of ['#progress', '#n-progress']) {
+    const el = $(id);
+    if (!el) continue;
+    if (!w) { el.classList.remove('wave'); continue; }
+    let layer = el.querySelector('.sl-wave');
+    if (!layer) { layer = document.createElement('div'); layer.className = 'sl-wave'; el.prepend(layer); }
+    layer.style.setProperty('--wave', waveMask(w.peaks));
+    el.classList.add('wave');
+  }
+}
+
+/** Показать волну текущего трека (из кэша ядра или после расчёта в фоне). */
+export function renderWave() {
+  const t = curTrack();
+  const key = settings.waveSeek !== false && t ? t.path : '';
+  if (key === waveKey) return;
+  waveKey = key;
+  showWave(null);
+  if (!key || !engine.wave) return;
+  engine.wave(key).then((w) => { if (waveKey === key && w && w.peaks && w.peaks.length) showWave(w); });
+}
+
 export function updateProgress() {
+  renderWave();
   const d = engine.duration, t = engine.time;
   const p = d ? clamp(t / d, 0, 1) : 0;
   for (const id of ['#progress', '#n-progress']) {

@@ -28,6 +28,7 @@ export const DEFAULTS = {
   offline: false, onlineLyrics: true, lyrLrclib: true, lyrNetease: true, lyrOvh: true, lfmSession: '', lfmUser: '', lbToken: '', lbUser: '', discord: false, discordCover: true,
   backdrop: 'glow', coverMotion: 'beat', particles: true, partPreset: 'style', quality: 'medium', visualProfiles: [], karaoke: true, todOn: false, todFrom: 22, todTo: 7, todStyle: 'aura', partCount: 1, beatSens: 0.3, coverStrength: 0.5, ringStrength: 0.5, nowBg: 'cover', beatDelay: 0, nowSide: 'lyrics',
   audioCore: 'rust', audioDevice: '', trimSilence: true,
+  mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true,
   autoContinue: true, gapless: true, replayGain: 'track', rgPreamp: 0, resume: true,
   volume: 0.8, muted: false, sort: 'title',
   eq: { enabled: true, gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, balance: 0, limiter: true, preset: 'flat' },

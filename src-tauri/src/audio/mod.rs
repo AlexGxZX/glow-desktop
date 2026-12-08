@@ -7,7 +7,9 @@
 //!   в том же буфере продолжает следующий (переход без пауз до сэмпла) или смешивает их
 //!   (кроссфейд);
 //! - отвод для визуала — сразу после декодера, до эквалайзера; звук он не трогает;
-//! - дальше эквалайзер, баланс, лимитер, громкость (`dsp.rs`).
+//! - дальше эквалайзер, кроссфид, моно, баланс, ночной режим, лимитер, громкость (`dsp.rs`);
+//! - умный кроссфейд (1.22): интерфейс передаёт, где начать переход (`xf_plan`) —
+//!   по затуханию трека из волны (`wave.rs`) или 0 внутри альбома.
 //!
 //! Интерфейс управляет ядром командами `audio_*` и получает события
 //! `audio-time`, `audio-advanced`, `audio-ended`, `audio-device`.
@@ -19,6 +21,7 @@ mod dsp;
 mod mf;
 mod pipeline;
 mod vis;
+mod wave;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -351,6 +354,9 @@ struct Mixer {
     finished: bool,
     looping: bool,
     crossfade: f64,
+    /// Умный кроссфейд для перехода к `next`: (начало, длина) в секундах трека;
+    /// длина 0 — без кроссфейда. None — по таймеру, за `crossfade` секунд до конца.
+    xf_plan: Option<(f64, f64)>,
     volume: f32,
     vol_now: f32,
     vol_k: f32,
@@ -376,6 +382,7 @@ impl Mixer {
             finished: false,
             looping: false,
             crossfade: 0.0,
+            xf_plan: None,
             volume: 0.64,
             vol_now: 0.64,
             vol_k: 0.0,
@@ -406,16 +413,29 @@ impl Mixer {
             return;
         }
         let Some(cur) = self.cur.as_ref() else { return };
-        if cur.duration <= 0.0 {
-            return;
-        }
-        let cf = self.crossfade.min(cur.duration / 3.0);
-        let left = cur.duration - cur.pos(self.rate);
-        if cf > 0.2 && left > 0.0 && left <= cf {
+        let (start, end) = match self.xf_plan {
+            // Внутри альбома или трек обрывается без затухания — стык без паузы.
+            Some((_, len)) if len <= 0.2 => return,
+            Some((s, len)) => (s, s + len),
+            None => {
+                if cur.duration <= 0.0 {
+                    return;
+                }
+                let cf = self.crossfade.min(cur.duration / 3.0);
+                if cf <= 0.2 {
+                    return;
+                }
+                (cur.duration - cf, cur.duration)
+            }
+        };
+        let pos = cur.pos(self.rate);
+        let left = end - pos;
+        if pos >= start && left > 0.05 {
             let old = self.cur.take().unwrap();
             let nx = self.next.take().unwrap();
             let _ = self.ev.send(Ev::Advanced(nx.id));
             self.cur = Some(nx);
+            self.xf_plan = None;
             self.xf = Some(Xf {
                 old,
                 len: (left * self.rate as f64) as u64,
@@ -451,6 +471,7 @@ impl Mixer {
                 // Без паузы: следующий трек продолжает этот же буфер.
                 let _ = self.ev.send(Ev::Advanced(nx.id));
                 self.cur = Some(nx);
+                self.xf_plan = None;
                 continue;
             }
             self.finished = true;
@@ -796,6 +817,7 @@ pub async fn audio_load(
         let mut m = mixer();
         m.xf = None;
         m.next = None;
+        m.xf_plan = None;
         m.cur = Some(v);
         m.finished = false;
         m.fade = None;
@@ -817,7 +839,9 @@ pub async fn audio_prepare(
 ) -> Result<Option<Info>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(path) = path else {
-            mixer().next = None;
+            let mut m = mixer();
+            m.next = None;
+            m.xf_plan = None;
             return Ok(None);
         };
         if mixer().next.as_ref().map_or(false, |n| n.id == id) {
@@ -827,7 +851,9 @@ pub async fn audio_prepare(
         if v.duration <= 0.0 {
             v.duration = duration.unwrap_or(0.0);
         }
-        mixer().next = Some(v);
+        let mut m = mixer();
+        m.next = Some(v);
+        m.xf_plan = None;
         Ok(Some(info))
     })
     .await
@@ -891,6 +917,12 @@ pub struct AudioParams {
     crossfade: Option<f64>,
     looping: Option<bool>,
     trim_silence: Option<bool>,
+    mono: Option<bool>,
+    /// Кроссфид: 0 — выкл, 1…3 — сила.
+    crossfeed: Option<u8>,
+    night: Option<bool>,
+    /// Умный кроссфейд к подготовленному треку: [начало, длина] в секундах, [] — по таймеру.
+    xf_plan: Option<Vec<f64>>,
     /// Громкость ReplayGain текущего трека (множитель).
     gain: Option<f32>,
 }
@@ -921,6 +953,21 @@ pub fn audio_set(p: AudioParams) {
     }
     if let Some(v) = p.looping {
         m.looping = v;
+    }
+    if let Some(v) = p.mono {
+        m.dsp.set_mono(v);
+    }
+    if let Some(v) = p.crossfeed {
+        m.dsp.set_crossfeed(v);
+    }
+    if let Some(v) = p.night {
+        m.dsp.set_night(v);
+    }
+    if let Some(v) = p.xf_plan {
+        m.xf_plan = match v.as_slice() {
+            [s, l] if s.is_finite() && l.is_finite() => Some((s.max(0.0), l.max(0.0))),
+            _ => None,
+        };
     }
     if let Some(v) = p.trim_silence {
         TRIM.store(v, Ordering::Relaxed);
@@ -978,6 +1025,16 @@ pub async fn audio_loudness(path: String) -> Result<Option<f64>, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Волна трека для полосы перемотки и разметка конца для умного кроссфейда (из кэша или
+/// посчитать в фоне).
+#[tauri::command]
+pub async fn audio_wave(app: AppHandle, path: String) -> Result<wave::Wave, String> {
+    let dir = crate::data_dir(&app).join("waves");
+    tauri::async_runtime::spawn_blocking(move || wave::get(&dir, &path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Длительность и параметры файла, если теги его не описали (DSD, WMA).

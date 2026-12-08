@@ -1776,3 +1776,15 @@ body:has(#lab-dock) .now-body, body:has(#lab-dock) .now-bottom { margin-right: 3
 .fl-ok { display: flex; align-items: center; gap: 6px; }
 .fl-ok svg { width: 16px; height: 16px; color: #4fc98a; }
 .fl-item .grow { flex: 1; min-width: 0; }
+
+/* ---------- Волна трека в полосе перемотки (1.22) ---------- */
+.slider.progress.wave { height: 26px; }
+.slider.progress.big.wave { height: 40px; }
+.slider.progress.wave::before, .slider.progress.wave .sl-fill { opacity: 0; }
+.sl-wave { position: absolute; inset: 0; pointer-events: none;
+  -webkit-mask: var(--wave) 0 0 / 100% 100% no-repeat; mask: var(--wave) 0 0 / 100% 100% no-repeat;
+  background: linear-gradient(90deg, var(--accent) 0 calc(var(--p) * 100%), rgb(255 255 255 / .26) calc(var(--p) * 100%)); }
+body.light .sl-wave { background: linear-gradient(90deg, var(--accent) 0 calc(var(--p) * 100%), rgb(0 0 0 / .2) calc(var(--p) * 100%)); }
+.slider.progress:not(.wave) .sl-wave { display: none; }
+.slider.progress.wave .sl-thumb { opacity: 0; }
+.slider.progress.wave:hover .sl-thumb, .slider.progress.wave.drag .sl-thumb { opacity: 1; }
