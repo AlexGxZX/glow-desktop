@@ -266,7 +266,8 @@ await scenario('настройки: вкладки и поиск', async (pg) =>
   await pg.fill('#set-q', 'кроссфейд');
   await sleep(100);
   const rows = await pg.$$eval('.set-row:not([hidden])', (r) => r.filter((x) => x.closest('.set-group:not([hidden])')).length);
-  check(rows === 1, `поиск «кроссфейд» нашёл строк: ${rows}`);
+  // «Плавный переход» (кроссфейд) и «Умный кроссфейд» (1.22).
+  check(rows === 2, `поиск «кроссфейд» нашёл строк: ${rows}`);
   await pg.fill('#set-q', 'трей');
   await sleep(100);
   check((await visible()).includes('Трей и панель задач'), 'поиск не нашёл трей в другой вкладке');
