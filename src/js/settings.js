@@ -236,7 +236,7 @@ export function renderSettings(c) {
     </div></div>
 
     <div class="set-group"><div class="heading">Звук и воспроизведение</div><div class="set-card">
-      ${row('Эквалайзер, усиление, баланс', '10 полос, пресеты и свои пресеты, лимитер', `<button class="btn" data-cmd="open-eq">${I.eq}Открыть</button>`)}
+      ${row('Эквалайзер, усиление, баланс', 'Параметрический: свои полосы, профили наушников AutoEQ, пресеты, лимитер', `<button class="btn" data-cmd="open-eq">${I.eq}Открыть</button>`)}
       ${row('ReplayGain', 'Выравнивание громкости по тегам', sel('replayGain', { off: 'Выкл', track: 'По треку', album: 'По альбому' }))}
       ${row('Звуковое ядро', 'Glow — своё ядро на Rust: все форматы (ALAC, APE, AIFF, WMA, DSD), переход без пауз до сэмпла. Браузер — прежний движок', sel('audioCore', { rust: 'Glow (Rust)', web: 'Браузер' }))}
       ${row('Устройство вывода', 'Колонки, наушники или ЦАП. Работает с ядром Glow', deviceSelect())}

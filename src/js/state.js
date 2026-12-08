@@ -3,6 +3,7 @@
 import { t as tl } from './i18n.js';
 import { STYLES } from './theme.js';
 import { CoreEngine } from './core.js';
+import { migrateEq } from './peq.js';
 import { Visuals } from './visuals.js';
 import { Ambient } from './ambient.js';
 import { rememberKnown } from './features.js';
@@ -31,7 +32,8 @@ export const DEFAULTS = {
   mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true,
   autoContinue: true, gapless: true, replayGain: 'track', rgPreamp: 0, resume: true,
   volume: 0.8, muted: false, sort: 'title',
-  eq: { enabled: true, gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, balance: 0, limiter: true, preset: 'flat' },
+  // bands — полосы параметрического эквалайзера (1.23), hp — профиль наушников AutoEQ; gains — старые 10 полос (для переноса).
+  eq: { enabled: true, gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, balance: 0, limiter: true, preset: 'flat', hp: null },
   customPresets: [],
   sidebar: null,
   syncOn: false,
@@ -42,6 +44,8 @@ export const DEFAULTS = {
 };
 export const settings = Object.assign({}, DEFAULTS, LS.get('settings', {}));
 settings.eq = Object.assign({}, DEFAULTS.eq, settings.eq || {});
+// 1.23: 10 полос → параметрический эквалайзер, свои пресеты — тоже.
+migrateEq(settings);
 
 export const meta = Object.assign(
   { favorites: [], ratings: {}, plays: {}, last: {}, history: [], playlists: [], lyrics: {}, lrcFiles: {}, listenSec: 0, folderCovers: {}, known: {}, rgCalc: {}, smartLists: [] },

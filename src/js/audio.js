@@ -1,9 +1,6 @@
 // Звуковой движок Glow: два аудио-элемента (для перехода без пауз) → Web Audio:
-// ReplayGain → усиление → 10-полосный эквалайзер → баланс → лимитер → анализатор → громкость.
+// ReplayGain → усиление → параметрический эквалайзер → баланс → лимитер → анализатор → громкость.
 import { binRanges, bandFluxDb, createOnsetDetector } from './beat.js';
-
-export const EQ_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
-export const EQ_LABELS = ['31', '62', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'];
 
 export const EQ_PRESETS = {
   flat: { name: 'Ровно', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
@@ -20,6 +17,7 @@ export const EQ_PRESETS = {
 };
 
 const dbToGain = (db) => Math.pow(10, db / 20);
+const WEB_TYPES = { peak: 'peaking', low: 'lowshelf', high: 'highshelf', lp: 'lowpass', hp: 'highpass' };
 
 function parseGain(s) {
   if (!s) return null;
@@ -79,14 +77,8 @@ export class Engine extends EventTarget {
     this.trackGains = this.els.map(() => ctx.createGain());
     this.sources = this.els.map((el) => ctx.createMediaElementSource(el));
     this.preamp = ctx.createGain();
-    this.bands = EQ_FREQS.map((f, i) => {
-      const b = ctx.createBiquadFilter();
-      b.type = i === 0 ? 'lowshelf' : i === EQ_FREQS.length - 1 ? 'highshelf' : 'peaking';
-      b.frequency.value = f;
-      b.Q.value = 1.3;
-      b.gain.value = 0;
-      return b;
-    });
+    this.bands = [];
+    this._eqSig = '';
     this.panner = ctx.createStereoPanner();
     this.limiter = ctx.createDynamicsCompressor();
     this.analyser = ctx.createAnalyser();
@@ -95,9 +87,7 @@ export class Engine extends EventTarget {
     this.master = ctx.createGain();
 
     this.sources.forEach((s, i) => { s.connect(this.trackGains[i]); this.trackGains[i].connect(this.preamp); });
-    let node = this.preamp;
-    for (const b of this.bands) { node.connect(b); node = b; }
-    node.connect(this.panner);
+    this.preamp.connect(this.panner);
     this.panner.connect(this.limiter);
     this.limiter.connect(this.analyser);
     this.analyser.connect(this.master);
@@ -299,10 +289,33 @@ export class Engine extends EventTarget {
 
   _store(k, v) { this._pending = { ...(this._pending || {}), [k]: v }; }
 
-  setEq(gains) {
-    this._store('eq', gains);
+  /** Полосы [{t, f, g, q}]: при смене набора цепочка пересобирается, иначе параметры плавно меняются. */
+  setEq(bands) {
+    this._store('eq', bands);
     if (!this.ctx) return;
-    this.bands.forEach((b, i) => b.gain.setTargetAtTime(gains[i] || 0, this.ctx.currentTime, 0.02));
+    const list = bands || [];
+    const sig = list.map((b) => b.t).join(',');
+    if (sig !== this._eqSig) {
+      this._eqSig = sig;
+      this.preamp.disconnect();
+      this.bands.forEach((n) => n.disconnect());
+      this.bands = list.map((b) => {
+        const n = this.ctx.createBiquadFilter();
+        n.type = WEB_TYPES[b.t] || 'peaking';
+        return n;
+      });
+      let node = this.preamp;
+      for (const n of this.bands) { node.connect(n); node = n; }
+      node.connect(this.panner);
+    }
+    const t = this.ctx.currentTime;
+    list.forEach((b, i) => {
+      const n = this.bands[i];
+      n.frequency.setTargetAtTime(Math.min(b.f, this.ctx.sampleRate / 2 - 1), t, 0.02);
+      n.gain.setTargetAtTime(b.g || 0, t, 0.02);
+      // У срезов Web Audio принимает Q в дБ; у полок Q не используется (наклон S = 1).
+      n.Q.setTargetAtTime(b.t === 'lp' || b.t === 'hp' ? 20 * Math.log10(b.q || 0.707) : (b.q || 1), t, 0.02);
+    });
   }
 
   setPreamp(db) {
@@ -324,22 +337,6 @@ export class Engine extends EventTarget {
     const l = this.limiter;
     if (on) { l.threshold.value = -1.5; l.knee.value = 0; l.ratio.value = 20; l.attack.value = 0.003; l.release.value = 0.12; }
     else { l.threshold.value = 0; l.knee.value = 0; l.ratio.value = 1; }
-  }
-
-  /** АЧХ эквалайзера в дБ для рисования кривой. */
-  response(freqs, gains) {
-    const out = new Float32Array(freqs.length);
-    const ctx = this.ctx || new OfflineAudioContext(1, 1, 44100);
-    const f = new Float32Array(freqs);
-    const mag = new Float32Array(freqs.length), ph = new Float32Array(freqs.length);
-    EQ_FREQS.forEach((fr, i) => {
-      const b = ctx.createBiquadFilter();
-      b.type = i === 0 ? 'lowshelf' : i === EQ_FREQS.length - 1 ? 'highshelf' : 'peaking';
-      b.frequency.value = fr; b.Q.value = 1.3; b.gain.value = gains[i] || 0;
-      b.getFrequencyResponse(f, mag, ph);
-      for (let k = 0; k < out.length; k++) out[k] += 20 * Math.log10(mag[k] || 1e-6);
-    });
-    return out;
   }
 
   // ---------- Анализ для визуала ----------

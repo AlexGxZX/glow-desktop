@@ -1,14 +1,23 @@
-//! Обработка звука после декодера: предусиление, 10 полос эквалайзера, кроссфид, моно,
-//! баланс, ночной режим (компрессор), лимитер.
-//! Формулы фильтров те же, что у BiquadFilterNode в браузере, — звук эквалайзера не меняется
-//! при переходе со старого движка.
+//! Обработка звука после декодера: предусиление, параметрический эквалайзер
+//! (свои полосы и профиль наушников AutoEQ), кроссфид, моно, баланс, ночной режим
+//! (компрессор), лимитер.
+//! Фильтры — классические биквады (RBJ Audio EQ Cookbook), как у BiquadFilterNode в браузере.
 
+use serde::Deserialize;
 use std::f64::consts::PI;
 
-pub const EQ_FREQS: [f64; 10] = [
-    31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
-];
-const EQ_Q: f64 = 1.3;
+/// Больше полос не нужно: у AutoEQ до 10, плюс свои.
+pub const EQ_MAX: usize = 40;
+
+/// Полоса эквалайзера из JS: тип (`peak`, `low`, `high`, `lp`, `hp`), частота, усиление, добротность.
+#[derive(Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct EqBand {
+    pub t: String,
+    pub f: f64,
+    pub g: f64,
+    pub q: f64,
+}
 
 #[derive(Clone, Copy, Default)]
 struct Biquad {
@@ -20,23 +29,28 @@ struct Biquad {
     /// Состояние (транспонированная прямая форма II) для левого и правого канала.
     z: [[f64; 2]; 2],
     on: bool,
+    kind: u8,
 }
 
 impl Biquad {
-    fn set(&mut self, kind: usize, f: f64, gain_db: f64, rate: f64) {
-        if gain_db.abs() < 1e-3 || f >= rate / 2.0 {
+    /// kind: 0 — полка снизу, 1 — пик, 2 — полка сверху, 3 — срез высоких (lowpass),
+    /// 4 — срез низких (highpass).
+    fn set(&mut self, kind: u8, f: f64, gain_db: f64, q: f64, rate: f64) {
+        let cut = kind >= 3;
+        if (!cut && gain_db.abs() < 1e-3) || f >= rate / 2.0 || f <= 0.0 {
             self.on = false;
             self.z = [[0.0; 2]; 2];
             return;
         }
+        let q = q.clamp(0.1, 30.0);
         let a = 10f64.powf(gain_db / 40.0);
         let w0 = 2.0 * PI * f / rate;
         let (sn, cs) = w0.sin_cos();
+        let al = sn / (2.0 * q);
         let (b0, b1, b2, a0, a1, a2);
         match kind {
             0 => {
-                // lowshelf, наклон S = 1
-                let al = sn / 2.0 * 2f64.sqrt();
+                // lowshelf; Q = 0,707 даёт тот же наклон S = 1, что был у 10 полос
                 let sa = 2.0 * a.sqrt() * al;
                 b0 = a * ((a + 1.0) - (a - 1.0) * cs + sa);
                 b1 = 2.0 * a * ((a - 1.0) - (a + 1.0) * cs);
@@ -47,7 +61,6 @@ impl Biquad {
             }
             2 => {
                 // highshelf
-                let al = sn / 2.0 * 2f64.sqrt();
                 let sa = 2.0 * a.sqrt() * al;
                 b0 = a * ((a + 1.0) + (a - 1.0) * cs + sa);
                 b1 = -2.0 * a * ((a - 1.0) + (a + 1.0) * cs);
@@ -56,9 +69,26 @@ impl Biquad {
                 a1 = 2.0 * ((a - 1.0) - (a + 1.0) * cs);
                 a2 = (a + 1.0) - (a - 1.0) * cs - sa;
             }
+            3 => {
+                // lowpass
+                b0 = (1.0 - cs) / 2.0;
+                b1 = 1.0 - cs;
+                b2 = (1.0 - cs) / 2.0;
+                a0 = 1.0 + al;
+                a1 = -2.0 * cs;
+                a2 = 1.0 - al;
+            }
+            4 => {
+                // highpass
+                b0 = (1.0 + cs) / 2.0;
+                b1 = -(1.0 + cs);
+                b2 = (1.0 + cs) / 2.0;
+                a0 = 1.0 + al;
+                a1 = -2.0 * cs;
+                a2 = 1.0 - al;
+            }
             _ => {
                 // peaking
-                let al = sn / (2.0 * EQ_Q);
                 b0 = 1.0 + al * a;
                 b1 = -2.0 * cs;
                 b2 = 1.0 - al * a;
@@ -212,8 +242,8 @@ impl Night {
 
 pub struct Dsp {
     rate: f64,
-    bands: [Biquad; 10],
-    gains: [f64; 10],
+    bands: Vec<Biquad>,
+    eq: Vec<EqBand>,
     preamp: f32,
     balance: f32,
     limiter: bool,
@@ -230,8 +260,8 @@ impl Dsp {
     pub fn new(rate: u32) -> Self {
         let mut d = Dsp {
             rate: rate as f64,
-            bands: [Biquad::default(); 10],
-            gains: [0.0; 10],
+            bands: Vec::with_capacity(EQ_MAX),
+            eq: Vec::new(),
             preamp: 1.0,
             balance: 0.0,
             limiter: true,
@@ -255,28 +285,31 @@ impl Dsp {
         self.night.set_rate(r);
         let lv = self.crossfeed_level;
         self.crossfeed.set(lv, self.rate);
-        let g = self.gains;
-        self.set_eq(&g);
+        let eq = std::mem::take(&mut self.eq);
+        self.set_eq(&eq);
     }
 
-    pub fn set_eq(&mut self, gains: &[f64]) {
-        for i in 0..10 {
-            let g = gains.get(i).copied().unwrap_or(0.0).clamp(-24.0, 24.0);
-            self.gains[i] = g;
-            let kind = if i == 0 {
-                0
-            } else if i == 9 {
-                2
-            } else {
-                1
+    pub fn set_eq(&mut self, bands: &[EqBand]) {
+        let n = bands.len().min(EQ_MAX);
+        self.bands.resize(n, Biquad::default());
+        for (i, b) in bands.iter().take(n).enumerate() {
+            let kind = match b.t.as_str() {
+                "low" => 0,
+                "high" => 2,
+                "lp" => 3,
+                "hp" => 4,
+                _ => 1,
             };
-            let was = self.bands[i].z;
-            self.bands[i].set(kind, EQ_FREQS[i], g, self.rate);
-            // Сохраняем состояние фильтра, чтобы движение ползунка не щёлкало.
-            if self.bands[i].on {
-                self.bands[i].z = was;
+            let was = self.bands[i];
+            let q = if b.q > 0.0 { b.q } else { 0.707 };
+            self.bands[i].set(kind, b.f, b.g.clamp(-24.0, 24.0), q, self.rate);
+            self.bands[i].kind = kind;
+            // Сохраняем состояние фильтра, чтобы движение точки на графике не щёлкало.
+            if self.bands[i].on && was.on && was.kind == kind {
+                self.bands[i].z = was.z;
             }
         }
+        self.eq = bands[..n].to_vec();
     }
 
     pub fn set_preamp(&mut self, db: f64) {

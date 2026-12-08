@@ -56,7 +56,7 @@
 **Звук**
 - Своё звуковое ядро на Rust: FLAC, MP3, ALAC, AAC/M4A, WAV, AIFF, OGG, APE, WMA, DSD (DSF/DFF); Opus — через движок браузера.
 - Переход без пауз с точностью до сэмпла, выбор устройства вывода, пропуск тишины в начале и в конце трека.
-- Умный кроссфейд (внутри альбома без него, между альбомами — по затуханию трека), 10-полосный эквалайзер с 11 пресетами.
+- Умный кроссфейд (внутри альбома без него, между альбомами — по затуханию трека), параметрический эквалайзер (точки тянутся на графике) с 11 пресетами и профилями наушников AutoEQ (больше 6000 моделей, без интернета).
 - Моно, баланс, кроссфид для наушников, ночной режим (компрессор).
 - Волна трека в полосе перемотки; CUE: большой файл альбома делится на треки.
 - ReplayGain из тегов, а для файлов без тегов Glow сам измеряет громкость (EBU R128). Измеренное значение применяется со следующего запуска трека, без скачка громкости посреди песни.
@@ -96,7 +96,7 @@
 
 ## Скоро
 
-- **1.23:** параметрический эквалайзер и профили наушников AutoEQ.
+- Вывод на два устройства сразу (наушники и колонки).
 
 Подробнее — в [планах](docs/ROADMAP.md).
 
@@ -160,5 +160,7 @@ Glow — часть экосистемы: есть версия для Android (
 Player-screen scenes replace the cover with a glowing vinyl record, a cassette, an LED matrix, liquid light or a glowing planet. The interface is available in English and Russian (Settings → Look → Language). Online extras: synced lyrics from LRCLIB, cover search, Last.fm and ListenBrainz scrobbling, Discord status.
 
 Built with Tauri 2 and Rust; the UI is plain HTML/CSS/JS. New in 1.15 (beta): a Sync screen that shows the PC and phone libraries side by side (marked PC / phone / both) and lets you copy or delete tracks on either device over home Wi-Fi, paired with a QR code; downloads go to Music/Glow. The Android side arrives in Glow for Android 2.0. Coming in 2.0: shared history, ratings and playlists, and a Rust audio engine. See the [roadmap](docs/ROADMAP.md).
+
+New in 1.23: a parametric equalizer (drag band points on the frequency-response graph) and built-in AutoEQ headphone profiles for 6000+ models, offline (AutoEQ data © Jaakko Pasanen, MIT).
 
 Download the installer from [Releases](../../releases/latest). To build from source: `npm install && npm run build`.

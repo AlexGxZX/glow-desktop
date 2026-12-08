@@ -278,6 +278,42 @@ await scenario('настройки: вкладки и поиск', async (pg) =>
   await pg.screenshot({ path: path.join(shots, 'settings-tabs.png') });
 });
 
+await scenario('параметрический эквалайзер: перенос 10 полос, график, профиль AutoEQ', async (pg) => {
+  await pg.click('#b-eq');
+  await pg.waitForSelector('#peq-cv');
+  const rows = () => pg.$$eval('.peq-row', (r) => r.length);
+  check((await rows()) === 10, `старые 10 полос не перенесены: ${await rows()}`);
+  check((await pg.$eval('.peq-row[data-i="0"] [data-k="g"]', (e) => e.value)) === '4', 'усиление первой полосы не перенесено');
+  check((await pg.$eval('.peq-row[data-i="9"] [data-k="t"]', (e) => e.value)) === 'high', 'последняя полоса не полка ВЧ');
+  // Двойной щелчок по пустому месту графика — новая полоса.
+  const box = await pg.$eval('#peq-cv', (c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  await pg.mouse.dblclick(box.x + box.w * 0.62, box.y + box.h * 0.2);
+  check((await rows()) === 11, 'двойной щелчок не добавил полосу');
+  // Перетаскивание точки меняет частоту и усиление.
+  const before = await pg.$eval('.peq-row[data-i="10"] [data-k="f"]', (e) => +e.value);
+  await pg.mouse.move(box.x + box.w * 0.62, box.y + box.h * 0.2);
+  await pg.mouse.down();
+  await pg.mouse.move(box.x + box.w * 0.4, box.y + box.h * 0.7, { steps: 5 });
+  await pg.mouse.up();
+  const after = await pg.$eval('.peq-row[data-i="10"] [data-k="f"]', (e) => +e.value);
+  const g = await pg.$eval('.peq-row[data-i="10"] [data-k="g"]', (e) => +e.value);
+  check(after < before && g < 0, `точка не перетащилась: ${before} → ${after}, ${g} дБ`);
+  // Профиль наушников из вшитой базы.
+  await pg.click('#peq-hp-pick');
+  await pg.waitForSelector('.ae-item', { timeout: 10000 });
+  await pg.fill('#ae-q', 'HD 600');
+  await sleep(400);
+  const first = await pg.$eval('.ae-item span', (e) => e.textContent);
+  check(/HD 600/i.test(first), `поиск наушников: ${first}`);
+  await pg.click('.ae-item');
+  check((await pg.textContent('#peq-hp')).includes(first), 'профиль не выбран');
+  check(await pg.$eval('#b-eq', (b) => b.classList.contains('on')), 'кнопка эквалайзера не подсвечена');
+  await pg.screenshot({ path: path.join(shots, 'peq.png') });
+  await sleep(400);
+  const saved = await pg.evaluate(() => JSON.parse(localStorage.getItem('glow.settings')).eq);
+  check(saved.bands.length === 11 && saved.hp && saved.hp.f.length > 0, 'настройки эквалайзера не сохранились');
+}, { init: `sessionStorage.setItem('mockFiles', JSON.stringify({ settings: JSON.stringify({ eq: { enabled: true, gains: [4, 3, 0, 0, 0, 0, 0, 0, 2, 1], preamp: 0, balance: 0, limiter: true, preset: 'custom' } }) }));` });
+
 await scenario('тексты из LRCLIB, если своего текста нет', async (pg) => {
   await pg.evaluate(() => sessionStorage.setItem('fakeLyrics', '1'));
   await pg.reload(); await pg.waitForSelector('.row');

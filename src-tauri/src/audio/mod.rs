@@ -910,7 +910,8 @@ pub fn audio_stop() {
 pub struct AudioParams {
     volume: Option<f32>,
     muted: Option<bool>,
-    eq: Option<Vec<f64>>,
+    /// Параметрический эквалайзер: все полосы (профиль наушников + свои) по порядку.
+    eq: Option<Vec<dsp::EqBand>>,
     preamp: Option<f64>,
     balance: Option<f64>,
     limiter: Option<bool>,

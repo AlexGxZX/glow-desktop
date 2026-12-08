@@ -126,7 +126,7 @@ export class CoreEngine extends EventTarget {
     const p = this._pending || {};
     this._cmd('audio_set', { p: {
       volume: this.muted ? 0 : this.volume * this.volume, muted: this.muted, crossfade: this._crossfade, looping: this.loop,
-      eq: p.eq || new Array(10).fill(0), preamp: p.preampDb || 0, balance: p.balance || 0, limiter: p.limiter !== false,
+      eq: p.eq || [], preamp: p.preampDb || 0, balance: p.balance || 0, limiter: p.limiter !== false,
       trim_silence: this.trimSilence, mono: this.mono, crossfeed: this.crossfeed, night: this.night,
     } }).catch(() => {});
   }
@@ -396,11 +396,10 @@ export class CoreEngine extends EventTarget {
   }
 
   _store(k, v) { this._pending = { ...(this._pending || {}), [k]: v }; }
-  setEq(gains) { this._store('eq', gains); this.web.setEq(gains); this._set({ eq: gains.map((g) => g || 0) }); }
+  setEq(bands) { this._store('eq', bands); this.web.setEq(bands); this._set({ eq: bands }); }
   setPreamp(db) { this._store('preampDb', db); this.web.setPreamp(db); this._set({ preamp: db || 0 }); }
   setBalance(p) { this._store('balance', p); this.web.setBalance(p); this._set({ balance: p || 0 }); }
   setLimiter(on) { this._store('limiter', on); this.web.setLimiter(on); this._set({ limiter: on !== false }); }
-  response(freqs, gains) { return this.web.response(freqs, gains); }
 
   // ---------- Анализ для визуала (отвод сразу после декодера) ----------
 

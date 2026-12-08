@@ -1,12 +1,11 @@
 // Glow для ПК — dialogs.js (часть интерфейса, вынесена из main.js).
 
 import { I } from './icons.js';
-import { EQ_PRESETS, EQ_FREQS, EQ_LABELS } from './audio.js';
-import { addToQueue, loadLyrics, makeSlider, next, playNext, playTracks, renderQueue, setRating, toggleFav, updateButtons, updateNowPlaying } from './player.js';
+import { addToQueue, loadLyrics, next, playNext, playTracks, renderQueue, setRating, toggleFav, updateNowPlaying } from './player.js';
 import { row } from './settings.js';
 import { addToPlaylist, newPlaylist } from './sidebar.js';
-import { S, curTrack, engine, favs, meta, saveMeta, saveSettings, setLibrary, settings, track } from './state.js';
-import { applyAudio, coverHtml, refreshTheme, starsHtml } from './ui.js';
+import { S, curTrack, favs, meta, saveMeta, saveSettings, setLibrary, settings, track } from './state.js';
+import { coverHtml, refreshTheme, starsHtml } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
 import { pickOnlineCover } from './online.js';
@@ -311,115 +310,4 @@ export async function lyricsEditor(t) {
   });
 }
 
-// ---------- Эквалайзер ----------
-
-export function openEq() {
-  const eq = settings.eq;
-  const chips = () => Object.entries(EQ_PRESETS).map(([k, p]) => `<button class="chip${eq.preset === k ? ' on' : ''}" data-preset="${k}">${p.name}</button>`).join('')
-    + settings.customPresets.map((p, i) => `<button class="chip${eq.preset === 'c' + i ? ' on' : ''}" data-cpreset="${i}" title="Правый клик — удалить">${esc(p.name)}</button>`).join('')
-    + `<button class="chip" data-psave>${I.plus}Сохранить</button>`;
-  const m = openModal(`<div class="modal-head"><div class="heading">Эквалайзер и звук</div>
-      <span class="caption">Включён</span><button class="toggle${eq.enabled ? ' on' : ''}" id="eq-on"></button>
-      <button class="icon-btn" data-close>${I.close}</button></div>
-    <canvas class="eq-curve" id="eq-curve"></canvas>
-    <div class="preset-chips" id="eq-presets">${chips()}</div>
-    <div class="eq-bands">${EQ_FREQS.map((f, i) => `<div class="eq-band"><div class="val" id="eqv${i}"></div><div class="vslider" data-band="${i}"><div class="vs-fill"></div><div class="vs-thumb"></div></div><div class="lbl">${EQ_LABELS[i]}</div></div>`).join('')}</div>
-    <div class="eq-row"><div>Усиление</div><div class="slider" id="eq-pre"><div class="sl-fill"></div><div class="sl-thumb"></div></div><div class="time" id="eq-pre-v"></div></div>
-    <div class="eq-row"><div>Баланс L / R</div><div class="slider" id="eq-bal"><div class="sl-fill"></div><div class="sl-thumb"></div></div><div class="time" id="eq-bal-v"></div></div>
-    <div class="eq-row"><div>Лимитер</div><div class="caption">Не даёт звуку хрипеть при сильном басе</div><button class="toggle${eq.limiter ? ' on' : ''}" id="eq-lim"></button></div>
-    <div class="eq-row"><div>ReplayGain</div><div class="caption">Выравнивает громкость треков по тегам</div>
-      <select class="select" id="eq-rg"><option value="off">Выкл</option><option value="track">По треку</option><option value="album">По альбому</option></select></div>`, { wide: true });
-  const el = m.el;
-  $('#eq-rg', el).value = settings.replayGain;
-
-  const cv = $('#eq-curve', el);
-  const draw = () => {
-    const dpr = window.devicePixelRatio || 1;
-    const w = cv.clientWidth, h = cv.clientHeight;
-    cv.width = w * dpr; cv.height = h * dpr;
-    const cx = cv.getContext('2d');
-    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const N = 160, freqs = [];
-    for (let i = 0; i < N; i++) freqs.push(20 * Math.pow(1000, i / (N - 1)));
-    const gains = eq.enabled ? eq.gains : eq.gains.map(() => 0);
-    const resp = engine.response(freqs, gains);
-    const pre = eq.enabled ? eq.preamp : 0;
-    const y = (db) => clamp(h / 2 - ((db + pre) / 14) * (h / 2 - 8), 2, h - 2);
-    const cs = getComputedStyle(document.documentElement);
-    const acc = cs.getPropertyValue('--accent').trim() || '#7c5cff';
-    cx.strokeStyle = 'rgba(127,127,127,.25)'; cx.lineWidth = 1;
-    cx.beginPath(); cx.moveTo(0, h / 2); cx.lineTo(w, h / 2); cx.stroke();
-    cx.beginPath();
-    for (let i = 0; i < N; i++) { const x = (i / (N - 1)) * w; i ? cx.lineTo(x, y(resp[i])) : cx.moveTo(x, y(resp[i])); }
-    cx.strokeStyle = acc; cx.lineWidth = 2.5; cx.shadowColor = acc; cx.shadowBlur = 14; cx.stroke(); cx.shadowBlur = 0;
-    cx.lineTo(w, h / 2); cx.lineTo(0, h / 2); cx.closePath();
-    const g = cx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, acc + '55'); g.addColorStop(1, acc + '00');
-    cx.fillStyle = g; cx.fill();
-  };
-
-  const bandEls = $$('.vslider', el);
-  const syncBands = () => {
-    eq.gains.forEach((g, i) => {
-      const p = (g + 12) / 24;
-      const s = bandEls[i];
-      s.style.setProperty('--p', p);
-      const f = s.querySelector('.vs-fill');
-      if (p >= 0.5) { f.style.top = `${(1 - p) * 100}%`; f.style.height = `${(p - 0.5) * 100}%`; }
-      else { f.style.top = '50%'; f.style.height = `${(0.5 - p) * 100}%`; }
-      $(`#eqv${i}`, el).textContent = (g > 0 ? '+' : '') + g.toFixed(1);
-    });
-    $('#eq-pre', el).style.setProperty('--p', (eq.preamp + 12) / 24);
-    $('#eq-pre-v', el).textContent = `${eq.preamp > 0 ? '+' : ''}${eq.preamp.toFixed(1)} дБ`;
-    $('#eq-bal', el).style.setProperty('--p', (eq.balance + 1) / 2);
-    $('#eq-bal-v', el).textContent = eq.balance === 0 ? 'Центр' : eq.balance < 0 ? `L ${Math.round(-eq.balance * 100)}` : `R ${Math.round(eq.balance * 100)}`;
-    draw();
-  };
-  const commit = () => { applyAudio(); saveSettings(); updateButtons(); };
-  const refreshChips = () => { $('#eq-presets', el).innerHTML = chips(); };
-
-  bandEls.forEach((s) => {
-    const i = +s.dataset.band;
-    makeSlider(s, {
-      vertical: true,
-      onInput: (p) => { eq.gains[i] = Math.round((p * 24 - 12) * 2) / 2; eq.preset = 'custom'; syncBands(); applyAudio(); },
-      onCommit: () => { commit(); refreshChips(); },
-    });
-    s.addEventListener('dblclick', () => { eq.gains[i] = 0; syncBands(); commit(); });
-  });
-  makeSlider($('#eq-pre', el), { onInput: (p) => { eq.preamp = Math.round((p * 24 - 12) * 2) / 2; syncBands(); applyAudio(); }, onCommit: commit });
-  makeSlider($('#eq-bal', el), {
-    onInput: (p) => { let b = Math.round((p * 2 - 1) * 20) / 20; if (Math.abs(b) < 0.06) b = 0; eq.balance = b; syncBands(); applyAudio(); },
-    onCommit: commit,
-  });
-  $('#eq-on', el).addEventListener('click', (e) => { eq.enabled = !eq.enabled; e.currentTarget.classList.toggle('on', eq.enabled); syncBands(); commit(); });
-  $('#eq-lim', el).addEventListener('click', (e) => { eq.limiter = !eq.limiter; e.currentTarget.classList.toggle('on', eq.limiter); commit(); });
-  $('#eq-rg', el).addEventListener('change', (e) => { settings.replayGain = e.target.value; commit(); });
-  $('#eq-presets', el).addEventListener('click', async (e) => {
-    const b = e.target.closest('.chip');
-    if (!b) return;
-    if (b.dataset.preset) { eq.gains = EQ_PRESETS[b.dataset.preset].gains.slice(); eq.preset = b.dataset.preset; }
-    else if (b.dataset.cpreset !== undefined) { const p = settings.customPresets[+b.dataset.cpreset]; eq.gains = p.gains.slice(); eq.preset = 'c' + b.dataset.cpreset; }
-    else if (b.hasAttribute('data-psave')) {
-      const name = await promptModal('Сохранить пресет', '', 'Название');
-      if (!name) return;
-      settings.customPresets.push({ name, gains: eq.gains.slice() });
-      eq.preset = 'c' + (settings.customPresets.length - 1);
-    }
-    eq.enabled = true;
-    $('#eq-on', el).classList.add('on');
-    refreshChips(); syncBands(); commit();
-  });
-  $('#eq-presets', el).addEventListener('contextmenu', async (e) => {
-    const b = e.target.closest('[data-cpreset]');
-    if (!b) return;
-    e.preventDefault();
-    const i = +b.dataset.cpreset;
-    if (!(await confirmModal('Удалить пресет?', `«${esc(settings.customPresets[i].name)}» будет удалён.`))) return;
-    settings.customPresets.splice(i, 1);
-    if (eq.preset.startsWith('c')) eq.preset = 'custom';
-    refreshChips(); commit();
-  });
-  requestAnimationFrame(syncBands);
-}
 

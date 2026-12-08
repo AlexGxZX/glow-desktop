@@ -2,7 +2,8 @@
 
 import { I } from './icons.js';
 import { STYLES } from './theme.js';
-import { confirmModal, hideMenu, lyricsEditor, openEq, promptModal, showMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
+import { confirmModal, hideMenu, lyricsEditor, promptModal, showMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
+import { openEq } from './eqdialog.js';
 import { exportSync, importSync, indexLrcFolder, relinkDialog, rgScanAll } from './features.js';
 import { addFolder, scan, watchFolders } from './library.js';
 import { setMini } from './main.js';

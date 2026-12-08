@@ -1,6 +1,7 @@
 // Glow для ПК — player.js (часть интерфейса, вынесена из main.js).
 
 import { t as tl } from './i18n.js';
+import { eqActive } from './peq.js';
 import { I } from './icons.js';
 import { parseLrc, lineAt } from './lyrics.js';
 import { findLrcInFolder, measureTrack } from './features.js';
@@ -326,7 +327,7 @@ export function updateButtons() {
   setIcon($('#b-mute'), settings.muted || settings.volume === 0 ? 'mute' : settings.volume < 0.45 ? 'volumeLow' : 'volume');
   $('#b-queue').classList.toggle('on', S.queueOpen);
   $('#b-timer').classList.toggle('on', !!S.sleep);
-  $('#b-eq').classList.toggle('on', settings.eq.enabled && settings.eq.gains.some((g) => g !== 0));
+  $('#b-eq').classList.toggle('on', eqActive(settings.eq));
   $('#volume').style.setProperty('--p', settings.muted ? 0 : settings.volume);
 }
 
