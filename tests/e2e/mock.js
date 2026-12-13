@@ -69,6 +69,7 @@
           if (cmd === 'sync_start') { sessionStorage.setItem('syncOn', '1'); return { ...info, running: true, peer: info.peer || { name: 'Redmi Note', host: '192.168.1.7', port: 47632, platform: 'android' } }; }
           if (cmd === 'sync_status') return info;
           if (cmd === 'sync_peer_hello') return { name: 'Redmi Note', platform: 'android', free: 8e9, total: 1.28e11 };
+          if (cmd === 'sync_peer_library' && sessionStorage.getItem('bigPhone')) return Array.from({ length: 300 }, (_, i) => ({ id: 'b' + i, name: `b${i}.mp3`, title: `Песня ${i}`, artist: `Группа ${i % 30}`, album: `Альбом ${i % 60}`, duration: 180, size: 7e6, format: 'MP3' }));
           if (cmd === 'sync_peer_library') return [
             { id: 'a1', name: '1.flac', title: tracks[0].title, artist: tracks[0].artist, album: tracks[0].album, duration: 12, size: 3e7, format: 'FLAC' },
             { id: 'a2', name: 'x.mp3', title: tracks[0].title, artist: tracks[0].artist, album: tracks[0].album, duration: 12, size: 9e6, format: 'MP3' },
@@ -81,6 +82,9 @@
           }
           return null;
         }
+        if (cmd === 'set_global_hotkeys') { window.__glowHotkeys = args; return []; }
+        if (cmd === 'overlay_show') { window.__glowOverlay = args; return true; }
+        if (cmd === 'smtc_update') { window.__glowSmtc = args; if (args.title) window.__glowSmtcTrack = args; return null; }
         if (cmd === 'read_lyrics') return byPath.get(args.path)?.has_lyrics ? lrc : null;
         return null;
       },

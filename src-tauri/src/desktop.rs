@@ -7,10 +7,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
+use std::collections::HashMap;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
 /// Закрывать окно в трей, а не выходить.
 pub static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(false);
@@ -85,7 +86,7 @@ pub fn set_ui_lang(app: AppHandle, lang: String) {
     thumbbar::refresh(&app);
 }
 
-fn emit_media(app: &AppHandle, action: &str) {
+pub(crate) fn emit_media(app: &AppHandle, action: &str) {
     let _ = app.emit("media", action.to_string());
 }
 
@@ -156,29 +157,59 @@ pub fn set_close_to_tray(on: bool) {
 
 static HOTKEYS: Mutex<Vec<(Shortcut, &'static str)>> = Mutex::new(Vec::new());
 
-fn hotkey_table(media: bool) -> Vec<(Shortcut, &'static str, &'static str)> {
-    let ca = Some(Modifiers::CONTROL | Modifiers::ALT);
-    let mut v = vec![
-        (Shortcut::new(ca, Code::Space), "play", "Ctrl+Alt+Space"),
-        (Shortcut::new(ca, Code::ArrowRight), "next", "Ctrl+Alt+→"),
-        (Shortcut::new(ca, Code::ArrowLeft), "prev", "Ctrl+Alt+←"),
-        (Shortcut::new(ca, Code::ArrowUp), "volup", "Ctrl+Alt+↑"),
-        (Shortcut::new(ca, Code::ArrowDown), "voldown", "Ctrl+Alt+↓"),
-        (Shortcut::new(ca, Code::KeyL), "like", "Ctrl+Alt+L"),
-    ];
+/// Клавиши по умолчанию. Свои (с 1.24) приходят из настроек строками вида "Ctrl+Alt+KeyL".
+pub const DEFAULT_KEYS: [(&str, &str); 6] = [
+    ("play", "Ctrl+Alt+Space"),
+    ("next", "Ctrl+Alt+ArrowRight"),
+    ("prev", "Ctrl+Alt+ArrowLeft"),
+    ("volup", "Ctrl+Alt+ArrowUp"),
+    ("voldown", "Ctrl+Alt+ArrowDown"),
+    ("like", "Ctrl+Alt+KeyL"),
+];
+
+/// Действия, которые можно повесить на клавиши.
+const ACTIONS: [&str; 8] = [
+    "play", "next", "prev", "volup", "voldown", "like", "show", "mute",
+];
+
+fn hotkey_table(
+    media: bool,
+    keys: &HashMap<String, String>,
+) -> Vec<(Shortcut, &'static str, String)> {
+    let mut v = Vec::new();
+    for a in ACTIONS {
+        let combo = match keys.get(a) {
+            Some(k) => k.clone(),
+            None => match DEFAULT_KEYS.iter().find(|(x, _)| *x == a) {
+                Some((_, k)) => k.to_string(),
+                None => continue,
+            },
+        };
+        if combo.trim().is_empty() {
+            continue;
+        }
+        match combo.parse::<Shortcut>() {
+            Ok(sc) => v.push((sc, a, combo)),
+            Err(_) => v.push((Shortcut::new(None, Code::F24), "", combo)),
+        }
+    }
     if media {
         v.push((
             Shortcut::new(None, Code::MediaPlayPause),
             "play",
-            "Play/Pause",
+            "Play/Pause".into(),
         ));
-        v.push((Shortcut::new(None, Code::MediaTrackNext), "next", "Next"));
+        v.push((
+            Shortcut::new(None, Code::MediaTrackNext),
+            "next",
+            "Next".into(),
+        ));
         v.push((
             Shortcut::new(None, Code::MediaTrackPrevious),
             "prev",
-            "Previous",
+            "Previous".into(),
         ));
-        v.push((Shortcut::new(None, Code::MediaStop), "stop", "Stop"));
+        v.push((Shortcut::new(None, Code::MediaStop), "stop", "Stop".into()));
     }
     v
 }
@@ -202,16 +233,27 @@ pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 /// Включить или выключить глобальные клавиши. Возвращает те, что заняты другой программой.
 #[tauri::command]
-pub fn set_global_hotkeys(app: AppHandle, on: bool, media: bool) -> Vec<String> {
+pub fn set_global_hotkeys(
+    app: AppHandle,
+    on: bool,
+    media: bool,
+    keys: Option<HashMap<String, String>>,
+) -> Vec<String> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
     let mut failed = Vec::new();
-    let mut active = Vec::new();
+    let mut active: Vec<(Shortcut, &'static str)> = Vec::new();
     if on {
-        for (sc, action, label) in hotkey_table(media) {
+        let keys = keys.unwrap_or_default();
+        for (sc, action, label) in hotkey_table(media, &keys) {
+            // Пустое действие — строку не удалось разобрать; одна клавиша на два действия — вторая занята.
+            if action.is_empty() || active.iter().any(|(s, _)| *s == sc) {
+                failed.push(label);
+                continue;
+            }
             match gs.register(sc) {
                 Ok(()) => active.push((sc, action)),
-                Err(_) => failed.push(label.to_string()),
+                Err(_) => failed.push(label),
             }
         }
     }

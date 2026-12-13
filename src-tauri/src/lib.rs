@@ -29,6 +29,7 @@ use tauri_plugin_dialog::DialogExt;
 mod audio;
 mod cue;
 mod desktop;
+mod game;
 mod net;
 mod shelf;
 mod sync;
@@ -1446,6 +1447,7 @@ pub fn run() {
         .setup(|app| {
             desktop::setup(app.handle());
             audio::init(app.handle());
+            game::init(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1496,6 +1498,10 @@ pub fn run() {
             desktop::set_tray_tip,
             desktop::set_close_to_tray,
             desktop::set_global_hotkeys,
+            game::overlay_show,
+            game::overlay_last,
+            game::overlay_hide,
+            game::smtc_update,
             desktop::set_thumb_playing,
             desktop::watch_folders,
             desktop::set_ui_lang,

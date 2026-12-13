@@ -347,3 +347,54 @@ export function applyDataDoc(doc, tracks, meta, favs) {
   }
   return n;
 }
+
+// ================= Игровой режим (1.24): свои глобальные клавиши =================
+
+/** Клавиши по умолчанию — те же, что в desktop.rs (DEFAULT_KEYS). */
+export const HOTKEY_DEFAULTS = {
+  play: 'Ctrl+Alt+Space', next: 'Ctrl+Alt+ArrowRight', prev: 'Ctrl+Alt+ArrowLeft',
+  volup: 'Ctrl+Alt+ArrowUp', voldown: 'Ctrl+Alt+ArrowDown', like: 'Ctrl+Alt+KeyL', show: '', mute: '',
+};
+
+const MOD_CODES = new Set(['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']);
+// Клавиши, которые понимает разбор сочетаний в global-hotkey (имена KeyboardEvent.code).
+const HOTKEY_CODE = /^(Key[A-Z]|Digit\d|F([1-9]|1\d|2[0-4])|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter|Equal)|Arrow(Up|Down|Left|Right)|Space|Enter|Tab|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Pause|ScrollLock|PrintScreen|Backquote|Backslash|BracketLeft|BracketRight|Comma|Period|Quote|Semicolon|Slash|Equal|Minus)$/;
+
+/**
+ * Сочетание из события клавиатуры: "Ctrl+Alt+KeyL". null — нажат только модификатор
+ * или клавиша, которую нельзя сделать глобальной. Без модификаторов можно только F1–F24
+ * и цифровой блок: иначе клавиша перестанет работать в играх и других программах.
+ */
+export function comboFromEvent(e) {
+  if (!e || !e.code || MOD_CODES.has(e.code) || !HOTKEY_CODE.test(e.code)) return null;
+  const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
+  if (!mods.length && !/^(F\d+|Numpad)/.test(e.code)) return null;
+  return [...mods, e.code].join('+');
+}
+
+const KEY_NAMES = { Space: 'Пробел', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Super: 'Win', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', PageUp: 'PgUp', PageDown: 'PgDn', Delete: 'Del', Insert: 'Ins' };
+
+/** Подпись для экрана: "Ctrl+Alt+KeyL" → "Ctrl+Alt+L", "Numpad5" → "Num 5". */
+export function comboLabel(combo) {
+  if (!combo) return '';
+  return combo.split('+').map((k) => KEY_NAMES[k]
+    || k.replace(/^Key([A-Z])$/, '$1').replace(/^Digit(\d)$/, '$1').replace(/^Numpad(.+)$/, 'Num $1')).join('+');
+}
+
+/** Свои клавиши поверх стандартных; "" — действие без клавиши. */
+export function hotkeyMap(custom) {
+  const out = { ...HOTKEY_DEFAULTS };
+  for (const [k, v] of Object.entries(custom || {})) if (k in out && typeof v === 'string') out[k] = v;
+  return out;
+}
+
+/** Действия, у которых одинаковые клавиши (вторая не зарегистрируется). */
+export function hotkeyClashes(map) {
+  const seen = new Map();
+  const bad = new Set();
+  for (const [a, k] of Object.entries(map)) {
+    if (!k) continue;
+    if (seen.has(k)) { bad.add(a); bad.add(seen.get(k)); } else seen.set(k, a);
+  }
+  return bad;
+}

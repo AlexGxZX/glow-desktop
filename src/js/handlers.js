@@ -13,6 +13,8 @@ import { applyProfile, exportProfile, importProfile, removeProfile, saveCurrent 
 import { addToPlaylist, bindSidebar, newPlaylist, pinToSidebar, renderPlaylists, saveSidebar, setNavMode, startNavEdit, toggleNav } from './sidebar.js';
 import { smartEditor } from './smart.js';
 import { checkUpdates } from './updates.js';
+import { captureHotkey, gameNotify } from './game.js';
+import { t as tl } from './i18n.js';
 import { exportPlaylistM3u, importM3u } from './collection.js';
 import { connectLastfm, connectListenBrainz, disconnectLastfm, disconnectListenBrainz, flushScrobbles, forgetOnlineLyrics, pendingScrobbles } from './online.js';
 import { S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, settings, track, vis } from './state.js';
@@ -315,6 +317,17 @@ export async function onContentClick(e) {
       }
       case 'relink': relinkDialog(true); break;
       case 'update-check': checkUpdates(true); break;
+      case 'hk-set': {
+        cmdEl.textContent = tl('Нажми сочетание…');
+        cmdEl.classList.add('rec');
+        captureHotkey((v) => {
+          if (v !== null) settings.hotkeys = { ...(settings.hotkeys || {}), [key]: v };
+          afterSetting('hotkeys');
+        });
+        break;
+      }
+      case 'hk-reset': settings.hotkeys = {}; afterSetting('hotkeys'); break;
+      case 'game-test': gameNotify(curTrack() ? 'track' : 'volume', true); break;
       case 'm3u-import': importM3u(); break;
       case 'pl-export': exportPlaylistM3u(key); break;
       case 'lfm-connect': connectLastfm(() => render($('#content').scrollTop)); break;

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>Glow overlay</title>
+  <!-- Всплывашка игрового режима (1.24): прозрачное окно поверх игры, см. src-tauri/src/game.rs -->
+  <style>
+    html, body { margin: 0; background: transparent; overflow: hidden; font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; user-select: none; }
+    #card { --a: 140 120 255; position: absolute; inset: 8px; display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 12px;
+      border-radius: 18px; color: #fff; background: rgb(14 14 20 / .82); border: 1px solid rgb(var(--a) / .55);
+      box-shadow: 0 0 24px rgb(var(--a) / .45), inset 0 0 0 1px rgb(255 255 255 / .04);
+      opacity: 0; transform: translateY(-10px) scale(.97); transition: opacity .25s ease, transform .35s cubic-bezier(.2, .9, .3, 1.2); }
+    #card.light { color: #15151c; background: rgb(250 250 252 / .9); }
+    #card.on { opacity: 1; transform: none; }
+    #cover { flex: none; width: 64px; height: 64px; border-radius: 12px; background: rgb(var(--a) / .35) center / cover no-repeat;
+      box-shadow: 0 0 18px rgb(var(--a) / .6); display: grid; place-items: center; font-size: 28px; }
+    #text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    #label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: rgb(var(--a)); font-weight: 600; filter: brightness(1.35); }
+    #title { font-size: 16px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #sub { font-size: 13px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #vol { height: 4px; border-radius: 2px; background: rgb(128 128 128 / .3); margin-top: 6px; overflow: hidden; display: none; }
+    #vol > div { height: 100%; background: rgb(var(--a)); box-shadow: 0 0 8px rgb(var(--a)); transition: width .2s; }
+    #card.k-volume #vol, #card.k-mute #vol { display: block; }
+  </style>
+</head>
+<body>
+  <div id="card"><div id="cover"></div><div id="text"><div id="label"></div><div id="title"></div><div id="sub"></div><div id="vol"><div></div></div></div></div>
+  <script type="module" src="js/overlay.js"></script>
+</body>
+</html>

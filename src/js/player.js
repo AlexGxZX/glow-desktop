@@ -7,6 +7,7 @@ import { parseLrc, lineAt } from './lyrics.js';
 import { findLrcInFolder, measureTrack } from './features.js';
 import { fetchOnlineLyrics, onlineSeeked, onlineStateChanged, onlineTrackChanged, scrobbleTick } from './online.js';
 import { updateMediaSession } from './main.js';
+import { gameNotify, smtcSync } from './game.js';
 import { LS, S, curTrack, engine, favs, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
 import { $, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
@@ -67,6 +68,7 @@ export function startCurrent(autoplay, startAt = 0) {
   engine.setLoop(S.repeat === 'one');
   engine.load(t, { autoplay, startAt });
   onTrackChanged();
+  if (autoplay) gameNotify('track');
 }
 
 export function nextIndex() {
@@ -105,6 +107,7 @@ export function onTrackChanged() {
   renderQueue();
   if (S.nowOpen) renderNowRight();
   updateMediaSession();
+  smtcSync();
   saveResume();
 }
 
@@ -237,6 +240,7 @@ engine.addEventListener('statechange', () => {
   updateButtons();
   S.vl && S.vl.refresh();
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = engine.playing ? 'playing' : 'paused';
+  smtcSync();
   if (!engine.playing && Date.now() - lastResumeSave > 1000) saveResume();
   if (S.thumbPlaying !== engine.playing) { S.thumbPlaying = engine.playing; invoke('set_thumb_playing', { playing: engine.playing }).catch(() => {}); }
   onlineStateChanged(curTrack());
@@ -263,6 +267,7 @@ engine.addEventListener('advanced', (e) => {
   if (i < 0) { S.queue.splice(S.qi + 1, 0, p); i = S.qi + 1; }
   S.qi = i;
   onTrackChanged();
+  gameNotify('track');
   checkSleepEndOfTrack();
 });
 

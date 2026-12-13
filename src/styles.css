@@ -117,7 +117,7 @@ body.square .brand-dot { border-radius: 0; }
 .scan-bar > div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
 
 /* Контент */
-#content { grid-area: main; overflow-y: auto; overflow-x: hidden; padding: 8px 28px 32px; outline: none; position: relative; }
+#content { grid-area: main; overflow-y: auto; overflow-anchor: none; overflow-x: hidden; padding: 8px 28px 32px; outline: none; position: relative; }
 .view-head { display: flex; align-items: flex-end; gap: 24px; padding: 18px 0 20px; }
 .view-head .vh-text { min-width: 0; flex: 1; }
 .view-head .display { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1815,3 +1815,11 @@ body.light .sl-wave { background: linear-gradient(90deg, var(--accent) 0 calc(va
 .slider.progress:not(.wave) .sl-wave { display: none; }
 .slider.progress.wave .sl-thumb { opacity: 0; }
 .slider.progress.wave:hover .sl-thumb, .slider.progress.wave.drag .sl-thumb { opacity: 1; }
+
+/* Игровой режим (1.24): свои глобальные клавиши */
+.hk-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: center; padding: 6px 16px 10px; }
+.hk-cell { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+.hk-btn { min-width: 150px; justify-content: center; font-variant-numeric: tabular-nums; }
+.hk-btn.rec { border-color: var(--accent); box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / .35); }
+.hk-btn.hk-bad { border-color: rgb(255 90 90 / .7); }
+.hk-warn { color: rgb(255 120 120); }

@@ -405,8 +405,33 @@ function drawList() {
   }
   if (list.length > LIMIT) html += `<div class="caption sy-more">${t('Показаны первые')} ${LIMIT}. ${t('Уточни поиск или фильтр.')}</div>`;
   if (!list.length) html = emptyHtml('search', t('Ничего не найдено'), t('Поменяй фильтр или строку поиска.'));
+  const c = $('#content');
+  const top = c ? c.scrollTop : 0;
   host.innerHTML = html;
   drawBar();
+  if (c) c.scrollTop = top;
+}
+
+/** Перекрашивает отметки без перестройки списка: при выборе прокрутка не должна прыгать. */
+function paintSel() {
+  const host = $('#sy-list');
+  if (!host) return;
+  const c = $('#content');
+  const top = c ? c.scrollTop : 0;
+  for (const r of $$('.sy-row', host)) {
+    const it = Y.visible[+r.dataset.i];
+    const on = !!it && Y.sel.has(uid(it));
+    if (r.classList.contains('on') === on) continue;
+    r.classList.toggle('on', on);
+    r.firstElementChild.innerHTML = on ? I.check : '';
+  }
+  for (const g of $$('.sy-ghead', host)) {
+    const [a, z] = g.dataset.g.split(':').map(Number);
+    const all = Y.visible.slice(a, z).every((it) => Y.sel.has(uid(it)));
+    g.firstElementChild.innerHTML = all ? I.check : '';
+  }
+  drawBar();
+  if (c) c.scrollTop = top;
 }
 
 function drawBar() {
@@ -492,7 +517,7 @@ function bind(root) {
       const [a, z] = gh.dataset.g.split(':').map(Number);
       const all = Y.visible.slice(a, z).every((it) => Y.sel.has(uid(it)));
       toggleRange(a, z, !all);
-      drawList();
+      paintSel();
       return;
     }
     const sr = e.target.closest('[data-shi]');
@@ -510,7 +535,7 @@ function bind(root) {
       if (e.shiftKey && Y.last >= 0) toggleRange(Math.min(Y.last, i), Math.max(Y.last, i) + 1, on);
       else if (on) Y.sel.add(id); else Y.sel.delete(id);
       Y.last = i;
-      drawList();
+      paintSel();
       return;
     }
     const b = e.target.closest('[data-sy]');
@@ -536,7 +561,7 @@ function bind(root) {
       case 'shelf-back': shelfBack([...Y.shelfSel]); break;
       case 'del-pc': deleteOnPc(sel.filter((it) => it.pc)); break;
       case 'del-phone': deleteOnPhone(sel.filter((it) => it.phone)); break;
-      case 'unselect': Y.sel.clear(); drawList(); break;
+      case 'unselect': Y.sel.clear(); paintSel(); break;
       case 'cancel-all': invoke('sync_cancel', { id: 0 }); break;
       case 'clear-done': invoke('sync_clear_done'); break;
       default: break;

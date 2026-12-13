@@ -1,9 +1,10 @@
 // Glow для ПК — library.js (часть интерфейса, вынесена из main.js).
 
 import { relinkDialog } from './features.js';
-import { next, playTracks, prev, setVolume, toggleFav, togglePlay, updateNowPlaying } from './player.js';
+import { next, playTracks, prev, setVolume, toggleFav, togglePlay, updateButtons, updateNowPlaying } from './player.js';
 import { S, curTrack, engine, favs, flushNow, saveSettings, setLibrary, settings } from './state.js';
 import { $, TAURI, invoke, toast, tracksWord } from './util.js';
+import { gameNotify, hotkeysForRust } from './game.js';
 import { render } from './views.js';
 
 // ================= Медиатека: сканирование =================
@@ -59,15 +60,20 @@ export function watchFolders() {
 /** Команды из трея, глобальных клавиш и кнопок на миниатюре в панели задач. */
 export function onMedia(action) {
   switch (action) {
-    case 'play': if (curTrack()) togglePlay(); else if (S.tracks.length) playTracks(S.tracks, 0); break;
+    case 'play': if (curTrack()) { const was = engine.playing; togglePlay(); gameNotify(was ? 'pause' : 'play'); } else if (S.tracks.length) playTracks(S.tracks, 0); break;
+    // Кнопки Windows (Game Bar, окно громкости): отдельно «играть» и «пауза».
+    case 'resume': if (curTrack()) { if (!engine.playing) togglePlay(); } else if (S.tracks.length) playTracks(S.tracks, 0); break;
+    case 'pause': engine.pause(); break;
+    case 'show': gameNotify('track'); break;
+    case 'mute': settings.muted = !settings.muted; engine.setMuted(settings.muted); saveSettings(); updateButtons(); gameNotify('mute'); break;
     case 'next': next(); break;
     case 'prev': prev(); break;
     case 'stop': engine.stop(); break;
-    case 'volup': setVolume(settings.volume + 0.05); toast(`Громкость ${Math.round(settings.volume * 100)}%`, 900); break;
-    case 'voldown': setVolume(settings.volume - 0.05); toast(`Громкость ${Math.round(settings.volume * 100)}%`, 900); break;
+    case 'volup': setVolume(settings.volume + 0.05); toast(`Громкость ${Math.round(settings.volume * 100)}%`, 900); gameNotify('volume'); break;
+    case 'voldown': setVolume(settings.volume - 0.05); toast(`Громкость ${Math.round(settings.volume * 100)}%`, 900); gameNotify('volume'); break;
     case 'like': {
       const t = curTrack();
-      if (t) { toggleFav(t.path); toast(favs.has(t.path) ? `«${t.title}» в избранном` : `«${t.title}» убран из избранного`, 1500); }
+      if (t) { toggleFav(t.path); toast(favs.has(t.path) ? `«${t.title}» в избранном` : `«${t.title}» убран из избранного`, 1500); gameNotify(favs.has(t.path) ? 'like' : 'unlike'); }
       break;
     }
     default: break;
@@ -77,7 +83,7 @@ export function onMedia(action) {
 export async function applyDesktop() {
   invoke('set_close_to_tray', { on: !!settings.closeToTray }).catch(() => {});
   try {
-    const busy = await invoke('set_global_hotkeys', { on: !!settings.globalHotkeys, media: !!settings.mediaKeys });
+    const busy = await invoke('set_global_hotkeys', { on: !!settings.globalHotkeys, media: !!settings.mediaKeys, keys: hotkeysForRust() });
     S.hotkeysBusy = busy || [];
   } catch { S.hotkeysBusy = []; }
 }

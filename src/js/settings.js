@@ -16,6 +16,8 @@ import { applyAudio, applyVisualSettings, refreshTheme, viewHead } from './ui.js
 import { $, APP_VERSION, esc, invoke, toast, tracksWord } from './util.js';
 import { pendingScrobbles, scheduleFlush, updateDiscord } from './online.js';
 import { render } from './views.js';
+import { comboLabel, hotkeyClashes, hotkeyMap } from './pure.js';
+import { smtcReset } from './game.js';
 
 // ================= Настройки =================
 
@@ -115,7 +117,7 @@ const SET_TABS = [
   ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
   ['online', 'Онлайн', 'globe', ['Интернет', 'Скробблинг', 'Discord']],
-  ['system', 'Система', 'settings', ['Трей и панель задач', 'Горячие клавиши', 'Обмен с Android', 'Данные и резервные копии']],
+  ['system', 'Система', 'settings', ['Игровой режим', 'Трей и панель задач', 'Горячие клавиши', 'Обмен с Android', 'Данные и резервные копии']],
   ['about', 'О программе', 'info', ['О программе']],
 ];
 const tabOf = (heading) => (SET_TABS.find((t) => t[3].includes(heading)) || SET_TABS[0])[0];
@@ -294,9 +296,10 @@ export function renderSettings(c) {
       ${row('Резервная копия', 'Всё одним файлом .glowbackup — для переноса на другой компьютер или на всякий случай', `<button class="btn" data-cmd="backup-save">${I.folder}Сохранить копию</button><button class="btn" data-cmd="backup-restore">${I.refresh}Восстановить</button>`)}
     </div></div>
 
+    ${gameGroup()}
+
     <div class="set-group"><div class="heading">Трей и панель задач</div><div class="set-card">
       ${row('Закрывать в трей', 'Крестик прячет Glow к часам, музыка играет дальше. Выйти — правой кнопкой по значку в трее', tog('closeToTray', settings.closeToTray))}
-      ${row('Глобальные горячие клавиши', `Работают, даже когда Glow свёрнут: Ctrl+Alt+Пробел — пауза, Ctrl+Alt+← → — треки, Ctrl+Alt+↑ ↓ — громкость, Ctrl+Alt+L — в избранное${S.hotkeysBusy && S.hotkeysBusy.length ? `. Заняты другой программой: ${esc(S.hotkeysBusy.join(', '))}` : ''}`, tog('globalHotkeys', settings.globalHotkeys))}
       ${row('Перехватывать мультимедиа-клавиши', 'Обычно клавиши ⏯ ⏭ ⏮ на клавиатуре и так работают через Windows. Включи, если они не реагируют', tog('mediaKeys', settings.mediaKeys))}
       ${row('Кнопки на миниатюре', 'Наведи на Glow в панели задач — под превью есть «Назад», «Играть/Пауза» и «Вперёд»', '')}
     </div></div>
@@ -383,6 +386,29 @@ export async function importStyle() {
   }
 }
 
+const HK_NAMES = [['play', 'Пауза / продолжить'], ['next', 'Следующий трек'], ['prev', 'Предыдущий трек'], ['volup', 'Громче'], ['voldown', 'Тише'], ['mute', 'Выключить звук'], ['like', 'В избранное'], ['show', 'Показать, что играет']];
+
+/** «Игровой режим»: глобальные клавиши, всплывашка поверх игр, Glow в Win+G. */
+function gameGroup() {
+  const map = hotkeyMap(settings.hotkeys);
+  const bad = hotkeyClashes(map);
+  const busy = new Set(S.hotkeysBusy || []);
+  const keys = HK_NAMES.map(([a, n]) => {
+    const k = map[a];
+    const warn = bad.has(a) ? 'Такое же сочетание у другого действия' : busy.has(k) ? 'Занято другой программой' : '';
+    return `<div>${n}</div><div class="hk-cell"><button class="btn hk-btn${warn ? ' hk-bad' : ''}" data-cmd="hk-set" data-key="${a}" title="Нажми и введи сочетание. Backspace — убрать, Esc — отмена">${k ? `<span data-noi18n>${esc(comboLabel(k))}</span>` : '<span class="muted">нет</span>'}</button>${warn ? `<span class="caption hk-warn">${warn}</span>` : ''}</div>`;
+  }).join('');
+  return `<div class="set-group"><div class="heading">Игровой режим</div><div class="set-card">
+      ${row('Глобальные горячие клавиши', 'Работают, даже когда Glow свёрнут или ты в игре. Лучше сочетания с Ctrl+Alt или F13–F24 и цифровой блок: обычные клавиши нужны игре', tog('globalHotkeys', settings.globalHotkeys))}
+      ${settings.globalHotkeys ? `<div class="hk-grid">${keys}</div>
+      ${row('', '', `<button class="btn" data-cmd="hk-reset">${I.refresh}Как было</button>`)}` : ''}
+      ${row('Всплывашка поверх игры', 'Обложка и название при смене трека, громкость и лайк по клавишам. Не забирает фокус у игры и пропускает щелчки', sel('gameOverlay', { games: 'Только в играх', always: 'Всегда, когда Glow свёрнут', off: 'Выключена' }))}
+      ${settings.gameOverlay !== 'off' ? row('Где показывать', '', `${sel('gameOverlayPos', { tl: 'Слева вверху', tc: 'По центру вверху', tr: 'Справа вверху', bl: 'Слева внизу', br: 'Справа внизу' })}<button class="btn" data-cmd="game-test">${I.play}Проверить</button>`) : ''}
+      ${row('Glow в Win+G и окне громкости Windows', 'Трек, обложка и кнопки в Xbox Game Bar (Win+G → «Мультимедиа») и рядом с громкостью Windows. Мультимедиа-клавиши клавиатуры тоже идут сюда', tog('gameSmtc', settings.gameSmtc !== false))}
+      ${row('Совет для полноэкранных игр', 'В эксклюзивном полноэкранном режиме Windows не пускает окна поверх игры: всплывашки не видно, работают клавиши и Win+G. В настройках графики игры выбери «Без рамки» или «Оконный во весь экран» — тогда видно и всплывашку', '')}
+    </div></div>`;
+}
+
 export function afterSetting(key, rerender = true) {
   saveSettings();
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
@@ -392,7 +418,8 @@ export function afterSetting(key, rerender = true) {
   if (key === 'watchFolders') { watchFolders(); if (settings.watchFolders) scan(true); }
   if (['discord', 'discordCover', 'offline'].includes(key)) updateDiscord(curTrack());
   if (key === 'offline' && !settings.offline) scheduleFlush(2000);
-  if (['closeToTray', 'globalHotkeys', 'mediaKeys'].includes(key)) { applyDesktop().then(() => { if (S.view.name === 'settings') render($('#content').scrollTop); }); return; }
+  if (key === 'gameSmtc') smtcReset();
+  if (['closeToTray', 'globalHotkeys', 'mediaKeys', 'hotkeys'].includes(key)) { applyDesktop().then(() => { if (S.view.name === 'settings') render($('#content').scrollTop); }); return; }
   if (['backdrop', 'coverMotion', 'particles', 'partPreset', 'quality', 'partCount', 'beatSens', 'coverStrength', 'ringStrength', 'beatDelay', 'animations', 'scene'].includes(key)) applyVisualSettings();
   if (key === 'nowSide' && S.nowOpen) renderNowRight();
   if (key === 'sort') { render(0); return; }

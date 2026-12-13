@@ -450,6 +450,60 @@ await scenario('синхронизация: обе медиатеки и отп�
   await pg.screenshot({ path: path.join(shots, 'sync.png') });
 });
 
+await scenario('синхронизация: выбор треков не сбивает прокрутку', async (pg) => {
+  await pg.click('#sidebar [data-view="sync"]');
+  await sleep(200);
+  await pg.click('[data-sy="on"]');
+  await sleep(400);
+  await pg.click('[data-syf="phone"]');
+  await sleep(100);
+  const top0 = await pg.evaluate(() => { const c = document.querySelector('#content'); c.scrollTop = 4000; return c.scrollTop; });
+  check(top0 > 1000, 'список слишком короткий для проверки');
+  const pick = async (n, shift) => {
+    // Обычный щелчок — настоящей мышью по координатам (pg.click сам докручивает и портит замер),
+    // щелчок с Shift — событием.
+    const p = await pg.evaluate(([n, shift]) => {
+      const c = document.querySelector('#content').getBoundingClientRect();
+      const r = [...document.querySelectorAll('.sy-row')].filter((x) => x.getBoundingClientRect().top > c.top + 150)[n];
+      if (shift) { r.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })); return null; }
+      const b = r.getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    }, [n, !!shift]);
+    if (p) await pg.mouse.click(p.x, p.y);
+    await sleep(120);
+  };
+  await pick(0); await pick(2); await pick(6, true);
+  const top1 = await pg.evaluate(() => document.querySelector('#content').scrollTop);
+  check(Math.abs(top1 - top0) < 2, `прокрутка сдвинулась: ${top0} → ${top1}`);
+  const bar = await pg.textContent('#sy-bar');
+  check(/Выбрано: [3-9]/.test(bar), 'выбор не сработал: ' + bar.slice(0, 40));
+}, { init: "sessionStorage.setItem('bigPhone', '1');" });
+
+await scenario('игровой режим: своя клавиша, всплывашка и Windows', async (pg) => {
+  await pg.dblclick('.row[data-i="2"]');
+  await sleep(400);
+  const sm = await pg.evaluate(() => [window.__glowSmtcTrack, window.__glowSmtc]);
+  check(sm[0] && sm[0].title && sm[1].state === 'playing', 'SMTC не получил трек: ' + JSON.stringify(sm));
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-settab="system"]');
+  await sleep(200);
+  check(/Игровой режим/.test(await pg.textContent('#content')), 'нет группы «Игровой режим»');
+  await pg.click('[data-cmd="hk-set"][data-key="like"]');
+  check(await pg.evaluate(() => window.__glowHotkeys && window.__glowHotkeys.on === false), 'на время записи клавиши не сняты');
+  await pg.keyboard.press('w');
+  await pg.keyboard.press('Control+Alt+KeyF');
+  await sleep(200);
+  const hk = await pg.evaluate(() => window.__glowHotkeys);
+  check(hk.on && hk.keys.like === 'Ctrl+Alt+KeyF' && hk.keys.play === 'Ctrl+Alt+Space', 'клавиша не ушла в Rust: ' + JSON.stringify(hk));
+  check((await pg.textContent('[data-cmd="hk-set"][data-key="like"]')).includes('Ctrl+Alt+F'), 'подпись клавиши не обновилась');
+  await pg.click('[data-cmd="game-test"]');
+  const ov = await pg.evaluate(() => window.__glowOverlay);
+  check(ov && ov.mode === 'test' && ov.payload.kind === 'track' && ov.payload.title, 'всплывашка не вызвана: ' + JSON.stringify(ov));
+  await pg.evaluate(() => window.__glowEmit('media', 'volup'));
+  check((await pg.evaluate(() => window.__glowOverlay.payload.kind)) === 'volume', 'громкость не показана во всплывашке');
+  await pg.screenshot({ path: path.join(shots, 'game-mode.png') });
+});
+
 await scenario('английский интерфейс', async (pg) => {
   const leftovers = async () => pg.evaluate(() => {
     const skip = '.row, .r-album, .r-title, .r-sub, .card-title, .lyrics, #pb-title, #pb-artist, .now-title, .now-artist, .sh-title, [data-noi18n], textarea, .nav-pin, .vh-meta, .display, .chip, .card, .rl-path, .dupe-path, .field, .lrow';
