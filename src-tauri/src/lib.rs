@@ -30,6 +30,7 @@ mod audio;
 mod cue;
 mod desktop;
 mod game;
+mod pad;
 mod net;
 mod shelf;
 mod sync;
@@ -1448,6 +1449,7 @@ pub fn run() {
             desktop::setup(app.handle());
             audio::init(app.handle());
             game::init(app.handle());
+            pad::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1502,6 +1504,7 @@ pub fn run() {
             game::overlay_last,
             game::overlay_hide,
             game::smtc_update,
+            pad::pad_enable,
             desktop::set_thumb_playing,
             desktop::watch_folders,
             desktop::set_ui_lang,

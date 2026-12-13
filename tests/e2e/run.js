@@ -504,6 +504,35 @@ await scenario('игровой режим: своя клавиша, всплыв
   await pg.screenshot({ path: path.join(shots, 'game-mode.png') });
 });
 
+await scenario('геймпад: интерфейс, сочетания и меню поверх игры', async (pg) => {
+  const pad = (b, held = b, front = true) => pg.evaluate((p) => window.__glowEmit('pad', p), { b, held, front, rep: false });
+  await pad('Down');
+  check(await pg.evaluate(() => !!document.querySelector('.pad-focus')), 'рамка фокуса не появилась');
+  await pad('Down'); await pad('Down');
+  const fi = await pg.evaluate(() => document.querySelector('#content .row.pad-focus')?.dataset.i);
+  check(fi === '2', 'крестовина вниз не идёт по списку треков: ' + fi);
+  await pad('A');
+  await sleep(300);
+  check((await pg.textContent('#pb-title')).length > 0, 'A не включил трек');
+  const cur = () => pg.evaluate(() => JSON.stringify(window.__glowSmtcTrack));
+  const before = await cur();
+  await pad('RB', 'View RB', false);
+  await sleep(300);
+  check((await cur()) !== before, 'View + RB не переключил трек');
+  await pad('Menu', 'View Menu', false);
+  let ov = await pg.evaluate(() => window.__glowOverlay);
+  check(ov.mode === 'menu' && ov.menu && ov.payload.kind === 'menu' && ov.payload.tabs.length === 3, 'меню поверх игры не открылось: ' + JSON.stringify(ov).slice(0, 200));
+  const tab0 = ov.payload.tab;
+  await pad('Right', 'Right', false); await pad('Right', 'Right', false);
+  ov = await pg.evaluate(() => window.__glowOverlay);
+  check(ov.payload.tab === (tab0 + 2) % 3, 'вкладки меню не листаются');
+  await pad('Left', 'Left', false);
+  check((await pg.evaluate(() => window.__glowOverlay.payload.tab)) === (tab0 + 1) % 3, 'влево не листает');
+  await pad('B', 'B', false);
+  check(await pg.evaluate(() => window.__glowCalls.some((c) => c === 'overlay_hide' || c.cmd === 'overlay_hide')), 'B не закрыл меню');
+  await pad('B', 'B', true);
+});
+
 await scenario('английский интерфейс', async (pg) => {
   const leftovers = async () => pg.evaluate(() => {
     const skip = '.row, .r-album, .r-title, .r-sub, .card-title, .lyrics, #pb-title, #pb-artist, .now-title, .now-artist, .sh-title, [data-noi18n], textarea, .nav-pin, .vh-meta, .display, .chip, .card, .rl-path, .dupe-path, .field, .lrow';

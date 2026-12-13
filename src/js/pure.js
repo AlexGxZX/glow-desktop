@@ -398,3 +398,60 @@ export function hotkeyClashes(map) {
   }
   return bad;
 }
+
+// ---------- Геймпад (1.25) ----------
+
+/** Сочетания «модификатор + кнопка»: работают везде, в том числе из игры. */
+export const PAD_COMBOS = { A: 'play', RB: 'next', LB: 'prev', Up: 'volup', Down: 'voldown', Y: 'like', X: 'mute', B: 'show', Menu: 'menu' };
+/** Кнопки в окне Glow (без модификатора). Стрелки, A и B — навигация. */
+export const PAD_UI = { X: 'play', Y: 'like', LB: 'prev', RB: 'next', LT: 'voldown', RT: 'volup' };
+const PAD_REPEAT_OK = new Set(['volup', 'voldown']);
+
+/**
+ * Что делать с нажатием. p = { b, held, front, rep } из Rust (pad.rs).
+ * Возвращает { kind: 'combo'|'ui'|'nav'|'menu', act } или null.
+ */
+export function padAction(p, { mod = 'View', menu = false } = {}) {
+  const held = (p.held || '').split(' ');
+  if (p.b !== mod && held.includes(mod)) {
+    const act = PAD_COMBOS[p.b];
+    if (!act || (p.rep && !PAD_REPEAT_OK.has(act))) return null;
+    return { kind: 'combo', act };
+  }
+  if (p.b === mod) return null;
+  if (menu && !p.front) return { kind: 'menu', act: p.b };
+  if (!p.front) return null;
+  const act = PAD_UI[p.b];
+  if (act) return p.rep && !PAD_REPEAT_OK.has(act) ? null : { kind: 'ui', act };
+  return { kind: 'nav', act: p.b };
+}
+
+/**
+ * Пространственная навигация: какой прямоугольник ближе всего в направлении dir (Up/Down/Left/Right).
+ * from и rects — { x, y, w, h }. Возвращает индекс или -1.
+ */
+export function spatialPick(from, rects, dir) {
+  const fx = from.x + from.w / 2;
+  const fy = from.y + from.h / 2;
+  const horiz = dir === 'Left' || dir === 'Right';
+  const sign = dir === 'Right' || dir === 'Down' ? 1 : -1;
+  let best = -1;
+  let bestScore = Infinity;
+  rects.forEach((r, i) => {
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    const d = horiz ? (cx - fx) * sign : (cy - fy) * sign;
+    if (d <= 1) return;
+    // Расстояние по краям: соседняя кнопка вплотную ближе, чем большая карточка с далёким центром.
+    const gap = horiz
+      ? Math.max(0, sign > 0 ? r.x - (from.x + from.w) : from.x - (r.x + r.w))
+      : Math.max(0, sign > 0 ? r.y - (from.y + from.h) : from.y - (r.y + r.h));
+    const overlap = horiz
+      ? Math.min(r.y + r.h, from.y + from.h) - Math.max(r.y, from.y)
+      : Math.min(r.x + r.w, from.x + from.w) - Math.max(r.x, from.x);
+    const side = overlap > 0 ? 0 : horiz ? Math.abs(cy - fy) : Math.abs(cx - fx);
+    const score = gap + side * 2.5 + (overlap > 0 ? 0 : 40);
+    if (score < bestScore) { bestScore = score; best = i; }
+  });
+  return best;
+}

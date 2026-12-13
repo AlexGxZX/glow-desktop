@@ -12,6 +12,8 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 const OVERLAY: &str = "overlay";
 const W: f64 = 380.0;
 const H: f64 = 104.0;
+/// Меню геймпада (1.25): плейлисты, избранное, недавние.
+const H_MENU: f64 = 470.0;
 
 /// Последняя всплывашка: окно, которое только создаётся, забирает её само (`overlay_last`).
 static LAST: Mutex<Option<serde_json::Value>> = Mutex::new(None);
@@ -47,7 +49,7 @@ fn front() -> Front {
 
 /// Glow сам впереди — тогда всплывашка не нужна, всё и так видно.
 #[cfg(windows)]
-fn glow_in_front(app: &AppHandle) -> bool {
+pub(crate) fn glow_in_front(app: &AppHandle) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let fg = unsafe { GetForegroundWindow() };
     app.webview_windows().values().any(|w| {
@@ -59,7 +61,7 @@ fn glow_in_front(app: &AppHandle) -> bool {
 }
 
 #[cfg(not(windows))]
-fn glow_in_front(app: &AppHandle) -> bool {
+pub(crate) fn glow_in_front(app: &AppHandle) -> bool {
     app.get_webview_window("main")
         .and_then(|w| w.is_focused().ok())
         .unwrap_or(false)
@@ -165,11 +167,11 @@ fn show_quiet(w: &tauri::WebviewWindow, x: i32, y: i32, _cw: i32, _ch: i32) {
     let _ = w.show();
 }
 
-/// Место на экране: tl, tc, tr, bl, br. Отступ 24 логических пикселя.
-fn place(pos: &str, area: (i32, i32, i32, i32), scale: f64) -> (i32, i32, i32, i32) {
+/// Место на экране: tl, tc, tr, bl, br. Отступ 24 логических пикселя. `lh` — высота окна.
+fn place(pos: &str, area: (i32, i32, i32, i32), scale: f64, lh: f64) -> (i32, i32, i32, i32) {
     let (ax, ay, aw, ah) = area;
     let w = (W * scale).round() as i32;
-    let h = (H * scale).round() as i32;
+    let h = (lh * scale).round() as i32;
     let m = (24.0 * scale).round() as i32;
     let x = match pos {
         "tl" | "bl" => ax + m,
@@ -184,7 +186,7 @@ fn place(pos: &str, area: (i32, i32, i32, i32), scale: f64) -> (i32, i32, i32, i
 }
 
 /// Показать всплывашку. `mode`: "games" — только когда впереди полноэкранное окно, "always" — всегда,
-/// когда Glow не впереди. Возвращает true, если показали.
+/// когда Glow не впереди, "menu" — меню геймпада (как always, окно выше). Возвращает true, если показали.
 /// Команда асинхронная: синхронная команда, создающая окно, вешает Glow в Windows (WebView2 ждёт главный поток).
 #[tauri::command]
 pub async fn overlay_show(
@@ -192,6 +194,7 @@ pub async fn overlay_show(
     payload: serde_json::Value,
     mode: String,
     pos: String,
+    menu: Option<bool>,
 ) -> bool {
     if mode == "off" || (mode != "test" && glow_in_front(&app)) {
         return false;
@@ -213,7 +216,8 @@ pub async fn overlay_show(
             })
         })
         .unwrap_or((0, 0, 1920, 1080));
-    let (x, y, cw, ch) = place(&pos, area, scale);
+    let lh = if menu.unwrap_or(false) { H_MENU } else { H };
+    let (x, y, cw, ch) = place(&pos, area, scale, lh);
     if let Ok(mut l) = LAST.lock() {
         *l = Some(payload.clone());
     }
@@ -358,20 +362,21 @@ pub fn smtc_update(title: String, artist: String, album: String, cover: String, 
 
 #[cfg(test)]
 mod tests {
-    use super::place;
+    use super::{place, H, H_MENU};
 
     #[test]
     fn corners() {
         let a = (0, 0, 1920, 1080);
-        assert_eq!(place("tl", a, 1.0), (24, 24, 380, 104));
+        assert_eq!(place("tl", a, 1.0, H), (24, 24, 380, 104));
         assert_eq!(
-            place("br", a, 1.0),
+            place("br", a, 1.0, H),
             (1920 - 380 - 24, 1080 - 104 - 24, 380, 104)
         );
-        assert_eq!(place("tc", a, 1.0).0, (1920 - 380) / 2);
+        assert_eq!(place("tc", a, 1.0, H).0, (1920 - 380) / 2);
         assert_eq!(
-            place("tr", (1920, 0, 2560, 1440), 1.5).0,
+            place("tr", (1920, 0, 2560, 1440), 1.5, H).0,
             1920 + 2560 - 570 - 36
         );
+        assert_eq!(place("bl", a, 1.0, H_MENU).1, 1080 - 470 - 24);
     }
 }

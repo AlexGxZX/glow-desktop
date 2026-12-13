@@ -2,7 +2,7 @@
 // свои глобальные клавиши. Rust-часть — src-tauri/src/game.rs.
 import { t } from './i18n.js';
 import { comboFromEvent, hotkeyMap } from './pure.js';
-import { curTrack, engine, settings } from './state.js';
+import { S, curTrack, engine, settings } from './state.js';
 import { TAURI, UNKNOWN_ARTIST, fileSrc, invoke } from './util.js';
 
 const accent = () => getComputedStyle(document.body).getPropertyValue('--accent-rgb').trim() || '140 120 255';
@@ -13,6 +13,8 @@ const accent = () => getComputedStyle(document.body).getPropertyValue('--accent-
  */
 export function gameNotify(kind, test = false) {
   if (!TAURI || (!test && settings.gameOverlay === 'off')) return;
+  // Открыто меню геймпада — оно в том же окне, всплывашка его не перекрывает.
+  if (S.padMenu && !test) return;
   const tr = curTrack();
   if (!tr && kind !== 'volume' && kind !== 'mute') return;
   const p = {

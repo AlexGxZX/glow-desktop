@@ -21,10 +21,31 @@
     #vol { height: 4px; border-radius: 2px; background: rgb(128 128 128 / .3); margin-top: 6px; overflow: hidden; display: none; }
     #vol > div { height: 100%; background: rgb(var(--a)); box-shadow: 0 0 8px rgb(var(--a)); transition: width .2s; }
     #card.k-volume #vol, #card.k-mute #vol { display: block; }
+    /* Меню геймпада (1.25) */
+    #menu { display: none; }
+    #card.k-menu { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
+    #card.k-menu > #cover, #card.k-menu > #text { display: none; }
+    #card.k-menu #menu { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
+    #m-now { font-size: 12px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #m-now::before { content: '♪ '; color: rgb(var(--a)); }
+    #m-tabs { display: flex; gap: 6px; }
+    #m-tabs span { flex: 1; text-align: center; padding: 6px 4px; border-radius: 10px; font-size: 13px; font-weight: 600; opacity: .6; background: rgb(128 128 128 / .12); }
+    #m-tabs span.on { opacity: 1; background: rgb(var(--a) / .35); box-shadow: 0 0 12px rgb(var(--a) / .45); }
+    #m-list { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .m-it { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; }
+    .m-it.on { background: rgb(var(--a) / .22); border-color: rgb(var(--a) / .7); box-shadow: 0 0 14px rgb(var(--a) / .35); }
+    .m-c { flex: none; width: 34px; height: 34px; border-radius: 8px; background: rgb(var(--a) / .3) center / cover no-repeat; display: grid; place-items: center; font-size: 15px; }
+    .m-t { min-width: 0; flex: 1; }
+    .m-t b, .m-t i { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .m-t b { font-size: 14px; font-weight: 600; }
+    .m-t i { font-style: normal; font-size: 12px; opacity: .65; }
+    #m-empty { opacity: .6; font-size: 13px; padding: 20px 8px; text-align: center; }
+    #m-foot { display: flex; justify-content: space-between; font-size: 11px; opacity: .6; }
   </style>
 </head>
 <body>
-  <div id="card"><div id="cover"></div><div id="text"><div id="label"></div><div id="title"></div><div id="sub"></div><div id="vol"><div></div></div></div></div>
+  <div id="card"><div id="cover"></div><div id="text"><div id="label"></div><div id="title"></div><div id="sub"></div><div id="vol"><div></div></div></div>
+    <div id="menu"><div id="m-now"></div><div id="m-tabs"></div><div id="m-list"></div><div id="m-foot"><span id="m-hint"></span><span id="m-pos"></span></div></div></div>
   <script type="module" src="js/overlay.js"></script>
 </body>
 </html>

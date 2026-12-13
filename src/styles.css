@@ -1823,3 +1823,10 @@ body.light .sl-wave { background: linear-gradient(90deg, var(--accent) 0 calc(va
 .hk-btn.rec { border-color: var(--accent); box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / .35); }
 .hk-btn.hk-bad { border-color: rgb(255 90 90 / .7); }
 .hk-warn { color: rgb(255 120 120); }
+
+/* Геймпад (1.25): рамка фокуса и подсказки в настройках */
+.pad-focus { outline: 2px solid rgb(var(--accent-rgb)) !important; outline-offset: 2px; box-shadow: 0 0 0 4px rgb(var(--accent-rgb) / .25), 0 0 18px rgb(var(--accent-rgb) / .45) !important; z-index: 1; }
+.row.pad-focus { outline-offset: -2px; }
+.row-cap { padding: 10px 16px 0; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.pad-grid { grid-template-columns: minmax(140px, auto) 1fr; }
+.pad-key { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; font-weight: 600; white-space: nowrap; }

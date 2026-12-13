@@ -18,6 +18,7 @@ import { pendingScrobbles, scheduleFlush, updateDiscord } from './online.js';
 import { render } from './views.js';
 import { comboLabel, hotkeyClashes, hotkeyMap } from './pure.js';
 import { smtcReset } from './game.js';
+import { padEnable } from './pad.js';
 
 // ================= Настройки =================
 
@@ -297,6 +298,7 @@ export function renderSettings(c) {
     </div></div>
 
     ${gameGroup()}
+    ${padGroup()}
 
     <div class="set-group"><div class="heading">Трей и панель задач</div><div class="set-card">
       ${row('Закрывать в трей', 'Крестик прячет Glow к часам, музыка играет дальше. Выйти — правой кнопкой по значку в трее', tog('closeToTray', settings.closeToTray))}
@@ -409,6 +411,31 @@ function gameGroup() {
     </div></div>`;
 }
 
+const PAD_HELP = [
+  ['Крестовина / левый стик', 'Перемещать рамку по кнопкам и трекам'],
+  ['A', 'Выбрать, на треке — включить'],
+  ['B', 'Назад, закрыть окно или меню'],
+  ['Menu (☰)', 'Меню трека, как правая кнопка мыши'],
+  ['X / Y', 'Пауза / в избранное'],
+  ['LB / RB', 'Предыдущий / следующий трек'],
+  ['LT / RT', 'Тише / громче'],
+  ['Правый стик', 'Прокрутка'],
+];
+
+/** «Геймпад» (1.25): интерфейс Glow с геймпада и сочетания с модификатором из игры. */
+function padGroup() {
+  const m = settings.padMod || 'View';
+  const combos = [['A', 'Пауза / продолжить'], ['LB / RB', 'Предыдущий / следующий трек'], ['↑ / ↓', 'Громче / тише'], ['Y', 'В избранное'], ['X', 'Выключить звук'], ['B', 'Показать, что играет'], ['Menu (☰)', 'Меню поверх игры: плейлисты, избранное, недавние']];
+  const grid = (rows, pre = '') => `<div class="hk-grid pad-grid">${rows.map(([k, v]) => `<div><span class="pad-key" data-noi18n>${pre}${k}</span></div><div class="caption">${v}</div>`).join('')}</div>`;
+  return `<div class="set-group"><div class="heading">Геймпад</div><div class="set-card">
+      ${row('Управление с геймпада', 'Xbox и совместимые (XInput). Когда Glow впереди — геймпад управляет интерфейсом. В игре и в фоне — сочетания с кнопкой-модификатором', tog('pad', settings.pad !== false))}
+      ${settings.pad !== false ? `${row('Кнопка-модификатор', 'Держи её и жми вторую кнопку. Игра тоже видит эти нажатия: Windows не даёт их перехватить, поэтому выбери кнопку, которая в игре ничего важного не делает', sel('padMod', { View: 'View (⧉)', L3: 'Нажатие левого стика', R3: 'Нажатие правого стика' }))}
+      <div class="row-cap caption">В окне Glow</div>${grid(PAD_HELP)}
+      <div class="row-cap caption">Везде, в том числе в игре</div>${grid(combos, `${m === 'View' ? 'View' : m} + `)}
+      ${row('Меню поверх игры', 'Видно в оконном режиме и «Без рамки». В эксклюзивном полноэкранном режиме меню не видно: сочетания работают', '')}` : ''}
+    </div></div>`;
+}
+
 export function afterSetting(key, rerender = true) {
   saveSettings();
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
@@ -419,6 +446,7 @@ export function afterSetting(key, rerender = true) {
   if (['discord', 'discordCover', 'offline'].includes(key)) updateDiscord(curTrack());
   if (key === 'offline' && !settings.offline) scheduleFlush(2000);
   if (key === 'gameSmtc') smtcReset();
+  if (key === 'pad') padEnable();
   if (['closeToTray', 'globalHotkeys', 'mediaKeys', 'hotkeys'].includes(key)) { applyDesktop().then(() => { if (S.view.name === 'settings') render($('#content').scrollTop); }); return; }
   if (['backdrop', 'coverMotion', 'particles', 'partPreset', 'quality', 'partCount', 'beatSens', 'coverStrength', 'ringStrength', 'beatDelay', 'animations', 'scene'].includes(key)) applyVisualSettings();
   if (key === 'nowSide' && S.nowOpen) renderNowRight();
