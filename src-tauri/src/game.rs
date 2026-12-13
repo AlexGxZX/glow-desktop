@@ -185,8 +185,14 @@ fn place(pos: &str, area: (i32, i32, i32, i32), scale: f64) -> (i32, i32, i32, i
 
 /// Показать всплывашку. `mode`: "games" — только когда впереди полноэкранное окно, "always" — всегда,
 /// когда Glow не впереди. Возвращает true, если показали.
+/// Команда асинхронная: синхронная команда, создающая окно, вешает Glow в Windows (WebView2 ждёт главный поток).
 #[tauri::command]
-pub fn overlay_show(app: AppHandle, payload: serde_json::Value, mode: String, pos: String) -> bool {
+pub async fn overlay_show(
+    app: AppHandle,
+    payload: serde_json::Value,
+    mode: String,
+    pos: String,
+) -> bool {
     if mode == "off" || (mode != "test" && glow_in_front(&app)) {
         return false;
     }
@@ -332,6 +338,8 @@ mod smtc {
 }
 
 pub fn init(app: &AppHandle) {
+    // Окно всплывашки создаём сразу, скрытым, в главном потоке: потом его только показываем.
+    let _ = overlay_window(app);
     #[cfg(windows)]
     smtc::init(app);
     #[cfg(not(windows))]
