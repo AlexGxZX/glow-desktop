@@ -754,6 +754,78 @@ fn open_device(name: &str) -> Result<DeviceInfo, String> {
         .map_err(|_| "устройство не ответило".to_string())?
 }
 
+/// Трек играет ядро (а не старый движок браузера): только тогда быстрые действия трогают ядро.
+static OWNER: AtomicBool = AtomicBool::new(false);
+
+/// Окно перевело трек на старый движок (Opus/WebM, настройка «Браузер»).
+#[tauri::command]
+pub fn audio_owner(rust: bool) {
+    OWNER.store(rust, Ordering::Relaxed);
+}
+
+/// Быстрые действия (1.25.1) с клавиш, геймпада и кнопок Windows — сразу в ядре, не дожидаясь окна.
+/// Окно Glow за игрой Windows и WebView2 притормаживают, и пауза могла приходить с опозданием
+/// или теряться. Возвращает, что сделано (`did-…` для окна: всплывашка, кнопки, настройки),
+/// или None — тогда действие выполняет окно, как раньше.
+pub fn quick(action: &str) -> Option<String> {
+    if !OWNER.load(Ordering::Relaxed) {
+        return None;
+    }
+    let e = ENGINE.get()?;
+    let mut m = e.mixer.lock().ok()?;
+    m.cur.as_ref()?;
+    if m.finished {
+        return None;
+    }
+    let did = match action {
+        "play" | "resume" | "pause" => {
+            let pause = match action {
+                "play" => !m.paused,
+                "pause" => true,
+                _ => false,
+            };
+            if pause == m.paused {
+                return Some(if pause { "did-pause" } else { "did-play" }.into());
+            }
+            m.paused = pause;
+            m.xf = None;
+            m.fade = None;
+            if pause { "did-pause" } else { "did-play" }.to_string()
+        }
+        "next" => {
+            // Только если следующий трек уже подготовлен (gapless/кроссфейд) и нет повтора трека.
+            if m.looping {
+                return None;
+            }
+            let nx = m.next.take()?;
+            let _ = m.ev.send(Ev::Advanced(nx.id));
+            m.cur = Some(nx);
+            m.xf = None;
+            m.xf_plan = None;
+            m.fade = None;
+            m.paused = false;
+            "did-next".into()
+        }
+        "volup" | "voldown" => {
+            let ui = m.volume.max(0.0).sqrt();
+            let d = if action == "volup" { 0.05 } else { -0.05 };
+            let v = ((ui + d) * 100.0).round().clamp(0.0, 100.0) / 100.0;
+            m.volume = v * v;
+            if v > 0.0 {
+                m.muted = false;
+            }
+            format!("did-vol:{v}")
+        }
+        "mute" => {
+            m.muted = !m.muted;
+            format!("did-mute:{}", if m.muted { 1 } else { 0 })
+        }
+        _ => return None,
+    };
+    let _ = m.ev.send(Ev::State);
+    Some(did)
+}
+
 fn mixer() -> std::sync::MutexGuard<'static, Mixer> {
     engine().mixer.lock().unwrap()
 }
@@ -823,6 +895,7 @@ pub async fn audio_load(
         m.fade = None;
         m.paused = !play;
         let _ = m.ev.send(Ev::State);
+        OWNER.store(true, Ordering::Relaxed);
         Ok(info)
     })
     .await

@@ -446,7 +446,7 @@ export function afterSetting(key, rerender = true) {
   if (['discord', 'discordCover', 'offline'].includes(key)) updateDiscord(curTrack());
   if (key === 'offline' && !settings.offline) scheduleFlush(2000);
   if (key === 'gameSmtc') smtcReset();
-  if (key === 'pad') padEnable();
+  if (key === 'pad' || key === 'padMod') padEnable();
   if (['closeToTray', 'globalHotkeys', 'mediaKeys', 'hotkeys'].includes(key)) { applyDesktop().then(() => { if (S.view.name === 'settings') render($('#content').scrollTop); }); return; }
   if (['backdrop', 'coverMotion', 'particles', 'partPreset', 'quality', 'partCount', 'beatSens', 'coverStrength', 'ringStrength', 'beatDelay', 'animations', 'scene'].includes(key)) applyVisualSettings();
   if (key === 'nowSide' && S.nowOpen) renderNowRight();

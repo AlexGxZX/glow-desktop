@@ -209,6 +209,8 @@ export class CoreEngine extends EventTarget {
 
   _toWeb(track, autoplay, startAt) {
     if (this.mode === 'rust' && this._open) this._cmd('audio_pause').catch(() => {});
+    // Быстрые действия с клавиш и геймпада (1.25.1) больше не трогают ядро: играет браузер.
+    if (TAURI) invoke('audio_owner', { rust: false }).catch(() => {});
     this.mode = 'web';
     this.info = null;
     this.web.setLoop(this.loop);
@@ -298,6 +300,7 @@ export class CoreEngine extends EventTarget {
     if (!rust) {
       if (t && isCue(t)) return; // трек из CUE доиграет ядро
       if (this._open) this._cmd('audio_pause').catch(() => {});
+      if (TAURI) invoke('audio_owner', { rust: false }).catch(() => {});
       if (t && this.mode === 'rust') { this.mode = 'web'; this.web.setLoop(this.loop); this.web.load(t, { autoplay: play, startAt: at }); }
     } else if (t) {
       this.web.pause();

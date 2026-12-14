@@ -30,8 +30,8 @@ mod audio;
 mod cue;
 mod desktop;
 mod game;
-mod pad;
 mod net;
+mod pad;
 mod shelf;
 mod sync;
 
@@ -1548,6 +1548,7 @@ pub fn run() {
             shelf::shelf_back,
             shelf::shelf_open,
             audio::audio_devices,
+            audio::audio_owner,
             audio::audio_open,
             audio::audio_load,
             audio::audio_prepare,

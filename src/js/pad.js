@@ -15,7 +15,7 @@ import { goBack } from './views.js';
 const FOCUSABLE = 'button, a[href], input, select, textarea, [data-cmd], [data-go], [data-view], [data-toggle], .nav, .row, [tabindex]:not([tabindex="-1"])';
 
 export function padEnable() {
-  if (TAURI) invoke('pad_enable', { on: settings.pad !== false }).catch(() => {});
+  if (TAURI) invoke('pad_enable', { on: settings.pad !== false, modifier: settings.padMod || 'View' }).catch(() => {});
 }
 
 export function initPad() {

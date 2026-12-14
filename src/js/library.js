@@ -59,6 +59,8 @@ export function watchFolders() {
 
 /** Команды из трея, глобальных клавиш и кнопок на миниатюре в панели задач. */
 export function onMedia(action) {
+  // 1.25.1: Rust уже сделал это прямо в ядре (окно за игрой могло отвечать с задержкой) — здесь только показать.
+  if (action.startsWith('did-')) { mediaDone(action.slice(4)); return; }
   switch (action) {
     case 'play': if (curTrack()) { const was = engine.playing; togglePlay(); gameNotify(was ? 'pause' : 'play'); } else if (S.tracks.length) playTracks(S.tracks, 0); break;
     // Кнопки Windows (Game Bar, окно громкости): отдельно «играть» и «пауза».
@@ -78,6 +80,14 @@ export function onMedia(action) {
     }
     default: break;
   }
+}
+
+function mediaDone(what) {
+  const [k, v] = what.split(':');
+  if (k === 'play' || k === 'pause') { if (engine.rust) engine._playing = k === 'play'; updateButtons(); gameNotify(k); return; }
+  if (k === 'vol') { setVolume(+v); toast(`Громкость ${Math.round(settings.volume * 100)}%`, 900); gameNotify('volume'); return; }
+  if (k === 'mute') { settings.muted = v === '1'; engine.setMuted(settings.muted); saveSettings(); updateButtons(); gameNotify('mute'); }
+  // next: ядро перешло на подготовленный трек, окно узнает об этом из audio-advanced.
 }
 
 export async function applyDesktop() {

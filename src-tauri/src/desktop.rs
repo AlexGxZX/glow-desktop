@@ -87,7 +87,9 @@ pub fn set_ui_lang(app: AppHandle, lang: String) {
 }
 
 pub(crate) fn emit_media(app: &AppHandle, action: &str) {
-    let _ = app.emit("media", action.to_string());
+    // 1.25.1: пауза, следующий трек и громкость — сразу в ядре, окну только сообщаем.
+    let a = crate::audio::quick(action).unwrap_or_else(|| action.to_string());
+    let _ = app.emit("media", a);
 }
 
 pub fn show_main(app: &AppHandle) {

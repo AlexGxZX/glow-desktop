@@ -9,11 +9,30 @@
 //! - `front` — Glow впереди (тогда геймпад управляет интерфейсом);
 //! - `rep` — повтор при удержании (стрелки и стики).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 static ON: AtomicBool = AtomicBool::new(true);
+/// Бит кнопки-модификатора (View по умолчанию).
+static MODIFIER: AtomicU32 = AtomicU32::new(0x0020);
+/// Кнопку нажали чуть раньше модификатора — всё равно считаем сочетанием.
+const CHORD_GRACE: Duration = Duration::from_millis(250);
+
+/// Сочетание «модификатор + кнопка» → действие. Menu (меню поверх игры) уходит в окно событием `pad`.
+fn combo(b: &str) -> Option<&'static str> {
+    Some(match b {
+        "A" => "play",
+        "RB" => "next",
+        "LB" => "prev",
+        "Up" => "volup",
+        "Down" => "voldown",
+        "Y" => "like",
+        "X" => "mute",
+        "B" => "show",
+        _ => return None,
+    })
+}
 
 /// Имена битов wButtons XInput.
 const BITS: [(u16, &str); 14] = [
@@ -162,6 +181,17 @@ fn emit(app: &AppHandle, bit: u32, cur: u32, rep: bool) {
     if n.is_empty() {
         return;
     }
+    // 1.25.1: сочетания выполняет сам Rust (пауза и громкость — прямо в ядре), окно за игрой
+    // могло отвечать с задержкой. Повтор при удержании — только для громкости.
+    let md = MODIFIER.load(Ordering::Relaxed);
+    if bit != md && cur & md != 0 {
+        if let Some(a) = combo(n) {
+            if !rep || a == "volup" || a == "voldown" {
+                crate::desktop::emit_media(app, a);
+            }
+            return;
+        }
+    }
     let _ = app.emit(
         "pad",
         serde_json::json!({
@@ -201,6 +231,15 @@ pub fn start(app: &AppHandle) {
                     if prev & b == 0 {
                         since[i] = now;
                         last_rep[i] = now;
+                        // Модификатор нажали чуть позже второй кнопки — это тоже сочетание.
+                        if b == MODIFIER.load(Ordering::Relaxed) {
+                            for j in 0..26 {
+                                let o = 1u32 << j;
+                                if o != b && prev & o != 0 && now - since[j] <= CHORD_GRACE {
+                                    emit(&app, o, cur, false);
+                                }
+                            }
+                        }
                         emit(&app, b, cur, false);
                     } else if repeats(b) {
                         let scroll = b & (RS_U | RS_D | RS_L | RS_R) != 0;
@@ -221,10 +260,16 @@ pub fn start(app: &AppHandle) {
         .ok();
 }
 
-/// Настройка «Геймпад»: выключено — поток спит.
+/// Настройка «Геймпад»: выключено — поток спит. `modifier`: View, L3 или R3.
 #[tauri::command]
-pub fn pad_enable(on: bool) {
+pub fn pad_enable(on: bool, modifier: Option<String>) {
     ON.store(on, Ordering::Relaxed);
+    let bit = match modifier.as_deref() {
+        Some("L3") => 0x0040,
+        Some("R3") => 0x0080,
+        _ => 0x0020,
+    };
+    MODIFIER.store(bit, Ordering::Relaxed);
 }
 
 #[cfg(test)]

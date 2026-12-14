@@ -501,6 +501,9 @@ await scenario('игровой режим: своя клавиша, всплыв
   check(ov && ov.mode === 'test' && ov.payload.kind === 'track' && ov.payload.title, 'всплывашка не вызвана: ' + JSON.stringify(ov));
   await pg.evaluate(() => window.__glowEmit('media', 'volup'));
   check((await pg.evaluate(() => window.__glowOverlay.payload.kind)) === 'volume', 'громкость не показана во всплывашке');
+  await pg.evaluate(() => window.__glowEmit('media', 'did-vol:0.35'));
+  const ov2 = await pg.evaluate(() => window.__glowOverlay.payload);
+  check(ov2.kind === 'volume' && Math.abs(ov2.volume - 0.35) < 0.001, 'громкость из ядра не дошла до окна: ' + JSON.stringify(ov2).slice(0, 120));
   await pg.screenshot({ path: path.join(shots, 'game-mode.png') });
 });
 
