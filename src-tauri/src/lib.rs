@@ -40,6 +40,38 @@ const AUDIO_EXT: &[&str] = &[
     // С 1.21 их читает звуковое ядро на Rust.
     "aiff", "aif", "aifc", "caf", "ape", "wma", "dsf", "dff",
 ];
+/// Файлы, с которыми запустили Glow (двойной щелчок в Проводнике, 1.25.2).
+/// Окно забирает их после загрузки медиатеки командой `open_files_take`.
+static OPEN_FILES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Из аргументов запуска — только существующие музыкальные файлы и плейлисты .m3u.
+fn file_args(args: Vec<String>, cwd: &str) -> Vec<String> {
+    args.into_iter()
+        .filter(|a| !a.starts_with('-'))
+        .map(|a| {
+            let p = PathBuf::from(&a);
+            if p.is_relative() && !cwd.is_empty() {
+                Path::new(cwd).join(p).to_string_lossy().into_owned()
+            } else {
+                a
+            }
+        })
+        .filter(|a| {
+            let p = Path::new(a);
+            p.is_file()
+                && (is_audio(p) || matches!(ext_of(p).as_deref(), Some("m3u") | Some("m3u8")))
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn open_files_take() -> Vec<String> {
+    OPEN_FILES
+        .lock()
+        .map(|mut v| std::mem::take(&mut *v))
+        .unwrap_or_default()
+}
+
 const COVER_NAMES: &[&str] = &["cover", "folder", "front", "album", "albumart"];
 const COVER_EXT: &[&str] = &["jpg", "jpeg", "png", "webp"];
 /// Сколько байт отдаём за один Range-запрос. Плеер сам дозапрашивает следующие куски.
@@ -1436,10 +1468,20 @@ fn set_mini(window: WebviewWindow, state: tauri::State<'_, MiniState>, mini: boo
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let cwd = std::env::current_dir()
+        .map(|d| d.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if let Ok(mut v) = OPEN_FILES.lock() {
+        *v = file_args(std::env::args().skip(1).collect(), &cwd);
+    }
     tauri::Builder::default()
-        // Второй запуск Glow просто показывает уже открытое окно.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            desktop::show_main(app)
+        // Второй запуск Glow показывает уже открытое окно; файлы из Проводника играют в нём.
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            desktop::show_main(app);
+            let files = file_args(args.into_iter().skip(1).collect(), &cwd);
+            if !files.is_empty() {
+                let _ = app.emit("open-files", files);
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(desktop::shortcut_plugin())
@@ -1547,6 +1589,7 @@ pub fn run() {
             shelf::shelf_put,
             shelf::shelf_back,
             shelf::shelf_open,
+            open_files_take,
             audio::audio_devices,
             audio::audio_owner,
             audio::audio_open,

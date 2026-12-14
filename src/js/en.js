@@ -1379,4 +1379,5 @@ export const EN = {
  "В окне Glow": "In the Glow window",
  "Везде, в том числе в игре": "Everywhere, including games",
  "Геймпад": "Gamepad",
+ "Glow не может прочитать этот файл": "Glow can't read this file",
 };

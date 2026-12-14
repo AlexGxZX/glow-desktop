@@ -96,6 +96,23 @@ export async function handleDrop(paths) {
   };
 }
 
+/**
+ * Файлы из Проводника (двойной щелчок, «Открыть с помощью», 1.25.2): сразу играют, как в обычном плеере.
+ * Плейлисты .m3u импортируются.
+ */
+export async function openFiles(paths) {
+  if (!paths || !paths.length) return;
+  const lists = paths.filter((p) => /\.m3u8?$/i.test(p));
+  if (lists.length) await importM3u(lists);
+  const rest = paths.filter((p) => !/\.m3u8?$/i.test(p));
+  if (!rest.length) return;
+  let tracks = await invoke('read_tracks', { paths: rest }).catch(() => []);
+  tracks = (tracks || []).map((t) => S.byPath.get(t.path) || t);
+  if (!tracks.length) { toast('Glow не может прочитать этот файл'); return; }
+  for (const t of tracks) if (!S.byPath.has(t.path)) { S.external.set(t.path, t); S.byPath.set(t.path, t); }
+  playTracks(tracks, 0);
+}
+
 export function initDrop() {
   if (!TAURI) return;
   const over = document.createElement('div');

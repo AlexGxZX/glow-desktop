@@ -1815,6 +1815,10 @@ body.light .sl-wave { background: linear-gradient(90deg, var(--accent) 0 calc(va
 .slider.progress:not(.wave) .sl-wave { display: none; }
 .slider.progress.wave .sl-thumb { opacity: 0; }
 .slider.progress.wave:hover .sl-thumb, .slider.progress.wave.drag .sl-thumb { opacity: 1; }
+/* 1.25.2: на экране плеера вид полоски из Design Lab важнее волны (кроме вида «Линия»). */
+body.pl-on:not([data-pl-pr="line"]) #n-progress.wave { height: calc(var(--pl-prh) + 14px); }
+body.pl-on:not([data-pl-pr="line"]) #n-progress.wave::before, body.pl-on:not([data-pl-pr="line"]) #n-progress.wave .sl-fill { opacity: 1; }
+body.pl-on:not([data-pl-pr="line"]) #n-progress .sl-wave { display: none; }
 
 /* Игровой режим (1.24): свои глобальные клавиши */
 .hk-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: center; padding: 6px 16px 10px; }

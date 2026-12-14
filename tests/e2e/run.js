@@ -536,6 +536,15 @@ await scenario('геймпад: интерфейс, сочетания и мен
   await pad('B', 'B', true);
 });
 
+await scenario('файл из Проводника играет сразу, полоска Design Lab важнее волны', async (pg) => {
+  await pg.evaluate(() => window.__glowEmit('open-files', ['D:\\Загрузки\\song.flac']));
+  await sleep(400);
+  check((await pg.textContent('#pb-title')).includes('Внешний трек'), 'файл из Проводника не заиграл');
+  await pg.evaluate(() => { document.body.classList.add('pl-on'); document.body.dataset.plPr = 'segments'; const n = document.querySelector('#n-progress'); n.classList.add('wave'); });
+  const wave = await pg.evaluate(() => { const l = document.createElement('div'); l.className = 'sl-wave'; document.querySelector('#n-progress').prepend(l); return getComputedStyle(l).display; });
+  check(wave === 'none', 'волна закрывает вид полоски из Design Lab');
+});
+
 await scenario('английский интерфейс', async (pg) => {
   const leftovers = async () => pg.evaluate(() => {
     const skip = '.row, .r-album, .r-title, .r-sub, .card-title, .lyrics, #pb-title, #pb-artist, .now-title, .now-artist, .sh-title, [data-noi18n], textarea, .nav-pin, .vh-meta, .display, .chip, .card, .rl-path, .dupe-path, .field, .lrow';

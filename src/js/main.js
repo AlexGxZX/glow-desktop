@@ -14,11 +14,11 @@ import { startTimeStyle } from './timestyle.js';
 import { normalizeSidebar, renderSidebar } from './sidebar.js';
 import { S, ambient, curTrack, editor, engine, saveSettings, setLibrary, settings, visuals, setEditor } from './state.js';
 import { applyAudio, applyVisualSettings, backgroundTheme, refreshTheme } from './ui.js';
-import { $, LANG, esc, fileSrc, invoke, toast } from './util.js';
+import { $, LANG, TAURI, esc, fileSrc, invoke, toast } from './util.js';
 import { render } from './views.js';
 import { checkUpdates } from './updates.js';
 import { initOnline } from './online.js';
-import { initDrop } from './collection.js';
+import { initDrop, openFiles } from './collection.js';
 import { initSync } from './sync.js';
 import { initPad } from './pad.js';
 
@@ -182,6 +182,9 @@ export async function init() {
   invoke('set_ui_lang', { lang: LANG }).catch(() => {});
   initOnline();
   initDrop();
+  // Glow открыли двойным щелчком по файлу (1.25.2); если окно уже было открыто — файл приходит событием.
+  invoke('open_files_take').then(openFiles).catch(() => {});
+  if (TAURI) TAURI.event.listen('open-files', (e) => openFiles(e.payload || []));
   initSync();
   initPad();
   startTimeStyle();

@@ -1623,7 +1623,7 @@ dependencies = [
 
 [[package]]
 name = "glow"
-version = "1.25.1"
+version = "1.25.2"
 dependencies = [
  "ape-decoder",
  "cpal",
