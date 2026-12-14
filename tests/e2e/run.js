@@ -542,6 +542,7 @@ await scenario('файл из Проводника играет сразу, по
   await pg.evaluate(() => window.__glowEmit('open-files', ['D:\\Загрузки\\song.flac']));
   await sleep(400);
   check((await pg.textContent('#pb-title')).includes('Внешний трек'), 'файл из Проводника не заиграл');
+  check(await pg.$('[data-folder-cover]'), 'Glow не открыл папку трека (1.26.1)');
   await pg.evaluate(() => { document.body.classList.add('pl-on'); document.body.dataset.plPr = 'segments'; const n = document.querySelector('#n-progress'); n.classList.add('wave'); });
   const wave = await pg.evaluate(() => { const l = document.createElement('div'); l.className = 'sl-wave'; document.querySelector('#n-progress').prepend(l); return getComputedStyle(l).display; });
   check(wave === 'none', 'волна закрывает вид полоски из Design Lab');

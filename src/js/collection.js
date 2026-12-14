@@ -117,6 +117,10 @@ export async function openFiles(paths) {
   if (!tracks.length) { toast('Glow не может прочитать этот файл'); return; }
   for (const t of tracks) if (!S.byPath.has(t.path)) { S.external.set(t.path, t); S.byPath.set(t.path, t); }
   playTracks(tracks, 0);
+  // 1.26.1: сразу показать папку этого трека (а не «Треки»); файл не из медиатеки — список папок.
+  const f = tracks[0].folder;
+  if (f && S.folders.some((x) => x.path === f)) go('folder', f);
+  else go('folders');
 }
 
 export function initDrop() {

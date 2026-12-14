@@ -1903,3 +1903,13 @@ body.vid-idle .vid { cursor: none; }
 .vid-prev-t { display: flex; gap: 8px; align-items: baseline; padding: 5px 4px 1px; font-size: 12px; }
 .vid-prev-t span { color: rgb(255 255 255 / .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.vid-open #now { visibility: hidden; }
+/* 1.26.1: и в нижней панели вид полоски из Design Lab важнее волны (кроме «Линии»). */
+body.pl-on:not([data-pl-pr="line"]) #progress.wave { height: 18px; }
+body.pl-on:not([data-pl-pr="line"]) #progress.wave::before, body.pl-on:not([data-pl-pr="line"]) #progress.wave .sl-fill { opacity: 1; }
+body.pl-on:not([data-pl-pr="line"]) #progress .sl-wave { display: none; }
+body.pl-on:not([data-pl-pr="line"]) #progress.wave .sl-thumb { opacity: 1; }
+body.pl-on[data-pl-pr="glow"] #progress .sl-fill { box-shadow: 0 0 12px rgb(var(--accent-rgb) / .9), 0 0 4px rgb(var(--accent-rgb)); }
+body.pl-on[data-pl-pr="segments"] #progress::before, body.pl-on[data-pl-pr="segments"] #progress .sl-fill { -webkit-mask: repeating-linear-gradient(90deg, #000 0 14px, transparent 14px 18px); }
+body.pl-on:is([data-pl-pr="dots"], [data-pl-pr="paw"], [data-pl-pr="symbol"]) #progress::before, body.pl-on:is([data-pl-pr="dots"], [data-pl-pr="paw"], [data-pl-pr="symbol"]) #progress .sl-fill { -webkit-mask: radial-gradient(circle, #000 45%, transparent 50%) 0 50% / 4px 4px repeat-x; }
+body.pl-on[data-pl-pr="blocks"] #progress::before, body.pl-on[data-pl-pr="blocks"] #progress .sl-fill { border-radius: 0; -webkit-mask: linear-gradient(90deg, #000 70%, transparent 70%) 0 0 / 6px 100%; }
+body.pl-on[data-pl-pr="wave"] #progress .sl-fill { -webkit-mask: radial-gradient(circle at 50% 100%, transparent 40%, #000 42%) 0 0 / 12px 100% repeat-x; }

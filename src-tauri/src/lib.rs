@@ -1446,7 +1446,9 @@ fn win_close(window: WebviewWindow) {
     if desktop::CLOSE_TO_TRAY.load(std::sync::atomic::Ordering::Relaxed) {
         let _ = window.hide();
     } else {
-        let _ = window.close();
+        // 1.26.1: закрыть только окно мало — скрытое окно всплывашки (1.24) держало Glow
+        // в трее. Окно уже всё сохранило — выходим целиком.
+        window.app_handle().exit(0);
     }
 }
 
@@ -1513,6 +1515,15 @@ pub fn run() {
                 {
                     api.prevent_close();
                     let _ = window.hide();
+                } else if window.label() == "main" {
+                    // Alt+F4 и закрытие с панели задач: выйти целиком, дав окну сохраниться.
+                    api.prevent_close();
+                    let _ = window.emit("before-quit", ());
+                    let app = window.app_handle().clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(350));
+                        app.exit(0);
+                    });
                 }
             }
         })
