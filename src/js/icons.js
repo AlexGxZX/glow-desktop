@@ -5,6 +5,20 @@ const f = (body) =>
   `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">${body}</svg>`;
 
 export const I = {
+  // Видео (1.26)
+  film: s('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 5v14"/><path d="M17 5v14"/><path d="M3 9.5h4"/><path d="M3 14.5h4"/><path d="M17 9.5h4"/><path d="M17 14.5h4"/>'),
+  cc: s('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6"/><path d="M17 10.2a2.2 2.2 0 1 0 0 3.6"/>'),
+  speed: s('<path d="M4.5 16.5a8 8 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13" r="1.2"/>'),
+  ab: s('<path d="M3.5 17 6.5 7l3 10"/><path d="M4.5 13.5h4"/><path d="M13.5 7v10h3.6a2.6 2.6 0 0 0 0-5.2h-3.6 3a2.4 2.4 0 0 0 0-4.8z"/>'),
+  frameBack: s('<path d="M17 6v12"/><path d="M13 7.5 6.5 12l6.5 4.5z"/>'),
+  frameFwd: s('<path d="M7 6v12"/><path d="M11 7.5l6.5 4.5-6.5 4.5z"/>'),
+  back10: s('<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4.5 4v3.5H8"/><text x="12" y="15.2" font-size="7" text-anchor="middle" stroke="none" fill="currentColor" font-family="sans-serif" font-weight="700">10</text>'),
+  fwd10: s('<path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5"/><path d="M19.5 4v3.5H16"/><text x="12" y="15.2" font-size="7" text-anchor="middle" stroke="none" fill="currentColor" font-family="sans-serif" font-weight="700">10</text>'),
+  camera: s('<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.3"/>'),
+  fullscreen: s('<path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/>'),
+  audioTrack: s('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
+  chapters: s('<path d="M4 6h3"/><path d="M4 12h3"/><path d="M4 18h3"/><path d="M10 6h10"/><path d="M10 12h10"/><path d="M10 18h10"/>'),
+  sun: s('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2"/><path d="M12 19.5v2"/><path d="M2.5 12h2"/><path d="M19.5 12h2"/><path d="m5.3 5.3 1.4 1.4"/><path d="m17.3 17.3 1.4 1.4"/><path d="m5.3 18.7 1.4-1.4"/><path d="m17.3 6.7 1.4-1.4"/>'),
   phone: s('<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>'),
   pc: s('<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20.5h7"/><path d="M12 16.5v4"/>'),
   play: f('<path d="M8 5.5v13a1 1 0 0 0 1.52.85l10.4-6.5a1 1 0 0 0 0-1.7L9.52 4.65A1 1 0 0 0 8 5.5z"/>'),

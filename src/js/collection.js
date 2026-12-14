@@ -12,6 +12,7 @@ import { coverHtml, emptyHtml, viewHead } from './ui.js';
 import { $, LOCALE, TAURI, UNKNOWN_ARTIST, esc, fmt, invoke, pluralWord, toast, tracksWord } from './util.js';
 import { buildM3u, computeWrapped, findDuplicates, historyYears, matchM3u, parseM3u } from './pure.js';
 import { go, render } from './views.js';
+import { isVideoPath, openVideo } from './video.js';
 
 const dirOf = (p) => p.replace(/[\\/][^\\/]*$/, '');
 const extOf = (p) => (/\.([^.\\/]+)$/.exec(p) || [])[1]?.toLowerCase() || '';
@@ -63,7 +64,10 @@ export async function handleDrop(paths) {
   if (!paths || !paths.length) return;
   const lists = paths.filter((p) => /\.m3u8?$/i.test(p));
   if (lists.length) await importM3u(lists);
-  const rest = paths.filter((p) => !/\.m3u8?$/i.test(p));
+  let rest = paths.filter((p) => !/\.m3u8?$/i.test(p));
+  // Видео (1.26) открывается на экране просмотра.
+  const vids = rest.filter(isVideoPath);
+  if (vids.length) { openVideo(vids[0]); rest = rest.filter((p) => !isVideoPath(p)); }
   if (!rest.length) return;
   const folders = rest.filter((p) => !extOf(p) || !AUDIO.has(extOf(p)));
   toast('Читаю файлы…', 10000);
@@ -104,7 +108,9 @@ export async function openFiles(paths) {
   if (!paths || !paths.length) return;
   const lists = paths.filter((p) => /\.m3u8?$/i.test(p));
   if (lists.length) await importM3u(lists);
-  const rest = paths.filter((p) => !/\.m3u8?$/i.test(p));
+  let rest = paths.filter((p) => !/\.m3u8?$/i.test(p));
+  const vids = rest.filter(isVideoPath);
+  if (vids.length) { openVideo(vids[0]); rest = rest.filter((p) => !isVideoPath(p)); }
   if (!rest.length) return;
   let tracks = await invoke('read_tracks', { paths: rest }).catch(() => []);
   tracks = (tracks || []).map((t) => S.byPath.get(t.path) || t);

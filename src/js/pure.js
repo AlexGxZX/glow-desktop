@@ -455,3 +455,34 @@ export function spatialPick(from, rects, dir) {
   });
   return best;
 }
+
+// ---------- Видео (1.26): языки дорожек, выбор субтитров ----------
+
+const LANG3 = {
+  rus: 'ru', eng: 'en', ukr: 'uk', bel: 'be', kaz: 'kk', ger: 'de', deu: 'de', fre: 'fr', fra: 'fr', spa: 'es', ita: 'it', por: 'pt', pol: 'pl', cze: 'cs', ces: 'cs',
+  jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', tur: 'tr', ara: 'ar', hin: 'hi', dut: 'nl', nld: 'nl', swe: 'sv', fin: 'fi', nor: 'no', dan: 'da', hun: 'hu',
+  gre: 'el', ell: 'el', heb: 'he', tha: 'th', vie: 'vi', ind: 'id', rum: 'ro', ron: 'ro', bul: 'bg', srp: 'sr', hrv: 'hr', slo: 'sk', slk: 'sk', geo: 'ka', kat: 'ka', arm: 'hy', hye: 'hy', uzb: 'uz', aze: 'az', est: 'et', lav: 'lv', lit: 'lt',
+};
+/** «rus», «ru-RU», «RU» → «ru». */
+export const langKey = (l) => { const x = String(l || '').toLowerCase().split(/[-_]/)[0]; return LANG3[x] || x; };
+/** Дорожка по запомненному языку, иначе по умолчанию, иначе первая. */
+export function pickAudio(list, lang) {
+  if (!list || !list.length) return null;
+  const k = langKey(lang);
+  return (k && list.find((a) => langKey(a.lang) === k)) || list.find((a) => a.default) || list[0];
+}
+/** Субтитры: «off» — выключены; язык — первые не «forced» на этом языке; без выбора — помеченные по умолчанию. */
+export function pickSub(list, pref) {
+  if (!list || !list.length || pref === 'off') return null;
+  const k = langKey(pref);
+  if (k) return list.find((s) => langKey(s.lang) === k && !s.forced) || list.find((s) => langKey(s.lang) === k) || null;
+  return list.find((s) => s.default && !s.forced) || null;
+}
+/** Субтитр на момент t (cues отсортированы по началу). */
+export function cueAt(cues, t) {
+  let lo = 0, hi = cues.length - 1, best = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (cues[m].s <= t) { best = m; lo = m + 1; } else hi = m - 1; }
+  const out = [];
+  for (let i = best; i >= 0 && i > best - 6; i--) if (cues[i].e > t) out.unshift(cues[i].text);
+  return out.join('\n');
+}

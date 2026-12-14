@@ -21,6 +21,7 @@ export const BUILTIN_NAV = {
   artists: ['artists', null, 'Исполнители', 'artist'],
   genres: ['genres', null, 'Жанры', 'genre'],
   folders: ['folders', null, 'Папки', 'folder'],
+  video: ['video', null, 'Видео', 'film'],
   favorites: ['favorites', null, 'Избранное', 'heart'],
   history: ['history', null, 'История', 'history'],
   stats: ['stats', null, 'Статистика', 'stats'],
@@ -40,7 +41,7 @@ export function defaultSidebar(mode = 'full') {
   return {
     mode,
     groups: [
-      g('lib', 'Медиатека', ['tracks', 'albums', 'artists', 'genres', 'folders', 'sync']),
+      g('lib', 'Медиатека', ['tracks', 'albums', 'artists', 'genres', 'folders', 'video', 'sync']),
       g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped', 'lab', 'flow']),
       g('smart', 'Подборки', ['smart:recent', 'smart:most', 'smart:rated', 'smart:forgotten']),
       { id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] },

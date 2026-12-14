@@ -34,6 +34,7 @@ mod net;
 mod pad;
 mod shelf;
 mod sync;
+mod video;
 
 const AUDIO_EXT: &[&str] = &[
     "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "webm",
@@ -59,7 +60,9 @@ fn file_args(args: Vec<String>, cwd: &str) -> Vec<String> {
         .filter(|a| {
             let p = Path::new(a);
             p.is_file()
-                && (is_audio(p) || matches!(ext_of(p).as_deref(), Some("m3u") | Some("m3u8")))
+                && (is_audio(p)
+                    || video::is_video(p)
+                    || matches!(ext_of(p).as_deref(), Some("m3u") | Some("m3u8")))
         })
         .collect()
 }
@@ -831,7 +834,10 @@ fn mime_for(ext: &str) -> Option<&'static str> {
         "ogg" | "oga" | "opus" => "audio/ogg",
         "m4a" => "audio/mp4",
         "aac" => "audio/aac",
-        "webm" => "audio/webm",
+        "webm" => "video/webm",
+        // Видео (1.26): картинку показывает видеоэлемент, MKV Chromium читает как WebM.
+        "mp4" | "m4v" | "mov" => "video/mp4",
+        "mkv" => "video/webm",
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",
         "webp" => "image/webp",
@@ -1429,6 +1435,12 @@ fn win_toggle_max(window: WebviewWindow) {
     }
 }
 
+/// Полный экран для видео (1.26).
+#[tauri::command]
+fn win_fullscreen(window: WebviewWindow, on: bool) {
+    let _ = window.set_fullscreen(on);
+}
+
 #[tauri::command]
 fn win_close(window: WebviewWindow) {
     if desktop::CLOSE_TO_TRAY.load(std::sync::atomic::Ordering::Relaxed) {
@@ -1603,7 +1615,11 @@ pub fn run() {
             audio::audio_fade_out,
             audio::audio_vis,
             audio::audio_loudness,
-            audio::audio_wave
+            audio::audio_wave,
+            video::video_scan,
+            video::video_info,
+            video::video_subs,
+            win_fullscreen
         ])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Glow");

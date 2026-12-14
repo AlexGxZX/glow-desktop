@@ -10,6 +10,8 @@ const SILENT: f32 = 0.001;
 /// Выбрасывает тишину в начале (пока `lead` включён) и придерживает тишину в конце:
 /// если после неё снова звук — отдаёт её целиком, если файл кончился — выбрасывает.
 pub struct Trim {
+    /// Не обрезать (звук видео, 1.26: тишина в фильме — часть сцены).
+    pub keep: bool,
     pub lead: bool,
     pub held: Vec<f32>,
     pub skipped: u64,
@@ -17,7 +19,7 @@ pub struct Trim {
 
 impl Trim {
     pub fn feed(&mut self, out: Vec<f32>, rate: u32) -> Vec<f32> {
-        if !TRIM.load(Ordering::Relaxed) {
+        if !TRIM.load(Ordering::Relaxed) || self.keep {
             self.lead = false;
             if self.held.is_empty() {
                 return out;

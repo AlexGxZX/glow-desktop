@@ -61,6 +61,12 @@
 - Волна трека в полосе перемотки; CUE: большой файл альбома делится на треки.
 - ReplayGain из тегов, а для файлов без тегов Glow сам измеряет громкость (EBU R128). Измеренное значение применяется со следующего запуска трека, без скачка громкости посреди песни.
 
+**Видео (1.26)**
+- Раздел «Видео»: фильмы, клипы и концерты из папок медиатеки (MP4, MKV, MOV, WebM), обложки из кадра, «Продолжить просмотр».
+- Звук видео — через звуковое ядро: эквалайзер, AutoEQ и ночной режим работают и в кино.
+- Свечение вокруг кадра из цветов картинки, выбор звуковой дорожки и субтитров с запоминанием языка (встроенные и .srt/.ass/.vtt рядом).
+- Повтор A–B, скорость 0,5–3×, покадровый просмотр, перемотка с превью кадра, главами и волной звука.
+
 **Медиатека**
 - Альбомы, исполнители, жанры, папки, плейлисты, избранное, оценки, история и статистика.
 - Подборки по правилам: «жанр — Lo-fi, год после 2020, оценка от 4».
@@ -141,11 +147,13 @@ src/                интерфейс: HTML, CSS, JavaScript без сборщ�
   js/theme.js       стили и палитры Material 3
   js/editor.js      редактор своего стиля
   js/sync.js        экран синхронизации с телефоном
+  js/video.js       раздел «Видео» и экран просмотра (картинка — WebView2, звук — ядро)
   …                 sidebar, settings, dialogs, handlers, features, smart, updates
 src-tauri/          Rust (Tauri 2)
   src/lib.rs        сканер, теги (lofty), протокол stream://, хранилище, обновления
   src/desktop.rs    трей, горячие клавиши, панель задач, слежение за папками
   src/sync.rs       синхронизация с телефоном: сервер в Wi-Fi сети, очередь передачи, QR
+  src/video.rs      видео: поиск файлов, дорожки, главы и субтитры MKV/MP4
 tests/              юнит- и сквозные тесты, sync/fake-phone.js — «телефон-имитатор»
 ```
 
@@ -156,6 +164,8 @@ Glow — часть экосистемы: есть версия для Android (
 ## English
 
 **Glow is a local music player for Windows that glows with the colors of the album art.** 28 themes (Liquid Glass, Material 3 with dynamic color, Holographic, Neo-Noir…), a custom theme editor, gapless playback and crossfade, a 10-band EQ, ReplayGain with built-in loudness analysis, synced lyrics, rule-based smart playlists, automatic library updates, tray and taskbar controls, global hotkeys and one-click updates. No accounts, no ads, no cloud — just your own music.
+
+Since 1.26 Glow is also a video player: a Videos section, sound through the audio core (EQ and AutoEQ work in movies), a glow around the picture, audio track and subtitle choice, A–B repeat, 0.5–3× speed, frame stepping and a seek bar with frame previews, chapters and a waveform.
 
 Player-screen scenes replace the cover with a glowing vinyl record, a cassette, an LED matrix, liquid light or a glowing planet. The interface is available in English and Russian (Settings → Look → Language). Online extras: synced lyrics from LRCLIB, cover search, Last.fm and ListenBrainz scrobbling, Discord status.
 

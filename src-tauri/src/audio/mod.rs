@@ -110,7 +110,9 @@ fn decode_loop(
     let mut gen = 0u32;
     let mut eof = false;
     let from_start = ctl.seek.lock().unwrap().is_none();
+    let keep = crate::video::is_video_str(&path);
     let mut trim = Trim {
+        keep,
         lead: from_start,
         held: Vec::new(),
         skipped: 0,
@@ -126,6 +128,7 @@ fn decode_loop(
             gen = g;
             eof = false;
             trim = Trim {
+                keep,
                 lead: false,
                 held: Vec::new(),
                 skipped: 0,
@@ -176,7 +179,7 @@ fn decode_loop(
                     return;
                 }
                 // Тишину в конце файла выбрасываем.
-                if !TRIM.load(Ordering::Relaxed) && !trim.held.is_empty() {
+                if (!TRIM.load(Ordering::Relaxed) || keep) && !trim.held.is_empty() {
                     let h = std::mem::take(&mut trim.held);
                     if !send(
                         &tx,

@@ -21,6 +21,7 @@ import { S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, se
 import { folderMenu } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, esc, fmt, invoke, toast } from './util.js';
 import { go, goBack, render } from './views.js';
+import { videoKey } from './video.js';
 
 // ================= Обработчики =================
 
@@ -423,6 +424,8 @@ export async function onContentClick(e) {
 
 export function onKey(e) {
   const typing = e.target.matches('input, textarea, select');
+  // Экран видео (1.26) — свои клавиши, пока не открыто меню или окно.
+  if (!typing && $('#menu').classList.contains('hidden') && !topModal() && videoKey(e)) return;
   if (e.key === 'Escape') {
     if (!$('#menu').classList.contains('hidden')) { hideMenu(); return; }
     const m = topModal();

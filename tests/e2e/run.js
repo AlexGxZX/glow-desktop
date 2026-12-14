@@ -31,6 +31,8 @@ function wav(freq) {
 const COLORS = [['#ff5fa2', '#6b5cff'], ['#21d4fd', '#b721ff'], ['#f6d365', '#fda085'], ['#0f9b8e', '#c6ffdd'], ['#ff9a9e', '#2b1055'], ['#434343', '#e0c3fc']];
 const media = {};
 [220, 330, 440, 550].forEach((f, i) => { media[`t${i}.wav`] = wav(f); });
+// Видео 160×90, 6 с (VP8 + Opus): экран видео (1.26).
+media['clip.webm'] = fs.readFileSync(path.join(here, 'fixtures', 'clip.webm'));
 COLORS.forEach(([a, b], i) => {
   media[`c${i}.svg`] = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><circle cx="${120 + i * 30}" cy="150" r="90" fill="#fff" opacity=".25"/></svg>`);
 });
@@ -38,7 +40,7 @@ COLORS.forEach(([a, b], i) => {
 // Та же политика безопасности (CSP), что и в собранном приложении: ловит запрещённые скрипты и стили.
 const CSP = JSON.parse(fs.readFileSync(path.resolve(here, '../../src-tauri/tauri.conf.json'), 'utf8')).app.security.csp;
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.webm': 'video/webm', '.ico': 'image/x-icon' };
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
   if (url.startsWith('/__media/')) {
@@ -545,6 +547,47 @@ await scenario('файл из Проводника играет сразу, по
   check(wave === 'none', 'волна закрывает вид полоски из Design Lab');
 });
 
+await scenario('видео: раздел, экран, субтитры, A–B, скорость, свечение', async (pg) => {
+  await pg.click('#sidebar [data-view="video"]');
+  await pg.waitForSelector('.vcard', { timeout: 3000 });
+  check((await pg.textContent('#content')).includes('Концерт'), 'видео нет в разделе');
+  await pg.waitForFunction(() => window.__glowCover > 0, null, { timeout: 5000 }).catch(() => {});
+  check(await pg.evaluate(() => window.__glowCover > 0), 'обложка из кадра не сохранена');
+  await pg.click('.vcard');
+  await pg.waitForSelector('#vid', { timeout: 2000 });
+  await pg.waitForFunction(() => document.querySelector('#vid-v')?.currentTime > 0.4, null, { timeout: 5000 });
+  check(/звук из видео/.test(await pg.textContent('#vid-badge')), 'без ядра звук должен идти из видео');
+  check(await pg.evaluate(() => !document.querySelector('#vid-v').muted), 'видео без звука, а ядра нет');
+  await pg.waitForFunction(() => document.querySelector('#vid-subs')?.textContent.includes('Привет'), null, { timeout: 2000 });
+  check(await pg.evaluate(() => window.__glowSubs?.src === 'mkv:4'), 'субтитры не загружены');
+  check((await pg.$$('#vid-marks i')).length === 1, 'нет отметки главы');
+  const lit = await pg.evaluate(() => { const c = document.querySelector('#vid-glow'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s; });
+  check(lit > 0, 'свечение вокруг кадра не рисуется');
+  await pg.keyboard.press('KeyA');
+  await sleep(500);
+  await pg.keyboard.press('KeyA');
+  check(await pg.evaluate(() => !document.querySelector('#vid-ab').classList.contains('hidden')), 'нет отрезка A–B');
+  await pg.click('#vid-speed');
+  await pg.click('#menu [data-m="2"]');
+  await sleep(150);
+  check(await pg.evaluate(() => document.querySelector('#vid-v').playbackRate === 2), 'скорость не 2×');
+  await pg.keyboard.press('Period');
+  check(await pg.evaluate(() => document.querySelector('#vid-v').paused), 'покадрово — видео должно стоять');
+  const box = await pg.$eval('#vid-seek', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width * 0.6, y: r.y + r.height / 2 }; });
+  await pg.mouse.move(box.x, box.y);
+  await sleep(300);
+  check(await pg.evaluate(() => !document.querySelector('#vid-prev').classList.contains('hidden')), 'нет превью кадра над перемоткой');
+  check((await pg.textContent('#vid-prev-chap')) === 'Финал', 'в превью нет главы');
+  await pg.screenshot({ path: path.join(shots, 'video.png') });
+  await pg.click('#vid-audio');
+  check((await pg.textContent('#menu')).includes('Комментарии'), 'нет второй звуковой дорожки в меню');
+  await pg.keyboard.press('Escape');
+  await pg.keyboard.press('Escape');
+  await sleep(200);
+  check(!(await pg.$('#vid')), 'экран видео не закрылся');
+  check(await pg.evaluate(() => JSON.parse(localStorage.getItem('glow.settings')).videoSubLang !== 'off'), 'язык субтитров сбился');
+});
+
 await scenario('английский интерфейс', async (pg) => {
   const leftovers = async () => pg.evaluate(() => {
     const skip = '.row, .r-album, .r-title, .r-sub, .card-title, .lyrics, #pb-title, #pb-artist, .now-title, .now-artist, .sh-title, [data-noi18n], textarea, .nav-pin, .vh-meta, .display, .chip, .card, .rl-path, .dupe-path, .field, .lrow';
@@ -566,7 +609,7 @@ await scenario('английский интерфейс', async (pg) => {
     await sleep(150);
     (await leftovers()).forEach((x) => bad.add(x));
   }
-  for (const v of ['albums', 'artists', 'genres', 'folders', 'favorites', 'history', 'stats', 'wrapped', 'sync']) {
+  for (const v of ['albums', 'artists', 'genres', 'folders', 'video', 'favorites', 'history', 'stats', 'wrapped', 'sync']) {
     await pg.click(`#sidebar [data-view="${v}"]`);
     await sleep(150);
     (await leftovers()).forEach((x) => bad.add(x));

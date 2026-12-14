@@ -86,11 +86,21 @@
         if (cmd === 'overlay_show') { window.__glowOverlay = args; return true; }
         if (cmd === 'smtc_update') { window.__glowSmtc = args; if (args.title) window.__glowSmtcTrack = args; return null; }
         if (cmd === 'read_lyrics') return byPath.get(args.path)?.has_lyrics ? lrc : null;
+        // Видео (1.26): ядро здесь не играет — звук идёт из самого видео.
+        if (cmd === 'video_scan') return [{ path: 'D:\\Видео\\Концерт.mkv', name: 'Концерт', folder: 'D:\\Видео', size: 7e8, mtime: 1700000000 }];
+        if (cmd === 'video_info') return { duration: 6, fps: 15, width: 160, height: 90,
+          audio: [{ id: 2, stream: 1, lang: 'rus', name: '', codec: 'Opus', channels: 1, default: true }, { id: 3, stream: 2, lang: 'eng', name: 'Комментарии', codec: 'AC3', channels: 6, default: false }],
+          subs: [{ src: 'mkv:4', lang: 'rus', name: '', codec: 'SRT', default: true, forced: false }],
+          chapters: [{ t: 0, title: 'Начало' }, { t: 3, title: 'Финал' }] };
+        if (cmd === 'video_subs') { window.__glowSubs = args; return [{ s: 0, e: 5.5, text: 'Привет из субтитров' }]; }
+        if (cmd === 'save_cover_bytes') { window.__glowCover = (window.__glowCover || 0) + 1; return 'C:\\covers\\c1.jpg'; }
+        if (cmd === 'win_fullscreen') { window.__glowFs = args.on; return null; }
         return null;
       },
       convertFileSrc: (p) => {
         const t = byPath.get(p); if (t) return t.real;
         const m = p.match(/c(\d)\.jpg$/); if (m) return `/__media/c${m[1]}.svg`;
+        if (/\.(mkv|mp4|webm)$/i.test(p)) return '/__media/clip.webm';
         return /\.(flac|mp3|wav)$/i.test(p) ? '/__media/t0.wav' : p;
       },
     },

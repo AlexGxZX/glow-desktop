@@ -13,17 +13,23 @@ const AUDIO: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
 
 pub struct MfSource {
     reader: IMFSourceReader,
+    /// Поток звука: первый звуковой или выбранная дорожка видео (1.26).
+    stream: u32,
     rate: u32,
     ch: usize,
     total: Option<u64>,
     skip: u64,
+    /// После перемотки: кадр, с которого должен начаться звук. В видео Media Foundation
+    /// встаёт на ключевой кадр картинки — лишнее до цели выбрасываем по меткам времени.
+    want: Option<u64>,
+    codec: String,
 }
 
 // Source reader работает в многопоточной квартире COM: его можно передать в поток декодера.
 unsafe impl Send for MfSource {}
 
 impl MfSource {
-    pub fn open(path: &Path) -> Result<Self, String> {
+    pub fn open(path: &Path, stream: Option<u32>) -> Result<Self, String> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             START.call_once(|| {
@@ -32,9 +38,33 @@ impl MfSource {
             let url = HSTRING::from(path.as_os_str());
             let reader = MFCreateSourceReaderFromURL(&url, None)
                 .map_err(|_| super::decode::UNSUPPORTED.to_string())?;
+            // Выбранная дорожка видео — только если это правда звук.
+            let is_audio = |i: u32| {
+                reader
+                    .GetNativeMediaType(i, 0)
+                    .and_then(|t| t.GetGUID(&MF_MT_MAJOR_TYPE))
+                    .map_or(false, |g| g == MFMediaType_Audio)
+            };
+            let stream = match stream {
+                Some(i) if is_audio(i) => i,
+                _ => AUDIO,
+            };
+            let native = reader
+                .GetNativeMediaType(stream, 0)
+                .and_then(|t| t.GetGUID(&MF_MT_SUBTYPE))
+                .ok();
+            let codec = match native {
+                Some(g) if g == MFAudioFormat_AAC => "AAC",
+                Some(g) if g == MFAudioFormat_Dolby_AC3 => "AC3",
+                Some(g) if g == MFAudioFormat_Dolby_DDPlus => "E-AC3",
+                Some(g) if g == MFAudioFormat_MP3 => "MP3",
+                Some(g) if g == MFAudioFormat_Opus => "Opus",
+                _ => "WMA",
+            }
+            .to_string();
             let _ = reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
             reader
-                .SetStreamSelection(AUDIO, true)
+                .SetStreamSelection(stream, true)
                 .map_err(|_| super::decode::UNSUPPORTED.to_string())?;
             let mt = MFCreateMediaType().map_err(|e| e.to_string())?;
             mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)
@@ -42,10 +72,10 @@ impl MfSource {
             mt.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_Float)
                 .map_err(|e| e.to_string())?;
             reader
-                .SetCurrentMediaType(AUDIO, None, &mt)
+                .SetCurrentMediaType(stream, None, &mt)
                 .map_err(|_| super::decode::UNSUPPORTED.to_string())?;
             let cur = reader
-                .GetCurrentMediaType(AUDIO)
+                .GetCurrentMediaType(stream)
                 .map_err(|e| e.to_string())?;
             let rate = cur
                 .GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)
@@ -58,10 +88,13 @@ impl MfSource {
                 .map(|hns| (hns as f64 / 1e7 * rate as f64) as u64);
             Ok(MfSource {
                 reader,
+                stream,
                 rate,
                 ch,
                 total,
                 skip: 0,
+                want: None,
+                codec,
             })
         }
     }
@@ -78,7 +111,7 @@ impl super::decode::Source for MfSource {
         self.total
     }
     fn codec(&self) -> String {
-        "WMA".into()
+        self.codec.clone()
     }
 
     fn next_block(&mut self) -> Result<Option<Vec<f32>>, String> {
@@ -89,7 +122,7 @@ impl super::decode::Source for MfSource {
                 let mut sample: Option<IMFSample> = None;
                 self.reader
                     .ReadSample(
-                        AUDIO,
+                        self.stream,
                         0,
                         None,
                         Some(&mut flags),
@@ -109,6 +142,10 @@ impl super::decode::Source for MfSource {
                 let n = len as usize / 4;
                 let mut out = std::slice::from_raw_parts(ptr as *const f32, n).to_vec();
                 let _ = buf.Unlock();
+                if let Some(want) = self.want.take() {
+                    let at = (ts.max(0) as f64 / 1e7 * self.rate as f64).round() as u64;
+                    self.skip = want.saturating_sub(at);
+                }
                 if self.skip > 0 {
                     let drop = (self.skip as usize * self.ch).min(out.len());
                     self.skip -= (drop / self.ch) as u64;
@@ -130,6 +167,8 @@ impl super::decode::Source for MfSource {
                 .SetCurrentPosition(&GUID::zeroed(), &pv)
                 .map_err(|e| e.to_string())?;
         }
+        self.skip = 0;
+        self.want = Some(frame);
         Ok(())
     }
 }

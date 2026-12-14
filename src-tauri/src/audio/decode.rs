@@ -41,10 +41,19 @@ pub fn open(path: &Path) -> Result<Box<dyn Source>, String> {
         let inner = open_file(&seg.file)?;
         return Ok(Box::new(CueSource::new(inner, seg.start, seg.end)?));
     }
+    // Звуковая дорожка видео (1.26): «файл*id:поток».
+    if let Some((file, sel)) = crate::video::split_track(&ps) {
+        return open_sel(Path::new(file), Some(sel));
+    }
     open_file(path)
 }
 
 fn open_file(path: &Path) -> Result<Box<dyn Source>, String> {
+    open_sel(path, None)
+}
+
+/// `sel` — выбранная дорожка видео: (номер для Symphonia, номер потока для Media Foundation).
+fn open_sel(path: &Path, sel: Option<(u32, u32)>) -> Result<Box<dyn Source>, String> {
     let ext = path
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
@@ -52,10 +61,11 @@ fn open_file(path: &Path) -> Result<Box<dyn Source>, String> {
     match ext.as_str() {
         "ape" => Ok(Box::new(ApeSource::open(path)?)),
         "dsf" | "dff" => Ok(Box::new(super::dsd::DsdSource::open(path)?)),
-        "wma" | "asf" | "wmv" => open_mf(path),
-        _ => match SymSource::open(path, &ext) {
+        "wma" | "asf" | "wmv" => open_mf(path, None),
+        _ => match SymSource::open(path, &ext, sel.map(|s| s.0)) {
             Ok(s) => Ok(Box::new(s)),
-            Err(e) => open_mf(path).map_err(|_| e),
+            // AC3, E-AC3, многоканальный AAC в видео — через Media Foundation.
+            Err(e) => open_mf(path, sel.map(|s| s.1)).map_err(|_| e),
         },
     }
 }
@@ -141,12 +151,12 @@ impl Source for CueSource {
 }
 
 #[cfg(windows)]
-fn open_mf(path: &Path) -> Result<Box<dyn Source>, String> {
-    Ok(Box::new(super::mf::MfSource::open(path)?))
+fn open_mf(path: &Path, stream: Option<u32>) -> Result<Box<dyn Source>, String> {
+    Ok(Box::new(super::mf::MfSource::open(path, stream)?))
 }
 
 #[cfg(not(windows))]
-fn open_mf(_path: &Path) -> Result<Box<dyn Source>, String> {
+fn open_mf(_path: &Path, _stream: Option<u32>) -> Result<Box<dyn Source>, String> {
     Err(UNSUPPORTED.into())
 }
 
@@ -167,7 +177,7 @@ pub struct SymSource {
 }
 
 impl SymSource {
-    fn open(path: &Path, ext: &str) -> Result<Self, String> {
+    fn open(path: &Path, ext: &str, want: Option<u32>) -> Result<Self, String> {
         let file = File::open(path).map_err(|e| e.to_string())?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
         let mut hint = Hint::new();
@@ -185,10 +195,12 @@ impl SymSource {
                 e => e.to_string(),
             })?;
         let format = probed.format;
+        // В видео первая дорожка обычно картинка: берём выбранную звуковую или первую,
+        // для которой есть кодек.
         let track = format
             .tracks()
             .iter()
-            .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+            .find(|t| t.codec_params.codec != CODEC_TYPE_NULL && want.map_or(true, |w| t.id == w))
             .ok_or_else(|| UNSUPPORTED.to_string())?;
         let cp = track.codec_params.clone();
         let dec = symphonia::default::get_codecs()

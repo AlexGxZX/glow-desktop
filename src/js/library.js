@@ -6,6 +6,7 @@ import { S, curTrack, engine, favs, flushNow, saveSettings, setLibrary, settings
 import { $, TAURI, invoke, toast, tracksWord } from './util.js';
 import { gameNotify, hotkeysForRust } from './game.js';
 import { render } from './views.js';
+import { videoMedia } from './video.js';
 
 // ================= Медиатека: сканирование =================
 
@@ -61,6 +62,8 @@ export function watchFolders() {
 export function onMedia(action) {
   // 1.25.1: Rust уже сделал это прямо в ядре (окно за игрой могло отвечать с задержкой) — здесь только показать.
   if (action.startsWith('did-')) { mediaDone(action.slice(4)); return; }
+  // Открыто видео (1.26): пауза, перемотка — ему; громкость — общая.
+  if (videoMedia(action)) return;
   switch (action) {
     case 'play': if (curTrack()) { const was = engine.playing; togglePlay(); gameNotify(was ? 'pause' : 'play'); } else if (S.tracks.length) playTracks(S.tracks, 0); break;
     // Кнопки Windows (Game Bar, окно громкости): отдельно «играть» и «пауза».

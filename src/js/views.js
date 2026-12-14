@@ -11,12 +11,13 @@ import { renderDupes, renderWrapped } from './collection.js';
 import { renderSync } from './sync.js';
 import { renderLab } from './lab.js';
 import { renderFlow } from './flow.js';
+import { renderVideos } from './video.js';
 
 // ================= Навигация =================
 
 export const VIEW_TITLES = {
   tracks: 'Треки', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
-  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow',
+  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео',
 };
 export const SMART = {
   recent: 'Недавно добавленные', most: 'Часто слушаю', rated: 'Лучшие по оценкам', forgotten: 'Давно не слушал',
@@ -50,7 +51,7 @@ export function render(scroll = 0) {
   S.viewList = [];
   const v = S.view;
   const libEmpty = !S.tracks.length;
-  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow'].includes(v.name)) {
+  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow', 'video'].includes(v.name)) {
     c.innerHTML = S.scanning
       ? emptyHtml('refresh', 'Сканирую музыку…', 'Это первое сканирование, дальше будет быстрее.')
       : emptyHtml('folder', 'Добавь папку с музыкой', 'Glow найдёт треки, обложки и теги во всех вложенных папках.',
@@ -67,6 +68,7 @@ export function render(scroll = 0) {
 export const VIEWS = {
   lab(c) { renderLab(c); },
   flow(c) { renderFlow(c); },
+  video(c) { renderVideos(c); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);
     c.innerHTML = viewHead({
