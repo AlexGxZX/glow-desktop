@@ -1477,6 +1477,7 @@ export const EN = {
  "Картинка в картинке (P)": "Picture in picture (P)",
  "Вернуть картинку": "Show picture again",
  "Закрыть видео": "Close video",
+ "Закрыть видео (Esc)": "Close video (Esc)",
  "Громкость {0} %": "Volume {0} %",
  "Масштаб: вписать целиком": "Zoom: fit whole picture",
  "Масштаб: заполнить экран (края обрезаны)": "Zoom: fill screen (edges cropped)",

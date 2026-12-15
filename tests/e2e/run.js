@@ -615,9 +615,9 @@ await scenario('видео: раздел, экран, субтитры, A–B, �
   await pg.click('#vid-pill-back');
   check(await pg.evaluate(() => !document.querySelector('#vid-pill') && document.body.classList.contains('vid-open')), 'картинка не вернулась');
   await pg.keyboard.press('KeyD');
-  await pg.keyboard.press('Escape');
+  await pg.click('#vid-x');
   await sleep(200);
-  check(!(await pg.$('#vid')), 'экран видео не закрылся');
+  check(!(await pg.$('#vid')), 'кнопка «Закрыть» не закрыла видео');
   check(await pg.evaluate(() => JSON.parse(localStorage.getItem('glow.settings')).videoSubLang !== 'off'), 'язык субтитров сбился');
 });
 
