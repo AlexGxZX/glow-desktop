@@ -1215,12 +1215,17 @@ pub fn pcm_mono(
     let mut rs = Rs::new(sr, rate_out);
     let mut at = start.max(0.0);
     loop {
-        let st = match src.next_block()? {
-            Some(block) => rs.process(&decode::to_stereo(&block, src.channels())),
-            None => rs.flush(),
+        // 1.28.2: конец файла — только когда декодер сказал «всё». Пустой выход ресемплера
+        // (он копит вход и в начале отдаёт задержку) раньше принимался за конец: распознавание
+        // останавливалось на первом куске, и субтитров не было.
+        let (st, done) = match src.next_block()? {
+            Some(block) => (
+                rs.process(&decode::to_stereo(&block, src.channels())),
+                false,
+            ),
+            None => (rs.flush(), true),
         };
-        let done = st.is_empty();
-        if !done {
+        if !st.is_empty() {
             let mono: Vec<f32> = st.chunks_exact(2).map(|c| (c[0] + c[1]) * 0.5).collect();
             let n = mono.len();
             if !f(mono, at) {

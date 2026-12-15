@@ -760,7 +760,7 @@ function loop() {
     drawUp();
     // Распознавание знает, где зритель: прошедшие куски пропускает и догоняет (1.28.2).
     if (V.auto && TAURI && now - (V.asrPosAt || 0) > 1000) { V.asrPosAt = now; invoke('asr_pos', { t: vtime() }).catch(() => {}); }
-    if (V.auto && !V.auto.busy && V.want && v.currentTime > V.auto.to + 2 && now - (V.auto.at || 0) > 3000) runAuto(Math.max(0, v.currentTime - 1));
+    if (V.auto && !V.auto.busy && (V.auto.fails || 0) < 3 && V.want && v.currentTime > V.auto.to + 2 && now - (V.auto.at || 0) > 3000) runAuto(Math.max(0, v.currentTime - 1));
     if (now - V.saveAt > 5000) { V.saveAt = now; if (V.want) savePos(); }
   };
   V.raf = requestAnimationFrame(tick);
@@ -947,6 +947,7 @@ if (TAURI && TAURI.event) {
     const add = (p.cues || []).filter((c) => c.text);
     const from = add.length ? Math.min(V.auto.to, add[0].s) : V.auto.to;
     V.auto.cues = mergeCues(V.auto.cues, add, from, p.to || from);
+    if ((p.to || 0) > V.auto.to + 1) V.auto.fails = 0;
     V.auto.to = Math.max(V.auto.to, p.to || 0);
     autoCache.set(V.item.path, V.auto.cues);
     if (V.auto) V.cues = V.auto.cues;
@@ -955,6 +956,8 @@ if (TAURI && TAURI.event) {
     const p = e.payload || {};
     if (!V.open || !V.auto || p.gen !== V.auto.gen) return;
     V.auto.busy = !!p.busy;
+    // 1.28.2: прогон закончился, а распознанное не продвинулось — не перезапускаем по кругу (грело процессор).
+    if (!p.busy && (p.error || V.auto.to <= V.auto.from + 1)) V.auto.fails = (V.auto.fails || 0) + 1;
     if (p.error) toast(`Автосубтитры: ${p.error}`, 4000);
     badge('');
   });
