@@ -343,6 +343,22 @@ impl Dsp {
         self.night.on = on;
     }
 
+    pub fn night_on(&self) -> bool {
+        self.night.on
+    }
+
+    /// Те же настройки, но с чистыми фильтрами — для ядра звука видео (1.28.2).
+    pub fn copy_settings(&self, rate: u32) -> Dsp {
+        let mut d = Dsp::new(rate);
+        d.set_eq(&self.eq);
+        d.preamp = self.preamp;
+        d.balance = self.balance;
+        d.limiter = self.limiter;
+        d.mono = self.mono;
+        d.set_crossfeed(self.crossfeed_level);
+        d
+    }
+
     /// Стерео-буфер (L, R, L, R…) на месте.
     pub fn process(&mut self, buf: &mut [f32]) {
         let any_eq = self.bands.iter().any(|b| b.on);

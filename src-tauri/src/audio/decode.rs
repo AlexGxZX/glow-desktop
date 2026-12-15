@@ -425,7 +425,11 @@ pub fn pcm_to_f32(b: &[u8], bits: u32, float: bool) -> Vec<f32> {
 pub static DIALOG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn to_stereo(s: &[f32], ch: usize) -> Vec<f32> {
-    let dialog = DIALOG.load(std::sync::atomic::Ordering::Relaxed);
+    to_stereo_d(s, ch, false)
+}
+
+/// То же с «Чёткими диалогами» (1.28.2: только для звука видео, волна и громкость — без них).
+pub fn to_stereo_d(s: &[f32], ch: usize, dialog: bool) -> Vec<f32> {
     match ch {
         2 if dialog => s
             .chunks_exact(2)

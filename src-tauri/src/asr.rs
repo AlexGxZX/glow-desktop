@@ -7,7 +7,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -28,6 +28,8 @@ const CHUNK: usize = RATE as usize * 30;
 /// Поколение распознавания: новый запуск или стоп — старый поток бросает работу.
 static GEN: AtomicU32 = AtomicU32::new(0);
 static DOWNLOADING: AtomicU32 = AtomicU32::new(0);
+/// Место просмотра (секунды, биты f64): кусок, который зритель уже прошёл, не распознаём.
+static POS: AtomicU64 = AtomicU64::new(0);
 /// Загруженная модель (путь, контекст) — повторно не грузим.
 static CTX: Mutex<Option<(String, WhisperContext)>> = Mutex::new(None);
 
@@ -132,9 +134,34 @@ pub fn asr_delete(app: AppHandle, id: String) -> Result<(), String> {
     fs::remove_file(p).map_err(|e| e.to_string())
 }
 
+/// Окно сообщает место просмотра (раз в секунду, пока включены автосубтитры).
+#[tauri::command]
+pub fn asr_pos(t: f64) {
+    if t.is_finite() {
+        POS.store(t.max(0.0).to_bits(), Ordering::Relaxed);
+    }
+}
+
+fn pos() -> f64 {
+    f64::from_bits(POS.load(Ordering::Relaxed))
+}
+
 #[tauri::command]
 pub fn asr_stop() {
-    GEN.fetch_add(1, Ordering::SeqCst);
+    let g = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    // 1.28.2: модель занимает в памяти 0,3–0,8 ГБ — автосубтитры выключили или видео закрыли,
+    // освобождаем её, когда поток распознавания отпустит (повторный запуск загрузит за пару секунд).
+    let _ = std::thread::Builder::new()
+        .name("glow-asr-free".into())
+        .spawn(move || {
+            let mut c = match CTX.lock() {
+                Ok(g) => g,
+                Err(p) => p.into_inner(),
+            };
+            if GEN.load(Ordering::SeqCst) == g {
+                *c = None;
+            }
+        });
 }
 
 #[derive(Serialize, Clone)]
@@ -213,9 +240,10 @@ pub fn asr_start(
                     return;
                 }
             };
+            // 1.28.2: половина ядер (2…6) — видео и окну остаётся процессор, картинка не дёргается.
             let threads = std::thread::available_parallelism()
-                .map(|n| n.get().saturating_sub(1).clamp(1, 8))
-                .unwrap_or(4) as i32;
+                .map(|n| (n.get() / 2).clamp(2, 6))
+                .unwrap_or(2) as i32;
             let mut buf: Vec<f32> = Vec::with_capacity(CHUNK);
             let mut buf_at = start.max(0.0);
             let mut run = |pcm: &[f32], at: f64| -> bool {
@@ -249,9 +277,8 @@ pub fn asr_start(
                     let Some(seg) = state.get_segment(i) else {
                         continue;
                     };
-                    if seg.no_speech_probability() > 0.6 {
-                        continue;
-                    }
+                    // Тишину и музыку whisper отсекает сам (no_speech + logprob); своя
+                    // отсечка только по no_speech выбрасывала речь под музыку целиком.
                     let text = seg
                         .to_str_lossy()
                         .map(|s| s.trim().to_string())
@@ -278,7 +305,13 @@ pub fn asr_start(
                 }
                 buf.extend_from_slice(&chunk);
                 if buf.len() >= CHUNK {
-                    let ok = run(&buf, buf_at);
+                    // 1.28.2: зритель уже дальше конца куска — не тратим время, догоняем его.
+                    let end = buf_at + buf.len() as f64 / RATE as f64;
+                    let ok = if end < pos() + 2.0 {
+                        alive()
+                    } else {
+                        run(&buf, buf_at)
+                    };
                     buf.clear();
                     return ok;
                 }

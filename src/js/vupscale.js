@@ -3,8 +3,9 @@
 // и RCAS — адаптивная резкость, которая не пересвечивает края и не усиливает шум.
 // Это не нейросеть: 360p не станет настоящим 4K, но станет заметно чётче на большом экране.
 
-const VS = `attribute vec2 p; varying vec2 uv;
-void main() { uv = p * 0.5 + 0.5; uv.y = 1.0 - uv.y; gl_Position = vec4(p, 0.0, 1.0); }`;
+// crop — видимая часть кадра (x, y, ширина, высота в долях): в «Заполнить» края за экраном не считаем.
+const VS = `attribute vec2 p; varying vec2 uv; uniform vec4 crop;
+void main() { uv = p * 0.5 + 0.5; uv.y = 1.0 - uv.y; uv = crop.xy + uv * crop.zw; gl_Position = vec4(p, 0.0, 1.0); }`;
 // Второй проход читает промежуточную текстуру — она уже в порядке строк экрана.
 const VS2 = `attribute vec2 p; varying vec2 uv;
 void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -69,8 +70,8 @@ export class Upscaler {
     this.ok = true;
   }
 
-  /** Нарисовать кадр `video` в холст размера w×h (пиксели экрана). false — не вышло. */
-  draw(video, w, h) {
+  /** Нарисовать кадр `video` (его часть `crop`) в холст размера w×h (пиксели экрана). false — не вышло. */
+  draw(video, w, h, crop = [0, 0, 1, 1]) {
     if (!this.ok) return false;
     const gl = this.gl, cv = this.cv;
     if (cv.width !== w || cv.height !== h) {
@@ -90,6 +91,7 @@ export class Upscaler {
     gl.useProgram(this.pUp);
     gl.uniform1i(gl.getUniformLocation(this.pUp, 't'), 0);
     gl.uniform2f(gl.getUniformLocation(this.pUp, 'src'), video.videoWidth, video.videoHeight);
+    gl.uniform4f(gl.getUniformLocation(this.pUp, 'crop'), crop[0], crop[1], crop[2], crop[3]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     // 2) резкость на экран
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

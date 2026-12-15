@@ -16,7 +16,7 @@ import { simulate } from './flowgraph.js';
 import { showMenu } from './dialogs.js';
 import { LS, S, engine, saveSettings, settings, curTrack } from './state.js';
 import { coverHtml, emptyHtml, viewHead } from './ui.js';
-import { makeSlider, prepareNext, setVolume, updateButtons } from './player.js';
+import { makeSlider, setVolume, updateButtons } from './player.js';
 import { scan } from './library.js';
 import { $, LOCALE, TAURI, clamp, esc, fileSrc, fmt, invoke, plural, toast } from './util.js';
 
@@ -47,7 +47,7 @@ const V = {
   standalone: '', // 1.27.1: открыт из Проводника — 'cold' (Glow запущен ради видео) или 'warm'
   jumpAt: 0, waitT: 0, // подстройка картинки: последняя перемотка кадра, ожидание кадров
   auto: null, // 1.28: автосубтитры {gen, from, to, busy, cues}
-  up: null, upOn: false, upT: -1, upW: 0, upH: 0, // 1.28: улучшение картинки
+  up: null, upOn: false, upT: -1, upH: 0, upKey: '', // 1.28: улучшение картинки
 };
 /** Автосубтитры за сеанс: путь → фразы (повторно не распознаём). */
 const autoCache = new Map();
@@ -266,10 +266,9 @@ export async function openVideo(path, { start: startAt = null, clip = false, sta
   const t = curTrack();
   V.music = t ? { track: t, at: engine.time, rust: engine.rust } : null;
   if (engine.playing) engine.pause();
-  // 1.28.1: ядро теперь у видео — музыка (продолжение прошлой сессии при запуске из Проводника) его не перехватит.
-  bindLent();
-  engine.lend(true);
-  if (TAURI) engine.cmd('audio_owner', { rust: false }).catch(() => {});
+  bindVcore();
+  // Медиакнопки и геймпад — через окно (оно двигает и картинку), а не сразу в музыкальное ядро.
+  if (TAURI) invoke('audio_owner', { rust: false }).catch(() => {});
   document.body.insertAdjacentHTML('beforeend', screenHtml(item));
   document.body.classList.add('vid-open');
   const v = V.el = $('#vid-v');
@@ -327,14 +326,12 @@ async function startAudio(at, first = false) {
   if (useCore) {
     const id = 1e9 + ++vidSeq;
     V.id = id;
+    // 1.28.2: у звука видео своё ядро (свой поток вывода) — музыка стоит на своём месте и его не перебьёт.
     // Скорость и «Чёткие диалоги» делает декодер — задаём до загрузки.
-    await engine.cmd('audio_set', { p: { tempo: V.rate, ...dialogParams() } }).catch(() => {});
-    const info = await engine.cmd('audio_load', { id, path: corePath(), start: at, play: false, gain: 1, duration: V.info?.duration || 0 }).catch((e) => { console.warn('video audio', e); return null; });
+    await invoke('vaudio_set', { p: { tempo: V.rate, dialog: !!settings.videoDialog } }).catch(() => {});
+    const info = await invoke('vaudio_load', { id, path: corePath(), start: at, duration: V.info?.duration || 0 }).catch((e) => { console.warn('video audio', e); return null; });
     if (!V.open || V.el !== v || V.id !== id) return;
     if (info && typeof info === 'object') {
-      // Медиакнопки и геймпад — через окно (оно двигает и картинку), повтор трека видео не касается.
-      engine.cmd('audio_owner', { rust: false }).catch(() => {});
-      engine.cmd('audio_set', { p: { looping: false } }).catch(() => {});
       V.mode = 'core'; V.ct = at; V.ctAt = performance.now(); V.cplaying = false;
       v.muted = true;
       badge(info.codec);
@@ -377,7 +374,7 @@ const vdur = () => (V.el && isFinite(V.el.duration) && V.el.duration > 0 ? V.el.
 function play() {
   if (!V.el) return;
   V.want = true;
-  if (V.mode === 'core') { engine.cmd('audio_play').catch(() => {}); V.cplaying = true; V.ctAt = performance.now(); }
+  if (V.mode === 'core') { invoke('vaudio_play').catch(() => {}); V.cplaying = true; V.ctAt = performance.now(); }
   // «Только звук»: картинка стоит, видеокарта отдыхает (звук из видео — элемент играет дальше).
   if (!(V.bg && V.mode === 'core')) V.el.play().catch(() => {});
   updatePlayBtn();
@@ -385,7 +382,7 @@ function play() {
 function pause() {
   if (!V.el) return;
   V.want = false;
-  if (V.mode === 'core') { V.ct = clock(); V.cplaying = false; engine.cmd('audio_pause').catch(() => {}); }
+  if (V.mode === 'core') { V.ct = clock(); V.cplaying = false; invoke('vaudio_pause').catch(() => {}); }
   V.el.pause();
   savePos();
   updatePlayBtn();
@@ -396,7 +393,7 @@ function seek(t, { exact = true } = {}) {
   if (!V.el) return;
   const d = vdur();
   t = clamp(t, 0, d ? d - 0.05 : t);
-  if (V.mode === 'core') { V.ct = t; V.ctAt = performance.now(); engine.cmd('audio_seek', { sec: t }).catch(() => {}); }
+  if (V.mode === 'core') { V.ct = t; V.ctAt = performance.now(); invoke('vaudio_seek', { sec: t }).catch(() => {}); }
   V.el.currentTime = t;
   V.cueAt = -1;
   if (V.auto && (t < V.auto.from - 1 || t > V.auto.to + 3)) runAuto(Math.max(0, t - 1));
@@ -421,7 +418,7 @@ async function setSpeed(r) {
   if (V.mode === 'core') {
     // 1.27: скорость без смены тона делает ядро — эквалайзер и ночной режим остаются.
     const at = clock();
-    await engine.cmd('audio_set', { p: { tempo: r } }).catch(() => {});
+    await invoke('vaudio_set', { p: { tempo: r } }).catch(() => {});
     restartCore(at);
     V.el.playbackRate = r;
   } else applyWebVolume();
@@ -432,13 +429,11 @@ async function setSpeed(r) {
 /** Очередь ядра сделана со старыми настройками декодера — перематываем на то же место. */
 function restartCore(at) {
   V.ct = at; V.ctAt = performance.now();
-  engine.cmd('audio_seek', { sec: at }).catch(() => {});
+  invoke('vaudio_seek', { sec: at }).catch(() => {});
 }
 
 // ---------- «Чёткие диалоги» (1.27) ----------
 
-/** Центр 5.1 громче, тылы тише + ночной компрессор. Выключено — ночной режим из настроек. */
-const dialogParams = () => (settings.videoDialog ? { dialog: true, night: true } : { dialog: false, night: !!settings.nightMode });
 
 async function toggleDialog() {
   settings.videoDialog = !settings.videoDialog;
@@ -447,7 +442,8 @@ async function toggleDialog() {
   if (V.mode !== 'core') { toast('Звук сейчас из самого видео — «Чёткие диалоги» заработают, когда звук пойдёт через Glow', 3000); return; }
   toast(settings.videoDialog ? 'Чёткие диалоги: речь громче, взрывы тише' : 'Чёткие диалоги выключены', 1600);
   const at = clock();
-  await engine.cmd('audio_set', { p: dialogParams() }).catch(() => {});
+  // Центр 5.1 громче, тылы тише + ночной компрессор; выключено — ночной режим из настроек.
+  await invoke('vaudio_set', { p: { dialog: !!settings.videoDialog } }).catch(() => {});
   restartCore(at);
 }
 
@@ -466,7 +462,7 @@ async function chooseAudio(a) {
   settings.videoAudioLang = langKey(a.lang) || settings.videoAudioLang;
   saveSettings();
   const at = vtime(), was = V.want;
-  if (V.mode === 'core') engine.cmd('audio_pause').catch(() => {});
+  if (V.mode === 'core') invoke('vaudio_pause').catch(() => {});
   V.el.pause();
   await startAudio(at);
   if (V.mode === 'web') V.el.currentTime = at;
@@ -540,7 +536,7 @@ export function closeVideo(restore = true) {
   $('#vid-pill')?.remove();
   stopAuto();
   const clipAt = vtime(), clipPlay = V.want;
-  if (V.mode === 'core') engine.cmd('audio_pause').catch(() => {});
+  if (V.mode === 'core') invoke('vaudio_pause').catch(() => {});
   V.id = 0;
   if (V.el) { V.el.pause(); V.el.removeAttribute('src'); V.el.load(); }
   if (prevV) { prevV.removeAttribute('src'); prevV.load(); prevV = null; }
@@ -549,23 +545,17 @@ export function closeVideo(restore = true) {
   V.open = false; V.el = null; V.bg = false;
   const m = V.music;
   V.music = null;
-  // Ядро сейчас держит звук видео — музыку загружаем обратно на то же место (на паузе).
-  // Скорость и «Чёткие диалоги» — только для видео: музыке возвращаем обычный звук.
-  if (TAURI) engine.cmd('audio_set', { p: { looping: !!engine.loop, tempo: 1, dialog: false, night: !!settings.nightMode } }).catch(() => {});
-  engine.lend(false);
+  // 1.28.2: у звука видео своё ядро — закрываем его; музыка всё это время стояла на своём месте.
+  if (TAURI) {
+    invoke('vaudio_close').catch(() => {});
+    invoke('audio_owner', { rust: engine.rust && !!engine.track }).catch(() => {});
+  }
   const sa = V.standalone;
   V.standalone = '';
-  if (restore && sa === 'cold') {
-    // Glow запускали только ради видео — музыку не грузим, окно закрывается.
-  } else if (restore && m && m.rust && engine.rust && engine.track === m.track) {
+  if (restore && V.clip && m && engine.track === m.track) {
     // Клип к треку: песня продолжается с того места, где закончился клип.
-    if (V.clip) engine.load(m.track, { autoplay: clipPlay, startAt: Math.min(clipAt, Math.max(0, (m.track.duration || clipAt) - 1)) });
-    else engine.load(m.track, { autoplay: false, startAt: m.at });
-    prepareNext();
-  } else if (engine.rust && engine.track) {
-    // Трек сменили, пока шло видео (или музыки до видео не было) — ядро всё ещё держит звук видео.
-    engine.load(engine.track, { autoplay: false, startAt: engine.track === m?.track ? m.at : 0 });
-    prepareNext();
+    engine.seek(Math.min(clipAt, Math.max(0, (m.track.duration || clipAt) - 1)));
+    if (clipPlay) engine.play();
   }
   V.clip = false;
   // 1.27.1: видео из Проводника — отдельный плеер. Glow запустился ради него — закрываем окно
@@ -768,6 +758,8 @@ function loop() {
     }
     if (!v.paused && now - V.glowAt > 66) { V.glowAt = now; drawGlow(); }
     drawUp();
+    // Распознавание знает, где зритель: прошедшие куски пропускает и догоняет (1.28.2).
+    if (V.auto && TAURI && now - (V.asrPosAt || 0) > 1000) { V.asrPosAt = now; invoke('asr_pos', { t: vtime() }).catch(() => {}); }
     if (V.auto && !V.auto.busy && V.want && v.currentTime > V.auto.to + 2 && now - (V.auto.at || 0) > 3000) runAuto(Math.max(0, v.currentTime - 1));
     if (now - V.saveAt > 5000) { V.saveAt = now; if (V.want) savePos(); }
   };
@@ -798,6 +790,7 @@ function bindScreen() {
   };
   makeSlider($('#vid-vol'), { onInput: (p) => setVolume(p), wheel: (d) => setVolume(settings.volume + d * 0.05) });
   $('#vid-stage').addEventListener('wheel', (e) => { e.preventDefault(); setVolume(settings.volume + (e.deltaY < 0 ? 0.05 : -0.05)); showVolToast(); }, { passive: false });
+  volSeen = -1; // экран создан заново — ползунок пустой, рисуем громкость сразу
   syncVolUi();
   $('#vid-bgbtn').onclick = () => setBg(true);
   $('#vid-x').onclick = () => closeVideo();
@@ -918,12 +911,12 @@ function bindScreen() {
     if (V.mode !== 'core' || !V.want || V.bg) return;
     clearTimeout(V.waitT);
     V.waitT = setTimeout(() => {
-      if (V.open && V.el === v && V.want && !V.stall && v.readyState < 3) { V.stall = true; V.ct = clock(); V.cplaying = false; engine.cmd('audio_pause').catch(() => {}); }
+      if (V.open && V.el === v && V.want && !V.stall && v.readyState < 3) { V.stall = true; V.ct = clock(); V.cplaying = false; invoke('vaudio_pause').catch(() => {}); }
     }, 2500);
   });
   v.addEventListener('playing', () => {
     clearTimeout(V.waitT);
-    if (V.stall) { V.stall = false; if (V.mode === 'core' && V.want) { seek(v.currentTime, { exact: false }); engine.cmd('audio_play').catch(() => {}); V.cplaying = true; V.ctAt = performance.now(); } }
+    if (V.stall) { V.stall = false; if (V.mode === 'core' && V.want) { seek(v.currentTime, { exact: false }); invoke('vaudio_play').catch(() => {}); V.cplaying = true; V.ctAt = performance.now(); } }
   });
   window.addEventListener('resize', onResize);
 }
@@ -933,13 +926,12 @@ function onResize() {
   placeGlow(); drawWave();
 }
 
-// 1.28.1: устройство вывода сменилось или пропало, пока ядро у видео — заново грузим звук видео (не музыку).
-// Подписка — при первом открытии видео: на загрузке модулей engine ещё может быть не создан.
-let lentBound = false;
-function bindLent() {
-  if (lentBound) return;
-  lentBound = true;
-  engine.addEventListener('lentreload', async () => {
+// 1.28.2: устройство вывода сменилось или пропало — заново грузим звук видео с того же места.
+let vcoreBound = false;
+function bindVcore() {
+  if (vcoreBound || !TAURI || !TAURI.event) return;
+  vcoreBound = true;
+  TAURI.event.listen('vaudio-device', async () => {
     if (!V.open || V.mode !== 'core') return;
     const at = clock(), was = V.want;
     V.cplaying = false;
@@ -973,12 +965,12 @@ if (TAURI && TAURI.event) {
     const bar = document.getElementById('asr-bar');
     if (bar && p.total) bar.style.width = `${(p.done / p.total * 100).toFixed(1)}%`;
   });
-  TAURI.event.listen('audio-time', (e) => {
+  TAURI.event.listen('vaudio-time', (e) => {
     const p = e.payload || {};
     if (!V.open || p.id !== V.id || !V.id) return;
     V.ct = p.t; V.ctAt = performance.now(); V.cplaying = !!p.playing && !V.stall;
   });
-  TAURI.event.listen('audio-ended', (e) => {
+  TAURI.event.listen('vaudio-ended', (e) => {
     const p = e.payload || {};
     if (!V.open || p.id !== V.id || !V.id) return;
     V.want = false; V.cplaying = false;
@@ -1309,6 +1301,8 @@ function cycleFit() {
   saveSettings();
   const el = $('#vid');
   if (el) el.dataset.fit = settings.videoFit;
+  V.upKey = ''; V.upT = -1;
+  drawUp();
   toast({ contain: 'Масштаб: вписать целиком', cover: 'Масштаб: заполнить экран (края обрезаны)', fill: 'Масштаб: растянуть на весь экран' }[settings.videoFit], 1400);
   placeGlow();
 }
@@ -1371,6 +1365,7 @@ async function runAuto(at) {
   const a = V.auto;
   a.from = at; a.to = at; a.busy = true; a.at = performance.now();
   const start = at;
+  await invoke('asr_pos', { t: vtime() }).catch(() => {});
   try {
     a.gen = await invoke('asr_start', { path: corePath(), start, model: settings.asrModel || 'fast', lang: settings.videoAutoLang || '' });
   } catch (e) { toast(`Автосубтитры: ${e}`, 4000); stopAuto(); }
@@ -1395,22 +1390,34 @@ function toggleUpscale() {
 
 /** Кадр через апскейлер, если кадр меньше места на экране. Иначе — обычный видеоэлемент. */
 function drawUp() {
-  const v = V.el, cv = $('#vid-up'), root = $('#vid');
-  if (!v || !cv || !root) return;
-  const r = videoRect();
+  const v = V.el, cv = $('#vid-up'), root = $('#vid'), st = $('#vid-stage');
+  if (!v || !cv || !root || !st) return;
+  const full = videoRect();
+  // 1.28.2: только видимая часть кадра — в «Заполнить» края за экраном не считаем (было тяжело и дёргалось).
+  let r = null, crop = [0, 0, 1, 1];
+  if (full && full.w > 0 && full.h > 0) {
+    const x0 = Math.max(0, full.x), y0 = Math.max(0, full.y);
+    const x1 = Math.min(st.clientWidth, full.x + full.w), y1 = Math.min(st.clientHeight, full.y + full.h);
+    if (x1 > x0 && y1 > y0) {
+      r = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      crop = [(x0 - full.x) / full.w, (y0 - full.y) / full.h, r.w / full.w, r.h / full.h];
+    }
+  }
   const dpr = devicePixelRatio || 1;
   const k = Math.min(1, 3840 / Math.max(1, r ? r.w * dpr : 1), 2160 / Math.max(1, r ? r.h * dpr : 1));
   const w = r ? Math.round(r.w * dpr * k) : 0, h = r ? Math.round(r.h * dpr * k) : 0;
-  const want = settings.videoUpscale !== 'off' && !V.bg && v.readyState >= 2 && r && needUpscale(v.videoWidth, v.videoHeight, w, h);
+  // Нужен ли апскейл — по размеру всего кадра на экране, а не его видимой части.
+  const fw = full ? full.w * dpr : 0, fh = full ? full.h * dpr : 0;
+  const want = settings.videoUpscale !== 'off' && !V.bg && v.readyState >= 2 && r && needUpscale(v.videoWidth, v.videoHeight, fw, fh);
   if (!want) { if (V.upOn) { V.upOn = false; root.classList.remove('up-on'); badge(''); } return; }
   if (!V.up) { V.up = new Upscaler(cv); V.up.sharp = 0.85; if (!V.up.ok) { settings.videoUpscale = 'off'; return; } }
   if (!V.up.ok) { if (V.upOn) { V.upOn = false; root.classList.remove('up-on'); } return; }
-  const t = v.currentTime;
-  if (t === V.upT && w === V.upW && h === V.upH && V.upOn) return;
-  if (!V.up.draw(v, w, h)) { root.classList.remove('up-on'); V.upOn = false; return; }
+  const t = v.currentTime, key = `${w}x${h}:${crop.map((c) => c.toFixed(4)).join(',')}`;
+  if (t === V.upT && key === V.upKey && V.upOn) return;
+  if (!V.up.draw(v, w, h, crop)) { root.classList.remove('up-on'); V.upOn = false; return; }
   V.upT = t;
-  if (w !== V.upW || h !== V.upH || !V.upOn) {
-    V.upW = w; V.upH = h;
+  if (key !== V.upKey || !V.upOn) {
+    V.upKey = key; V.upH = Math.round(fh);
     Object.assign(cv.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
     if (!V.upOn) { V.upOn = true; root.classList.add('up-on'); }
     badge('');

@@ -62,7 +62,6 @@ export class CoreEngine extends EventTarget {
     this._dur = 0;
     this._playing = false;
     this._open = null; // обещание открытия устройства; null — ещё не открывали
-    this._lent = false; // 1.28.1: ядро отдано видеоплееру
     this._ok = !!TAURI;
     this._q = Promise.resolve();
     this._onsets = { all: createOnsetDetector(), bass: createOnsetDetector(), mid: createOnsetDetector(), high: createOnsetDetector() };
@@ -106,24 +105,6 @@ export class CoreEngine extends EventTarget {
   }
 
   _set(p) { if (this._open) this._cmd('audio_set', { p }).catch(() => {}); }
-
-  /** Команда ядру в общей очереди — для видеоплеера: его загрузку не обгонит загрузка музыки. */
-  cmd(name, args) { return this._cmd(name, args); }
-
-  /**
-   * 1.28.1: ядро отдано видео (или возвращено). Пока отдано, музыка ядро не трогает:
-   * загрузка, которая ещё в пути (продолжение прошлой сессии при запуске), отменяется,
-   * следующий трек не готовится, после смены устройства перезагружается звук видео, а не музыка.
-   */
-  lend(on) {
-    this._lent = !!on;
-    if (!on) return;
-    this._cur = ++this._id;
-    this._next = 0;
-    this.nextTrack = null;
-    this._playing = false;
-    this.dispatchEvent(new Event('statechange'));
-  }
 
   /** Открыть устройство вывода один раз. false — ядра нет (не Tauri или тесты). */
   _ensure(force = false) {
@@ -181,7 +162,6 @@ export class CoreEngine extends EventTarget {
 
   /** Устройство сменилось или пропало — тот же трек с того же места. */
   _reload() {
-    if (this._lent) { this.dispatchEvent(new Event('lentreload')); return; }
     if (!this.rust || !this.track) return;
     const t = this.track, at = this._t, play = this._playing, next = this.nextTrack;
     this.nextTrack = null;
@@ -202,8 +182,6 @@ export class CoreEngine extends EventTarget {
     this._dur = track.duration || 0;
     this._resetBeats();
     this._needWave(track);
-    // Ядро у видео: трек запомнили, загрузит его closeVideo.
-    if (this._lent) { this._playing = false; this.dispatchEvent(new Event('statechange')); return; }
     // Трек из CUE — кусок общего файла: его играет только ядро.
     this._ensure(isCue(track)).then((ok) => {
       if (id !== this._cur) return;
@@ -242,7 +220,6 @@ export class CoreEngine extends EventTarget {
 
   /** Подготовить следующий трек: ядро декодирует его заранее, стык — без паузы, до сэмпла. */
   prepareNext(track) {
-    if (this._lent) { this.nextTrack = null; this._next = 0; return; }
     if (!this.rust) {
       // Старый движок доигрывает свой трек; следующий запустит ядро обычным образом.
       this.web.prepareNext(null);

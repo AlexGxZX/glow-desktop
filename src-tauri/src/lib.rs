@@ -1669,6 +1669,12 @@ pub fn run() {
             audio::audio_seek,
             audio::audio_stop,
             audio::audio_set,
+            audio::vcore::vaudio_load,
+            audio::vcore::vaudio_play,
+            audio::vcore::vaudio_pause,
+            audio::vcore::vaudio_seek,
+            audio::vcore::vaudio_set,
+            audio::vcore::vaudio_close,
             audio::audio_fade_out,
             audio::audio_vis,
             audio::audio_loudness,
@@ -1683,6 +1689,7 @@ pub fn run() {
             asr::asr_delete,
             asr::asr_start,
             asr::asr_stop,
+            asr::asr_pos,
             win_fullscreen,
             win_pip
         ])

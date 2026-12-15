@@ -20,6 +20,7 @@ mod dsp;
 #[cfg(windows)]
 mod mf;
 mod pipeline;
+pub mod vcore;
 mod vis;
 mod wave;
 
@@ -142,14 +143,23 @@ fn decode_loop(
             thread::sleep(Duration::from_millis(15));
             continue;
         }
-        let want = TEMPO.load(Ordering::Relaxed) as f64 / 1000.0;
+        // Скорость и «Чёткие диалоги» — только у звука видео (1.28.2: у него своё ядро).
+        let want = if keep {
+            TEMPO.load(Ordering::Relaxed) as f64 / 1000.0
+        } else {
+            1.0
+        };
         if (want - stretch.tempo()).abs() > 1e-6 {
             stretch.set_tempo(want);
         }
         let tempo = stretch.tempo();
         match src.next_block() {
             Ok(Some(block)) => {
-                let st = decode::to_stereo(&block, src.channels());
+                let st = decode::to_stereo_d(
+                    &block,
+                    src.channels(),
+                    keep && decode::DIALOG.load(Ordering::Relaxed),
+                );
                 let out = trim.feed(stretch.process(&rs.process(&st)), dev_rate);
                 let lead = std::mem::take(&mut trim.skipped);
                 if (!out.is_empty() || lead > 0)
@@ -765,7 +775,16 @@ fn host_loop(rx: Receiver<HostCmd>, mixer: Arc<Mutex<Mixer>>, lost: Arc<AtomicBo
     }
 }
 
+/// Устройство, которое выбрала музыка ('' — по умолчанию): ядро видео выводит туда же.
+static DEVICE: Mutex<String> = Mutex::new(String::new());
+
+fn device_name() -> String {
+    DEVICE.lock().unwrap().clone()
+}
+
 fn open_device(name: &str) -> Result<DeviceInfo, String> {
+    *DEVICE.lock().unwrap() = name.to_string();
+    vcore::reopen();
     let (tx, rx) = mpsc::channel();
     engine()
         .host
@@ -1030,6 +1049,7 @@ pub struct AudioParams {
 
 #[tauri::command]
 pub fn audio_set(p: AudioParams) {
+    vcore::mirror(&p);
     let mut m = mixer();
     if let Some(v) = p.volume {
         m.volume = v.clamp(0.0, 1.0);
