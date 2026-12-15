@@ -183,7 +183,7 @@ export async function init() {
   initOnline();
   initDrop();
   // Glow открыли двойным щелчком по файлу (1.25.2); если окно уже было открыто — файл приходит событием.
-  invoke('open_files_take').then(openFiles).catch(() => {});
+  invoke('open_files_take').then((p) => openFiles(p, { cold: true })).catch(() => {});
   if (TAURI) TAURI.event.listen('open-files', (e) => openFiles(e.payload || []));
   initSync();
   initPad();

@@ -1975,3 +1975,13 @@ body.light .vid-pill { background: rgb(255 255 255 / .9); color: #15151b; }
 body[data-play="square"] .vid-row .play-btn { border-radius: 10px; }
 body.no-anim .row.found, body.no-anim .vid-fill { animation: none; }
 body[data-play="ring"] .vid-row .play-btn { background: transparent; border: 1.5px solid rgb(var(--vid-rgb)); }
+
+/* ===== 1.27.1: громкость на экране плеера и в видео, масштаб видео ===== */
+.now-vol { position: absolute; right: 40px; bottom: 30px; display: flex; align-items: center; gap: 6px; }
+.now-vol .slider.volume { width: 120px; }
+.vid-vol { width: 96px; margin-right: 6px; --accent-rgb: var(--vid-rgb); }
+body.vid-pip .vid-vol, body.vid-pip #vid-mute { display: none; }
+.vid[data-fit="cover"] .vid-stage video { object-fit: cover; }
+.vid[data-fit="fill"] .vid-stage video { object-fit: fill; }
+.vid[data-fit="contain"] #vid-fit { opacity: .75; }
+.vid:not([data-fit="contain"]) #vid-fit { color: rgb(var(--vid-rgb)); }

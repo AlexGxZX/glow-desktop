@@ -14,7 +14,7 @@ import { simulate } from './flowgraph.js';
 import { showMenu } from './dialogs.js';
 import { LS, S, engine, saveSettings, settings, curTrack } from './state.js';
 import { coverHtml, emptyHtml, viewHead } from './ui.js';
-import { prepareNext } from './player.js';
+import { makeSlider, prepareNext, setVolume, updateButtons } from './player.js';
 import { scan } from './library.js';
 import { $, LOCALE, TAURI, clamp, esc, fileSrc, fmt, invoke, plural, toast } from './util.js';
 
@@ -42,6 +42,8 @@ const V = {
   pip: false, // маленькое окно поверх всех
   sub2: null, cues2: [], // вторая строка — перевод
   clip: false, // открыт как клип к треку: после него музыка продолжится с того же места
+  standalone: '', // 1.27.1: открыт из Проводника — 'cold' (Glow запущен ради видео) или 'warm'
+  jumpAt: 0, waitT: 0, // подстройка картинки: последняя перемотка кадра, ожидание кадров
 };
 let vidSeq = 0;
 /** Звук «впереди» картинки: ядро сообщает позицию отданных устройству сэмплов. */
@@ -195,7 +197,7 @@ async function pumpThumbs() {
 // ================= Экран просмотра =================
 
 function screenHtml(item) {
-  return `<section id="vid" class="vid" data-glow="${esc(settings.videoGlow)}" data-subsize="${esc(settings.videoSubSize)}">
+  return `<section id="vid" class="vid" data-glow="${esc(settings.videoGlow)}" data-subsize="${esc(settings.videoSubSize)}" data-fit="${esc(settings.videoFit || 'contain')}">
     <canvas class="vid-glow" id="vid-glow" width="64" height="36" aria-hidden="true"></canvas>
     <div class="vid-stage" id="vid-stage">
       <video id="vid-v" crossorigin="anonymous" playsinline preload="auto"></video>
@@ -223,6 +225,8 @@ function screenHtml(item) {
         <button class="icon-btn" id="vid-fb" title="Кадр назад (,)">${I.frameBack}</button>
         <button class="icon-btn" id="vid-ff" title="Кадр вперёд (.)">${I.frameFwd}</button>
         <span class="time vid-time" id="vid-time">0:00 / 0:00</span>
+        <button class="icon-btn" id="vid-mute" title="Без звука (M)">${I.volume}</button>
+        <div class="slider volume vid-vol" id="vid-vol" title="Громкость (↑ ↓, колесо мыши)"><div class="sl-fill"></div><div class="sl-thumb"></div></div>
         <span class="spacer"></span>
         <button class="chip vid-chip" id="vid-speed" title="Скорость ([ и ]) — звук без смены тона, эквалайзер работает">1×</button>
         <button class="icon-btn" id="vid-dialog" title="Чёткие диалоги (D)">${I.speech}</button>
@@ -234,6 +238,7 @@ function screenHtml(item) {
         <button class="icon-btn" id="vid-glowbtn" title="Свечение вокруг кадра">${I.sun}</button>
         <button class="icon-btn" id="vid-bgbtn" title="Только звук (B)">${I.headphones}</button>
         <button class="icon-btn" id="vid-pipbtn" title="Картинка в картинке (P)">${I.mini}</button>
+        <button class="icon-btn" id="vid-fit" title="Масштаб: вписать / заполнить / растянуть (Z)">${I.expand}</button>
         <button class="icon-btn" id="vid-more" title="Ещё">${I.more}</button>
         <button class="icon-btn" id="vid-fs" title="Во весь экран (F)">${I.fullscreen}</button>
       </div>
@@ -241,13 +246,13 @@ function screenHtml(item) {
   </section>`;
 }
 
-export async function openVideo(path, { start: startAt = null, clip = false } = {}) {
+export async function openVideo(path, { start: startAt = null, clip = false, standalone = '' } = {}) {
   if (!path) return;
   if (V.open) closeVideo(false);
   const item = (V.list || []).find((x) => x.path === path) || { path, name: String(path).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), folder: '' };
   V.open = true; V.item = item; V.info = null; V.audio = null; V.sub = null; V.cues = []; V.cueAt = -1; V.chapters = [];
   V.a = V.b = null; V.rate = 1; V.wave = null; V.stall = false; V.want = false; V.mode = 'web'; V.id = 0; V.ct = 0; V.cplaying = false;
-  V.bg = false; V.pip = false; V.sub2 = null; V.cues2 = []; V.clip = clip;
+  V.bg = false; V.pip = false; V.sub2 = null; V.cues2 = []; V.clip = clip; V.standalone = standalone; V.jumpAt = 0;
   if (store.fromPhone[path]) { delete store.fromPhone[path]; saveStore(); }
   // Музыка встаёт на паузу и вернётся на то же место после видео.
   const t = curTrack();
@@ -537,6 +542,11 @@ export function closeVideo(restore = true) {
     prepareNext();
   }
   V.clip = false;
+  // 1.27.1: видео из Проводника — отдельный плеер. Glow запустился ради него — закрываем окно
+  // (или прячем в трей, как настроено); Glow уже был открыт — сворачиваем, музыку не трогаем.
+  const sa = V.standalone;
+  V.standalone = '';
+  if (restore && sa && TAURI) { invoke(sa === 'cold' ? 'win_close' : 'win_minimize').catch(() => {}); return; }
   if (S.view.name === 'video') renderVideos($('#content'));
 }
 
@@ -613,13 +623,15 @@ function drawWave() {
 }
 
 // Свечение: маленькая копия кадра, растянутая и размытая за картинкой (как подсветка телевизора).
-let glowCtx = null;
+let glowCtx = null, accCtx = null;
 function videoRect() {
   const st = $('#vid-stage'), v = V.el;
   if (!st || !v) return null;
   const W = st.clientWidth, H = st.clientHeight;
   const vw = v.videoWidth || 16, vh = v.videoHeight || 9;
-  const k = Math.min(W / vw, H / vh);
+  const fit = settings.videoFit || 'contain';
+  if (fit === 'fill') return { x: 0, y: 0, w: W, h: H };
+  const k = fit === 'cover' ? Math.max(W / vw, H / vh) : Math.min(W / vw, H / vh);
   const w = vw * k, h = vh * k;
   return { x: (W - w) / 2, y: (H - h) / 2, w, h };
 }
@@ -631,22 +643,25 @@ function placeGlow() {
 function drawGlow(force = false) {
   const v = V.el, cv = $('#vid-glow');
   if (!v || !cv || settings.videoGlow === 'off' || v.readyState < 2) return;
-  glowCtx = glowCtx && glowCtx.canvas === cv ? glowCtx : cv.getContext('2d', { willReadFrequently: true });
+  // 1.27.1: холст свечения остаётся на видеокарте; цвета краёв читаются из крошечной копии раз в секунду.
+  glowCtx = glowCtx && glowCtx.canvas === cv ? glowCtx : cv.getContext('2d');
   try {
     // Плавно: новый кадр поверх старого с прозрачностью — цвета перетекают, а не мигают.
     glowCtx.globalAlpha = force ? 1 : 0.35;
     glowCtx.drawImage(v, 0, 0, cv.width, cv.height);
   } catch { return; }
   const now = performance.now();
-  if (force || now - V.accentAt > 600) {
+  if (force || now - V.accentAt > 1000) {
     V.accentAt = now;
     try {
-      const d = glowCtx.getImageData(0, 0, cv.width, cv.height).data;
+      accCtx = accCtx || Object.assign(document.createElement('canvas'), { width: 16, height: 9 }).getContext('2d', { willReadFrequently: true });
+      accCtx.drawImage(v, 0, 0, 16, 9);
+      const d = accCtx.getImageData(0, 0, 16, 9).data;
       // Цвет краёв кадра → акцент кнопок и полосы перемотки.
       let r = 0, g = 0, b = 0, n = 0;
-      const W = cv.width, H = cv.height;
+      const W = 16, H = 9;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        if (x > 3 && x < W - 4 && y > 3 && y < H - 4) continue;
+        if (x > 1 && x < W - 2 && y > 1 && y < H - 2) continue;
         const i = (y * W + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
       }
       if (n) {
@@ -694,10 +709,12 @@ function loop() {
     const v = V.el, now = performance.now();
     // Картинка подстраивается под часы ядра: мелкий сдвиг — скоростью, большой — перемоткой.
     if (V.mode === 'core' && V.want && !V.bg && !v.paused && !v.seeking && !V.stall) {
+      // 1.27.1: звук главный и никогда не ждёт картинку. Отстала — догоняет скоростью до +25 %,
+      // перематывается не чаще раза в 3 с (частые перемотки сами вызывали отставание).
       const lat = LATENCY * V.rate;
       const drift = v.currentTime - (clock() - lat);
-      if (Math.abs(drift) > 0.35 * Math.max(1, V.rate)) { v.currentTime = Math.max(0, clock() - lat + 0.05); v.playbackRate = V.rate; }
-      else if (Math.abs(drift) > 0.03) v.playbackRate = V.rate * clamp(1 - drift * 0.6, 0.92, 1.08);
+      if (Math.abs(drift) > 1.2 * Math.max(1, V.rate) && now - V.jumpAt > 3000) { V.jumpAt = now; v.currentTime = Math.max(0, clock() - lat + 0.15 * V.rate); v.playbackRate = V.rate; }
+      else if (Math.abs(drift) > 0.04) v.playbackRate = V.rate * clamp(1 - drift * 0.8, 0.85, 1.25);
       else if (v.playbackRate !== V.rate) v.playbackRate = V.rate;
     }
     if (V.bg) {
@@ -708,6 +725,7 @@ function loop() {
       return;
     }
     if (V.mode === 'web') applyWebVolume();
+    syncVolUi();
     const t = V.drag ? V.drag.t : v.currentTime;
     if (!V.drag) updateTime(t);
     if (V.a !== null && V.b !== null && v.currentTime >= V.b) seek(V.a, { exact: false });
@@ -745,6 +763,16 @@ function bindScreen() {
   $('#vid-fs').onclick = () => toggleFs();
   $('#vid-glowbtn').onclick = cycleGlow;
   $('#vid-dialog').onclick = toggleDialog;
+  $('#vid-fit').onclick = cycleFit;
+  $('#vid-mute').onclick = () => {
+    settings.muted = !settings.muted;
+    if (!settings.muted && settings.volume === 0) setVolume(0.5);
+    engine.setMuted(settings.muted);
+    saveSettings(); updateButtons();
+  };
+  makeSlider($('#vid-vol'), { onInput: (p) => setVolume(p), wheel: (d) => setVolume(settings.volume + d * 0.05) });
+  $('#vid-stage').addEventListener('wheel', (e) => { e.preventDefault(); setVolume(settings.volume + (e.deltaY < 0 ? 0.05 : -0.05)); showVolToast(); }, { passive: false });
+  syncVolUi();
   $('#vid-bgbtn').onclick = () => setBg(true);
   $('#vid-pipbtn').onclick = () => setPip(!V.pip);
   $('#vid-more').onclick = (e) => {
@@ -848,11 +876,17 @@ function bindScreen() {
   v.addEventListener('seeked', () => drawGlow(true));
   v.addEventListener('loadeddata', () => drawGlow(true));
   v.addEventListener('ended', () => { if (V.mode === 'web') { V.want = false; updatePlayBtn(); delete store.pos[V.item.path]; saveStore(); runFlow('VIDEO_END'); } });
-  // Картинка не успевает (сетевой диск) — звук ждёт её.
+  // Картинка не успевает. 1.27.1: звук не останавливаем — иначе он рвётся «как в эмуляторе».
+  // Ждём кадры дольше 2,5 с (сетевой диск, файл ещё качается) — тогда звук встаёт и ждёт.
   v.addEventListener('waiting', () => {
-    if (V.mode === 'core' && V.want && !V.stall) { V.stall = true; V.ct = clock(); V.cplaying = false; invoke('audio_pause').catch(() => {}); }
+    if (V.mode !== 'core' || !V.want || V.bg) return;
+    clearTimeout(V.waitT);
+    V.waitT = setTimeout(() => {
+      if (V.open && V.el === v && V.want && !V.stall && v.readyState < 3) { V.stall = true; V.ct = clock(); V.cplaying = false; invoke('audio_pause').catch(() => {}); }
+    }, 2500);
   });
   v.addEventListener('playing', () => {
+    clearTimeout(V.waitT);
     if (V.stall) { V.stall = false; if (V.mode === 'core' && V.want) { seek(v.currentTime, { exact: false }); invoke('audio_play').catch(() => {}); V.cplaying = true; V.ctAt = performance.now(); } }
   });
   window.addEventListener('resize', onResize);
@@ -892,6 +926,9 @@ export function videoKey(e) {
   switch (k) {
     case 'Escape': if (V.pip) setPip(false); else if (V.fs) toggleFs(false); else closeVideo(); break;
     case 'KeyD': toggleDialog(); break;
+    case 'KeyZ': cycleFit(); break;
+    case 'ArrowUp': e.preventDefault(); setVolume(settings.volume + 0.05); showVolToast(); break;
+    case 'ArrowDown': e.preventDefault(); setVolume(settings.volume - 0.05); showVolToast(); break;
     case 'KeyB': setBg(true); break;
     case 'KeyP': setPip(!V.pip); break;
     case 'Space': case 'KeyK': e.preventDefault(); toggleVideo(); break;
@@ -1172,4 +1209,30 @@ function flowDo(n) {
     case 'RESUME': closeVideo(); if (curTrack()) engine.play(); break;
     default: break;
   }
+}
+
+
+// ================= Громкость и масштаб (1.27.1) =================
+
+let volSeen = -1;
+function syncVolUi() {
+  const v = settings.muted ? 0 : settings.volume;
+  if (v === volSeen) return;
+  volSeen = v;
+  const el = $('#vid-vol');
+  if (el) el.style.setProperty('--p', v);
+  const b = $('#vid-mute');
+  if (b) b.innerHTML = v === 0 ? I.mute : v < 0.45 ? I.volumeLow : I.volume;
+}
+
+function showVolToast() { toast(`Громкость ${Math.round((settings.muted ? 0 : settings.volume) * 100)} %`, 700); }
+
+const FITS = ['contain', 'cover', 'fill'];
+function cycleFit() {
+  settings.videoFit = FITS[(FITS.indexOf(settings.videoFit || 'contain') + 1) % FITS.length];
+  saveSettings();
+  const el = $('#vid');
+  if (el) el.dataset.fit = settings.videoFit;
+  toast({ contain: 'Масштаб: вписать целиком', cover: 'Масштаб: заполнить экран (края обрезаны)', fill: 'Масштаб: растянуть на весь экран' }[settings.videoFit], 1400);
+  placeGlow();
 }

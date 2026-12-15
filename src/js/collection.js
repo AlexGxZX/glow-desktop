@@ -104,13 +104,14 @@ export async function handleDrop(paths) {
  * Файлы из Проводника (двойной щелчок, «Открыть с помощью», 1.25.2): сразу играют, как в обычном плеере.
  * Плейлисты .m3u импортируются.
  */
-export async function openFiles(paths) {
+export async function openFiles(paths, { cold = false } = {}) {
   if (!paths || !paths.length) return;
   const lists = paths.filter((p) => /\.m3u8?$/i.test(p));
   if (lists.length) await importM3u(lists);
   let rest = paths.filter((p) => !/\.m3u8?$/i.test(p));
   const vids = rest.filter(isVideoPath);
-  if (vids.length) { openVideo(vids[0]); rest = rest.filter((p) => !isVideoPath(p)); }
+  // 1.27.1: видео из Проводника — отдельный плеер: после него Glow закрывается или сворачивается.
+  if (vids.length) { openVideo(vids[0], { standalone: cold ? 'cold' : 'warm' }); rest = rest.filter((p) => !isVideoPath(p)); }
   if (!rest.length) return;
   let tracks = await invoke('read_tracks', { paths: rest }).catch(() => []);
   tracks = (tracks || []).map((t) => S.byPath.get(t.path) || t);

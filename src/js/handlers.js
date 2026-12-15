@@ -164,6 +164,7 @@ export function bindUi() {
   $('#b-eq').onclick = openEq;
   $('#b-lyrics').onclick = () => { if (curTrack()) openNow('lyrics'); };
   $('#b-mute').onclick = () => { settings.muted = !settings.muted; engine.setMuted(settings.muted); saveSettings(); updateButtons(); };
+  $('#n-mute').onclick = () => $('#b-mute').click();
   $('#b-timer').onclick = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     const left = S.sleep && S.sleep.at ? `<div class="mi-stars">Осталось ${fmt((S.sleep.at - Date.now()) / 1000)}</div><div class="mi-sep"></div>` : '';
@@ -181,6 +182,7 @@ export function bindUi() {
     onCommit: (p) => engine.seek(p * engine.duration),
   });
   makeSlider($('#volume'), { onInput: setVolume, wheel: (d) => setVolume(settings.volume + d * 0.05) });
+  makeSlider($('#n-volume'), { onInput: setVolume, wheel: (d) => setVolume(settings.volume + d * 0.05) });
   $('#playerbar').addEventListener('wheel', (e) => {
     if (e.target.closest('#volume')) return;
     if (e.target.closest('.pb-right')) { e.preventDefault(); setVolume(settings.volume + (e.deltaY < 0 ? 0.05 : -0.05)); }

@@ -338,6 +338,9 @@ export function updateButtons() {
   $('#b-timer').classList.toggle('on', !!S.sleep);
   $('#b-eq').classList.toggle('on', eqActive(settings.eq));
   $('#volume').style.setProperty('--p', settings.muted ? 0 : settings.volume);
+  const nv = $('#n-volume');
+  if (nv) nv.style.setProperty('--p', settings.muted ? 0 : settings.volume);
+  if ($('#n-mute')) setIcon($('#n-mute'), settings.muted || settings.volume === 0 ? 'mute' : settings.volume < 0.45 ? 'volumeLow' : 'volume');
 }
 
 // ---------- Волна трека в полосе перемотки (1.22) ----------
