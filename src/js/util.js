@@ -14,7 +14,7 @@ export const LANG = (() => {
 })();
 export const LOCALE = LANG === 'en' ? 'en-US' : 'ru-RU';
 /** Версия приложения — держать в одном месте с tauri.conf.json и Cargo.toml. */
-export const APP_VERSION = '1.28.3';
+export const APP_VERSION = '1.28.4';
 export const invoke = (cmd, args) => (TAURI ? TAURI.core.invoke(cmd, args) : Promise.reject(new Error('Glow запущен не в приложении')));
 export const fileSrc = (p) => (TAURI ? TAURI.core.convertFileSrc(p, 'stream') : p);
 export const $ = (s, r = document) => r.querySelector(s);
@@ -31,7 +31,13 @@ export function fmt(sec) {
   const s = Math.floor(sec), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
-export function fmtLong(sec) {
+export function fmtLong(sec, withSec = false) {
+  if (withSec) {
+    // 1.28.4: длина папок и списков с секундами, как в Glow на телефоне.
+    const t = Math.max(0, Math.round(sec || 0)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
+    const [uh, um, us] = LANG === 'en' ? ['h', 'min', 's'] : ['ч', 'мин', 'с'];
+    return h ? `${h} ${uh} ${m} ${um} ${x} ${us}` : m ? `${m} ${um} ${x} ${us}` : `${x} ${us}`;
+  }
   const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
   if (LANG === 'en') return h ? `${h} h ${m} min` : `${m} min`;
   return h ? `${h} ч ${m} мин` : `${m} мин`;

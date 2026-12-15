@@ -77,6 +77,7 @@ export function applyVisualSettings() {
   visuals.preset = settings.partPreset || 'style';
   visuals.partMul = (settings.partCount || 1) * (QUALITY_PARTS[settings.quality] || 1);
   setLavaQuality(settings.quality || 'medium');
+  visuals.setQuality(settings.quality || 'medium');
   visuals.engine.setBeatSensitivity(settings.beatSens ?? 0.3);
   visuals.coverStrength = settings.coverStrength ?? 0.5;
   visuals.ringStrength = settings.ringStrength ?? 0.5;
@@ -212,7 +213,7 @@ export function viewHead({ title, metaText, cover, round = false, actions = true
 
 export function listMeta(list) {
   const d = list.reduce((s, t) => s + (t.duration || 0), 0);
-  return `${tracksWord(list.length)} · ${fmtLong(d)}`;
+  return `${tracksWord(list.length)} · ${fmtLong(d, true)}`;
 }
 
 export const folderName = (p) => String(p).split(/[\\/]/).filter(Boolean).pop() || p;
@@ -242,7 +243,7 @@ export function folderCard(f) {
   const parent = f.path.replace(/[\\/][^\\/]*[\\/]?$/, '');
   return `<div class="card" data-go="folder" data-key="${esc(f.path)}" title="${esc(f.path)}">
     <div class="card-art">${folderArt(f)}<button class="card-play" data-cmd="play-folder" data-key="${esc(f.path)}">${I.play}</button></div>
-    <div class="card-title">${esc(folderName(f.path))}</div><div class="card-sub">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f))} · ${esc(folderName(parent))}</div></div>`;
+    <div class="card-title">${esc(folderName(f.path))}</div><div class="card-sub">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f), true)} · ${esc(folderName(parent))}</div></div>`;
 }
 
 export function folderMenu(path, x, y) {
@@ -296,4 +297,3 @@ export function artistCard(r) {
 export function emptyHtml(icon, title, text, button = '') {
   return `<div class="empty"><div class="big-ico">${I[icon]}</div><div class="heading">${esc(title)}</div><div>${text}</div>${button}</div>`;
 }
-

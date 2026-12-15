@@ -84,9 +84,18 @@ export class Visuals {
     new ResizeObserver(() => this._resize()).observe(canvas);
   }
 
+  /** 1.28.4: холст частиц и сцен на весь экран — его разрешение по «Качеству графики». */
+  setQuality(q) {
+    if (q === this.quality) return;
+    this.quality = q;
+    this._resize();
+  }
+
   _resize() {
     const r = this.cv.getBoundingClientRect();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const full = Math.min(2, window.devicePixelRatio || 1);
+    // Высокое — во всё разрешение экрана, среднее — не больше 1 точки на пиксель интерфейса, низкое — ¾.
+    const dpr = this.quality === 'high' ? full : this.quality === 'low' ? Math.min(full, 0.75) : Math.min(full, 1);
     this.w = r.width; this.h = r.height;
     this.cv.width = Math.max(1, Math.round(r.width * dpr));
     this.cv.height = Math.max(1, Math.round(r.height * dpr));

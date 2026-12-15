@@ -833,14 +833,16 @@ function bindScreen() {
     const size = `<div class="mi-sep"></div><div class="mi-row">Размер ${['s', 'm', 'l'].map((k) => `<button class="chip${settings.videoSubSize === k ? ' on' : ''}" data-m="size:${k}">${{ s: 'S', m: 'M', l: 'L' }[k]}</button>`).join('')}</div>`;
     const al = settings.videoAutoLang || '';
     const auto = `<button class="mi" data-m="auto">${V.auto ? I.check : '<span class="mi-ico"></span>'}<span class="grow">Автосубтитры — распознать речь</span></button>`
-      + `<div class="mi-row">Язык речи ${[['', 'Авто'], ['ru', 'RU'], ['en', 'EN']].map(([k, n]) => `<button class="chip${al === k ? ' on' : ''}" data-m="alang:${k}">${n}</button>`).join('')}</div><div class="mi-sep"></div>`;
+      + `<div class="mi-row">Язык речи ${[['', 'Авто'], ['ru', 'RU'], ['en', 'EN']].map(([k, n]) => `<button class="chip${al === k ? ' on' : ''}" data-m="alang:${k}">${n}</button>`).join('')}</div>`
+      + `<div class="mi-row">Модель ${['fast', 'best'].map((k) => `<button class="chip${(settings.asrModel || 'fast') === k ? ' on' : ''}" data-m="amodel:${k}">${MODEL_NAMES[k]}</button>`).join('')}</div><div class="mi-sep"></div>`;
     showMenu(`<button class="mi" data-m="off">${V.sub || V.auto ? '<span class="mi-ico"></span>' : I.check}Выключены</button>` + auto
       + list.map((s, i) => `<button class="mi" data-m="${i}">${s === V.sub ? I.check : '<span class="mi-ico"></span>'}<span class="grow">${esc([langName(s.lang) || (s.src.startsWith('file:') ? s.name : `Субтитры ${i + 1}`), s.forced ? 'только надписи' : '', s.src.startsWith('file:') ? '' : s.name].filter(Boolean).join(' — '))}</span><span class="caption">${esc(s.codec)}</span></button>`).join('')
       + (list.length > 1 ? `<div class="mi-sep"></div><div class="mi-row caption">Вторая строка — перевод</div>`
         + `<button class="mi" data-m="tr:off">${V.sub2 ? '<span class="mi-ico"></span>' : I.check}Без перевода</button>`
         + list.map((s, i) => `<button class="mi" data-m="tr:${i}">${s === V.sub2 ? I.check : '<span class="mi-ico"></span>'}<span class="grow">${esc(langName(s.lang) || s.name || `Субтитры ${i + 1}`)}</span></button>`).join('') : '')
-      + size, r.left, r.top - 140 - (list.length + 1) * 34 - (list.length > 1 ? (list.length + 2) * 34 : 0), (m) => {
+      + size, r.left, r.top - 174 - (list.length + 1) * 34 - (list.length > 1 ? (list.length + 2) * 34 : 0), (m) => {
       if (m === 'auto') { if (V.auto) { setSub(null); } else startAuto(vtime(), true); }
+      else if (m.startsWith('amodel:')) chooseModel(m.slice(7));
       else if (m.startsWith('alang:')) { settings.videoAutoLang = m.slice(6); saveSettings(); if (V.auto) { autoCache.delete(V.item.path); V.auto.cues = []; V.cues = []; runAuto(Math.max(0, vtime() - 1)); } }
       else if (m === 'tr:off') setSub2(null);
       else if (m.startsWith('tr:')) setSub2(list[+m.slice(3)]);
@@ -1316,11 +1318,13 @@ function cycleFit() {
 const MODEL_NAMES = { fast: 'Быстрая', best: 'Точная' };
 
 /** Скачать модель распознавания: окно с выбором и прогрессом. id или null. */
-async function pickModel() {
-  const list = await invoke('asr_models').catch(() => []);
-  const have = list.find((m) => m.have && m.id === settings.asrModel) || list.find((m) => m.have);
+/** Модель для распознавания; `want` — именно эта (не скачана — предложит скачать только её). */
+async function pickModel(want = null) {
+  let list = await invoke('asr_models').catch(() => []);
+  const have = want ? list.find((m) => m.have && m.id === want) : list.find((m) => m.have && m.id === settings.asrModel) || list.find((m) => m.have);
   if (have) return have.id;
   if (!list.length) { toast('Автосубтитры в этой сборке недоступны'); return null; }
+  if (want) list = list.filter((m) => m.id === want);
   return new Promise((resolve) => {
     let done = false;
     const m = openModal(`<div class="modal-head"><div class="heading">Автосубтитры</div></div>
@@ -1346,6 +1350,17 @@ async function pickModel() {
       }
     });
   });
+}
+
+/** 1.28.3: смена модели из меню субтитров (скачанная раньше больше не держит выбор навсегда). */
+async function chooseModel(id) {
+  if (id === (settings.asrModel || 'fast') && !V.auto) { settings.asrModel = id; saveSettings(); return; }
+  const model = await pickModel(id);
+  if (!model) return;
+  settings.asrModel = model;
+  saveSettings();
+  toast(model === 'best' ? 'Автосубтитры: точная модель' : 'Автосубтитры: быстрая модель', 1600);
+  if (V.auto && V.item) { autoCache.delete(V.item.path); V.auto.cues = []; V.cues = []; V.auto.fails = 0; runAuto(Math.max(0, vtime() - 1)); }
 }
 
 async function startAuto(at, remember) {
