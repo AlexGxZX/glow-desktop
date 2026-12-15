@@ -526,3 +526,11 @@ export function setlistCue(item, chapters) {
   });
   return out;
 }
+
+// ---------- Видео 1.28: автосубтитры ----------
+
+/** Новые фразы распознавания за [from, to): старые фразы в этом отрезке заменяются. */
+export function mergeCues(old, add, from, to) {
+  const keep = (old || []).filter((c) => c.s < from - 0.01 || c.s >= to);
+  return keep.concat((add || []).filter((c) => c && c.text && c.e > c.s)).sort((a, b) => a.s - b.s);
+}

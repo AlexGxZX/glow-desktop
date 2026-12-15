@@ -1,7 +1,8 @@
 // Видео (1.26): выбор звуковой дорожки и субтитров по запомненному языку, поиск субтитра по времени.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cueAt, findClip, langKey, pickAudio, pickSub, setlistCue } from '../../src/js/pure.js';
+import { cueAt, findClip, langKey, mergeCues, pickAudio, pickSub, setlistCue } from '../../src/js/pure.js';
+import { needUpscale } from '../../src/js/vupscale.js';
 
 test('коды языков сводятся к двум буквам', () => {
   assert.equal(langKey('rus'), 'ru');
@@ -53,4 +54,18 @@ test('сетлист концерта по главам → CUE (1.27)', () => {
   assert.match(cue, /^PERFORMER "Muse"\r\nTITLE "Live at Rome"\r\nFILE "rome.mkv" WAVE/);
   assert.match(cue, /TRACK 01 AUDIO\r\n {4}TITLE "Intro"[\s\S]*INDEX 01 00:00:00/);
   assert.match(cue, /TITLE "Uprising 'live'"[\s\S]*INDEX 01 01:35:38/);
+});
+
+test('автосубтитры: новые фразы заменяют старые в своём отрезке (1.28)', () => {
+  const old = [{ s: 1, e: 2, text: 'a' }, { s: 31, e: 32, text: 'b' }, { s: 61, e: 62, text: 'c' }];
+  const m = mergeCues(old, [{ s: 33, e: 35, text: 'B' }, { s: 40, e: 40, text: 'пусто' }], 30, 60);
+  assert.deepEqual(m.map((c) => c.text), ['a', 'B', 'c']);
+  assert.equal(cueAt(m, 34), 'B');
+});
+
+test('улучшение картинки включается, только когда кадр меньше экрана (1.28)', () => {
+  assert.equal(needUpscale(640, 360, 1920, 1080), true);
+  assert.equal(needUpscale(1920, 1080, 1920, 1080), false);
+  assert.equal(needUpscale(1920, 1080, 1280, 720), false);
+  assert.equal(needUpscale(0, 0, 1920, 1080), false);
 });

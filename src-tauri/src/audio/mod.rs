@@ -1178,3 +1178,38 @@ impl Info {
         self.bits
     }
 }
+
+/// Звук файла моно с частотой `rate_out` от `start` секунд, кусками (1.28, распознавание речи).
+/// `f` получает кусок и позицию его начала в секундах; false — хватит.
+pub fn pcm_mono(
+    path: &str,
+    start: f64,
+    rate_out: u32,
+    mut f: impl FnMut(Vec<f32>, f64) -> bool,
+) -> Result<(), String> {
+    let mut src = decode::open(Path::new(path))?;
+    let sr = src.rate();
+    if start > 0.0 {
+        src.seek((start * sr as f64) as u64)?;
+    }
+    let mut rs = Rs::new(sr, rate_out);
+    let mut at = start.max(0.0);
+    loop {
+        let st = match src.next_block()? {
+            Some(block) => rs.process(&decode::to_stereo(&block, src.channels())),
+            None => rs.flush(),
+        };
+        let done = st.is_empty();
+        if !done {
+            let mono: Vec<f32> = st.chunks_exact(2).map(|c| (c[0] + c[1]) * 0.5).collect();
+            let n = mono.len();
+            if !f(mono, at) {
+                return Ok(());
+            }
+            at += n as f64 / rate_out as f64;
+        }
+        if done {
+            return Ok(());
+        }
+    }
+}

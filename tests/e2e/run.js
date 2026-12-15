@@ -564,6 +564,21 @@ await scenario('видео: раздел, экран, субтитры, A–B, �
   check((await pg.$$('#vid-marks i')).length === 1, 'нет отметки главы');
   const lit = await pg.evaluate(() => { const c = document.querySelector('#vid-glow'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s; });
   check(lit > 0, 'свечение вокруг кадра не рисуется');
+  // 1.28: маленький кадр (160×90) увеличивается на видеокарте, картинка не перевёрнута.
+  await pg.waitForFunction(() => document.querySelector('#vid').classList.contains('up-on'), null, { timeout: 3000 }).catch(() => {});
+  const up = await pg.evaluate(() => {
+    const v = document.querySelector('#vid-v'), u = document.querySelector('#vid-up');
+    if (!document.querySelector('#vid').classList.contains('up-on')) return { on: false };
+    const half = (src) => { const c = document.createElement('canvas'); c.width = 32; c.height = 18; const g = c.getContext('2d'); g.drawImage(src, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data; let top = 0, bot = 0; for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) { const i = (y * 32 + x) * 4, l = d[i] + d[i + 1] + d[i + 2]; if (y < 9) top += l; else bot += l; } return { top, bot }; };
+    v.pause(); u.width; // кадр стоит
+    return { on: true, v: half(v), u: half(u), w: u.width };
+  });
+  check(up.on, 'улучшение картинки не включилось для маленького видео');
+  if (up.on) {
+    check(up.u.top + up.u.bot > 0, 'апскейл рисует чёрный кадр');
+    check(Math.sign(up.u.top - up.u.bot) === Math.sign(up.v.top - up.v.bot) || Math.abs(up.v.top - up.v.bot) < 2000, 'апскейл перевернул картинку');
+  }
+  await pg.evaluate(() => document.querySelector('#vid-v').play());
   await pg.keyboard.press('KeyA');
   await sleep(500);
   await pg.keyboard.press('KeyA');

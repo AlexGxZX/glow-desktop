@@ -9,7 +9,9 @@
 // концерт по главам → альбом (CUE), клип к треку, передача на телефон, правила Flow для видео.
 
 import { I } from './icons.js';
-import { cueAt, findClip, langKey, pickAudio, pickSub, setlistCue } from './pure.js';
+import { cueAt, findClip, langKey, mergeCues, pickAudio, pickSub, setlistCue } from './pure.js';
+import { Upscaler, needUpscale } from './vupscale.js';
+import { openModal } from './dialogs.js';
 import { simulate } from './flowgraph.js';
 import { showMenu } from './dialogs.js';
 import { LS, S, engine, saveSettings, settings, curTrack } from './state.js';
@@ -44,7 +46,11 @@ const V = {
   clip: false, // открыт как клип к треку: после него музыка продолжится с того же места
   standalone: '', // 1.27.1: открыт из Проводника — 'cold' (Glow запущен ради видео) или 'warm'
   jumpAt: 0, waitT: 0, // подстройка картинки: последняя перемотка кадра, ожидание кадров
+  auto: null, // 1.28: автосубтитры {gen, from, to, busy, cues}
+  up: null, upOn: false, upT: -1, upW: 0, upH: 0, // 1.28: улучшение картинки
 };
+/** Автосубтитры за сеанс: путь → фразы (повторно не распознаём). */
+const autoCache = new Map();
 let vidSeq = 0;
 /** Звук «впереди» картинки: ядро сообщает позицию отданных устройству сэмплов. */
 const LATENCY = 0.05;
@@ -201,6 +207,7 @@ function screenHtml(item) {
     <canvas class="vid-glow" id="vid-glow" width="64" height="36" aria-hidden="true"></canvas>
     <div class="vid-stage" id="vid-stage">
       <video id="vid-v" crossorigin="anonymous" playsinline preload="auto"></video>
+      <canvas class="vid-up" id="vid-up" aria-hidden="true"></canvas>
       <div class="vid-subs" id="vid-subs" aria-live="off" data-noi18n></div>
       <div class="vid-msg hidden" id="vid-msg"></div>
     </div>
@@ -252,7 +259,7 @@ export async function openVideo(path, { start: startAt = null, clip = false, sta
   const item = (V.list || []).find((x) => x.path === path) || { path, name: String(path).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), folder: '' };
   V.open = true; V.item = item; V.info = null; V.audio = null; V.sub = null; V.cues = []; V.cueAt = -1; V.chapters = [];
   V.a = V.b = null; V.rate = 1; V.wave = null; V.stall = false; V.want = false; V.mode = 'web'; V.id = 0; V.ct = 0; V.cplaying = false;
-  V.bg = false; V.pip = false; V.sub2 = null; V.cues2 = []; V.clip = clip; V.standalone = standalone; V.jumpAt = 0;
+  V.bg = false; V.pip = false; V.sub2 = null; V.cues2 = []; V.clip = clip; V.standalone = standalone; V.jumpAt = 0; V.auto = null; V.up = null; V.upOn = false; V.upT = -1;
   if (store.fromPhone[path]) { delete store.fromPhone[path]; saveStore(); }
   // Музыка встаёт на паузу и вернётся на то же место после видео.
   const t = curTrack();
@@ -287,6 +294,7 @@ export async function openVideo(path, { start: startAt = null, clip = false, sta
   if (!V.open || V.el !== v) return;
   const sub = pickSub(info.subs, settings.videoSubLang);
   if (sub) setSub(sub, false);
+  else if (settings.videoAutoSubs && settings.videoSubLang !== 'off') startAuto(start, false);
   const sub2 = settings.videoSub2Lang ? (info.subs || []).find((x) => x !== sub && langKey(x.lang) === settings.videoSub2Lang) : null;
   if (sub2) setSub2(sub2, false);
   $('#vid-dialog')?.classList.toggle('on', !!settings.videoDialog);
@@ -344,6 +352,8 @@ function badge(codec) {
   const parts = [];
   if (a) parts.push([langName(a.lang), a.codec || codec, chText(a.channels)].filter(Boolean).join(' · '));
   if (V.mode === 'web') parts.push('звук из видео');
+  if (V.upOn && V.el) parts.push(`улучшено ${V.el.videoHeight}p → ${V.upH}p`);
+  if (V.auto) parts.push(V.auto.busy ? 'распознаю речь…' : 'автосубтитры');
   b.textContent = parts.join(' · ');
 }
 
@@ -385,6 +395,7 @@ function seek(t, { exact = true } = {}) {
   if (V.mode === 'core') { V.ct = t; V.ctAt = performance.now(); invoke('audio_seek', { sec: t }).catch(() => {}); }
   V.el.currentTime = t;
   V.cueAt = -1;
+  if (V.auto && (t < V.auto.from - 1 || t > V.auto.to + 3)) runAuto(Math.max(0, t - 1));
   if (!exact) return;
   updateTime(t);
   drawGlow(true);
@@ -459,6 +470,7 @@ async function chooseAudio(a) {
 }
 
 async function setSub(s, remember = true) {
+  stopAuto();
   V.sub = s; V.cues = []; V.cueAt = -1;
   const el = $('#vid-subs');
   el.textContent = ''; el._t = '';
@@ -522,6 +534,7 @@ export function closeVideo(restore = true) {
   if (V.fs) toggleFs(false);
   if (V.pip) setPip(false);
   $('#vid-pill')?.remove();
+  stopAuto();
   const clipAt = vtime(), clipPlay = V.want;
   if (V.mode === 'core') invoke('audio_pause').catch(() => {});
   V.id = 0;
@@ -743,6 +756,8 @@ function loop() {
       }
     }
     if (!v.paused && now - V.glowAt > 66) { V.glowAt = now; drawGlow(); }
+    drawUp();
+    if (V.auto && !V.auto.busy && V.want && v.currentTime > V.auto.to + 2 && now - (V.auto.at || 0) > 3000) runAuto(Math.max(0, v.currentTime - 1));
     if (now - V.saveAt > 5000) { V.saveAt = now; if (V.want) savePos(); }
   };
   V.raf = requestAnimationFrame(tick);
@@ -778,13 +793,15 @@ function bindScreen() {
   $('#vid-more').onclick = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     const items = [
+      `<button class="mi" data-m="up">${settings.videoUpscale !== 'off' ? I.check : '<span class="mi-ico"></span>'}Улучшение картинки (апскейл и резкость)</button>`,
       `<button class="mi" data-m="card">${I.postcard}Открытка из кадра…</button>`,
       `<button class="mi" data-m="card-copy">${I.postcard}Скопировать открытку</button>`,
       V.chapters.length > 1 ? `<button class="mi" data-m="album">${I.album}Сохранить главы как альбом</button>` : '',
       `<button class="mi" data-m="phone">${I.phone}Продолжить на телефоне</button>`,
     ].filter(Boolean);
     showMenu(items.join(''), r.left - 180, r.top - 8 - items.length * 34, (m) => {
-      if (m === 'card') postcard(false);
+      if (m === 'up') toggleUpscale();
+      else if (m === 'card') postcard(false);
       else if (m === 'card-copy') postcard(true);
       else if (m === 'album') saveSetlist();
       else if (m === 'phone') handoff();
@@ -807,15 +824,20 @@ function bindScreen() {
     const list = V.info?.subs || [];
     const r = e.currentTarget.getBoundingClientRect();
     const size = `<div class="mi-sep"></div><div class="mi-row">Размер ${['s', 'm', 'l'].map((k) => `<button class="chip${settings.videoSubSize === k ? ' on' : ''}" data-m="size:${k}">${{ s: 'S', m: 'M', l: 'L' }[k]}</button>`).join('')}</div>`;
-    showMenu(`<button class="mi" data-m="off">${V.sub ? '<span class="mi-ico"></span>' : I.check}Выключены</button>`
+    const al = settings.videoAutoLang || '';
+    const auto = `<button class="mi" data-m="auto">${V.auto ? I.check : '<span class="mi-ico"></span>'}<span class="grow">Автосубтитры — распознать речь</span></button>`
+      + `<div class="mi-row">Язык речи ${[['', 'Авто'], ['ru', 'RU'], ['en', 'EN']].map(([k, n]) => `<button class="chip${al === k ? ' on' : ''}" data-m="alang:${k}">${n}</button>`).join('')}</div><div class="mi-sep"></div>`;
+    showMenu(`<button class="mi" data-m="off">${V.sub || V.auto ? '<span class="mi-ico"></span>' : I.check}Выключены</button>` + auto
       + list.map((s, i) => `<button class="mi" data-m="${i}">${s === V.sub ? I.check : '<span class="mi-ico"></span>'}<span class="grow">${esc([langName(s.lang) || (s.src.startsWith('file:') ? s.name : `Субтитры ${i + 1}`), s.forced ? 'только надписи' : '', s.src.startsWith('file:') ? '' : s.name].filter(Boolean).join(' — '))}</span><span class="caption">${esc(s.codec)}</span></button>`).join('')
       + (list.length > 1 ? `<div class="mi-sep"></div><div class="mi-row caption">Вторая строка — перевод</div>`
         + `<button class="mi" data-m="tr:off">${V.sub2 ? '<span class="mi-ico"></span>' : I.check}Без перевода</button>`
         + list.map((s, i) => `<button class="mi" data-m="tr:${i}">${s === V.sub2 ? I.check : '<span class="mi-ico"></span>'}<span class="grow">${esc(langName(s.lang) || s.name || `Субтитры ${i + 1}`)}</span></button>`).join('') : '')
-      + size, r.left, r.top - 60 - (list.length + 1) * 34 - (list.length > 1 ? (list.length + 2) * 34 : 0), (m) => {
-      if (m === 'tr:off') setSub2(null);
+      + size, r.left, r.top - 140 - (list.length + 1) * 34 - (list.length > 1 ? (list.length + 2) * 34 : 0), (m) => {
+      if (m === 'auto') { if (V.auto) { setSub(null); } else startAuto(vtime(), true); }
+      else if (m.startsWith('alang:')) { settings.videoAutoLang = m.slice(6); saveSettings(); if (V.auto) { autoCache.delete(V.item.path); V.auto.cues = []; V.cues = []; runAuto(Math.max(0, vtime() - 1)); } }
+      else if (m === 'tr:off') setSub2(null);
       else if (m.startsWith('tr:')) setSub2(list[+m.slice(3)]);
-      else if (m === 'off') setSub(null);
+      else if (m === 'off') { setSub(null); if (settings.videoAutoSubs) { settings.videoAutoSubs = false; saveSettings(); } }
       else if (m.startsWith('size:')) { settings.videoSubSize = m.slice(5); saveSettings(); $('#vid').dataset.subsize = settings.videoSubSize; }
       else setSub(list[+m]);
     });
@@ -898,6 +920,30 @@ function onResize() {
 }
 
 if (TAURI && TAURI.event) {
+  TAURI.event.listen('asr-cues', (e) => {
+    const p = e.payload || {};
+    if (!V.open || !V.auto || p.gen !== V.auto.gen) return;
+    const add = (p.cues || []).filter((c) => c.text);
+    const from = add.length ? Math.min(V.auto.to, add[0].s) : V.auto.to;
+    V.auto.cues = mergeCues(V.auto.cues, add, from, p.to || from);
+    V.auto.to = Math.max(V.auto.to, p.to || 0);
+    autoCache.set(V.item.path, V.auto.cues);
+    if (V.auto) V.cues = V.auto.cues;
+  });
+  TAURI.event.listen('asr-state', (e) => {
+    const p = e.payload || {};
+    if (!V.open || !V.auto || p.gen !== V.auto.gen) return;
+    V.auto.busy = !!p.busy;
+    if (p.error) toast(`Автосубтитры: ${p.error}`, 4000);
+    badge('');
+  });
+  TAURI.event.listen('asr-progress', (e) => {
+    const p = e.payload || {};
+    const el = document.getElementById('asr-dl');
+    if (el) el.textContent = p.total ? `${Math.round(p.done / 1048576)} из ${Math.round(p.total / 1048576)} МБ` : `${Math.round(p.done / 1048576)} МБ`;
+    const bar = document.getElementById('asr-bar');
+    if (bar && p.total) bar.style.width = `${(p.done / p.total * 100).toFixed(1)}%`;
+  });
   TAURI.event.listen('audio-time', (e) => {
     const p = e.payload || {};
     if (!V.open || p.id !== V.id || !V.id) return;
@@ -1235,4 +1281,108 @@ function cycleFit() {
   if (el) el.dataset.fit = settings.videoFit;
   toast({ contain: 'Масштаб: вписать целиком', cover: 'Масштаб: заполнить экран (края обрезаны)', fill: 'Масштаб: растянуть на весь экран' }[settings.videoFit], 1400);
   placeGlow();
+}
+
+
+// ================= Автосубтитры (1.28) =================
+
+const MODEL_NAMES = { fast: 'Быстрая', best: 'Точная' };
+
+/** Скачать модель распознавания: окно с выбором и прогрессом. id или null. */
+async function pickModel() {
+  const list = await invoke('asr_models').catch(() => []);
+  const have = list.find((m) => m.have && m.id === settings.asrModel) || list.find((m) => m.have);
+  if (have) return have.id;
+  if (!list.length) { toast('Автосубтитры в этой сборке недоступны'); return null; }
+  return new Promise((resolve) => {
+    let done = false;
+    const m = openModal(`<div class="modal-head"><div class="heading">Автосубтитры</div></div>
+      <div class="muted">Glow распознаёт речь прямо на компьютере, без интернета и без отправки звука куда-либо. Для этого один раз нужно скачать модель распознавания (Whisper, MIT).</div>
+      <div class="asr-pick">${list.map((x) => `<button class="btn${x.id === 'fast' ? ' primary' : ''}" data-model="${x.id}">${MODEL_NAMES[x.id] || x.id} · ${x.mb} МБ</button>`).join('')}</div>
+      <div class="caption">Быстрая успевает на любом ПК. Точная лучше понимает речь, но заметно медленнее на слабом процессоре.</div>
+      <div class="asr-prog hidden" id="asr-prog"><div class="asr-track"><div id="asr-bar"></div></div><span class="caption" id="asr-dl">Начинаю…</span></div>`,
+    { onClose: () => { if (!done) resolve(null); } });
+    m.el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-model]');
+      if (!b || m.el.dataset.busy) return;
+      m.el.dataset.busy = '1';
+      for (const x of m.el.querySelectorAll('[data-model]')) x.disabled = true;
+      m.el.querySelector('#asr-prog').classList.remove('hidden');
+      try {
+        await invoke('asr_download', { id: b.dataset.model });
+        settings.asrModel = b.dataset.model; saveSettings();
+        done = true; m.close(); resolve(b.dataset.model);
+      } catch (err) {
+        toast(String(err), 5000);
+        delete m.el.dataset.busy;
+        for (const x of m.el.querySelectorAll('[data-model]')) x.disabled = false;
+      }
+    });
+  });
+}
+
+async function startAuto(at, remember) {
+  if (!V.open || !V.item) return;
+  const item = V.item;
+  const model = await pickModel();
+  if (!model || !V.open || V.item !== item) return;
+  setSub(null, false);
+  if (remember) { settings.videoAutoSubs = true; saveSettings(); }
+  settings.asrModel = model;
+  V.auto = { gen: 0, from: at, to: at, busy: true, cues: autoCache.get(item.path) || [] };
+  V.cues = V.auto.cues;
+  $('#vid-cc')?.classList.add('on');
+  if (remember) toast('Автосубтитры: первые фразы появятся через несколько секунд', 2600);
+  runAuto(Math.max(0, at - 1));
+}
+
+async function runAuto(at) {
+  if (!V.auto || !TAURI) return;
+  const a = V.auto;
+  a.from = at; a.to = at; a.busy = true; a.at = performance.now();
+  const start = at;
+  try {
+    a.gen = await invoke('asr_start', { path: corePath(), start, model: settings.asrModel || 'fast', lang: settings.videoAutoLang || '' });
+  } catch (e) { toast(`Автосубтитры: ${e}`, 4000); stopAuto(); }
+  badge('');
+}
+
+function stopAuto() {
+  if (!V.auto) return;
+  V.auto = null;
+  if (TAURI) invoke('asr_stop').catch(() => {});
+  badge('');
+}
+
+// ================= Улучшение картинки (1.28) =================
+
+function toggleUpscale() {
+  settings.videoUpscale = settings.videoUpscale === 'off' ? 'auto' : 'off';
+  saveSettings();
+  toast(settings.videoUpscale === 'off' ? 'Улучшение картинки выключено' : 'Улучшение картинки: маленькие видео увеличиваются до размера экрана с резкостью', 2200);
+  V.upT = -1;
+}
+
+/** Кадр через апскейлер, если кадр меньше места на экране. Иначе — обычный видеоэлемент. */
+function drawUp() {
+  const v = V.el, cv = $('#vid-up'), root = $('#vid');
+  if (!v || !cv || !root) return;
+  const r = videoRect();
+  const dpr = devicePixelRatio || 1;
+  const k = Math.min(1, 3840 / Math.max(1, r ? r.w * dpr : 1), 2160 / Math.max(1, r ? r.h * dpr : 1));
+  const w = r ? Math.round(r.w * dpr * k) : 0, h = r ? Math.round(r.h * dpr * k) : 0;
+  const want = settings.videoUpscale !== 'off' && !V.bg && v.readyState >= 2 && r && needUpscale(v.videoWidth, v.videoHeight, w, h);
+  if (!want) { if (V.upOn) { V.upOn = false; root.classList.remove('up-on'); badge(''); } return; }
+  if (!V.up) { V.up = new Upscaler(cv); V.up.sharp = 0.85; if (!V.up.ok) { settings.videoUpscale = 'off'; return; } }
+  if (!V.up.ok) { if (V.upOn) { V.upOn = false; root.classList.remove('up-on'); } return; }
+  const t = v.currentTime;
+  if (t === V.upT && w === V.upW && h === V.upH && V.upOn) return;
+  if (!V.up.draw(v, w, h)) { root.classList.remove('up-on'); V.upOn = false; return; }
+  V.upT = t;
+  if (w !== V.upW || h !== V.upH || !V.upOn) {
+    V.upW = w; V.upH = h;
+    Object.assign(cv.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    if (!V.upOn) { V.upOn = true; root.classList.add('up-on'); }
+    badge('');
+  }
 }

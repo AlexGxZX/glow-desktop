@@ -42,7 +42,7 @@ export const DEFAULTS = {
   // Glow Flow (1.20): схемы из узлов для телефона (.glowflow v2).
   flow: null,
   // Видео (1.26): свечение вокруг кадра, запомненные языки звука и субтитров, размер субтитров.
-  videoGlow: 'strong', videoAudioLang: '', videoSubLang: '', videoSubSize: 'm', videoSub2Lang: '', videoDialog: false,
+  videoGlow: 'strong', videoAudioLang: '', videoSubLang: '', videoSubSize: 'm', videoSub2Lang: '', videoDialog: false, videoFit: 'contain', videoUpscale: 'auto', videoAutoSubs: false, videoAutoLang: '', asrModel: '',
 };
 export const settings = Object.assign({}, DEFAULTS, LS.get('settings', {}));
 settings.eq = Object.assign({}, DEFAULTS.eq, settings.eq || {});

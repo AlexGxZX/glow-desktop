@@ -26,6 +26,7 @@ use tauri::http::{Request, Response};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
+mod asr;
 mod audio;
 mod cue;
 mod desktop;
@@ -1677,6 +1678,11 @@ pub fn run() {
             video::video_subs,
             video::video_save_cue,
             video::save_image,
+            asr::asr_models,
+            asr::asr_download,
+            asr::asr_delete,
+            asr::asr_start,
+            asr::asr_stop,
             win_fullscreen,
             win_pip
         ])

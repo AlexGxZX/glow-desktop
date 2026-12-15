@@ -1,0 +1,298 @@
+//! Автосубтитры (1.28): распознавание речи на самом ПК (whisper.cpp), без интернета.
+//!
+//! Модель скачивается один раз по кнопке в папку данных Glow (`models/`). Звук видео
+//! декодирует ядро (та же дорожка, что играет), распознаётся кусками по 30 с впереди
+//! места просмотра; готовые фразы уходят в окно событием `asr-cues`.
+
+use std::fs;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::json;
+use tauri::{AppHandle, Emitter};
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+
+/// (id, файл, примерный размер МБ). Модели whisper.cpp (MIT) с Hugging Face.
+const MODELS: &[(&str, &str, u32)] = &[
+    ("fast", "ggml-small-q5_1.bin", 190),
+    ("best", "ggml-large-v3-turbo-q5_0.bin", 574),
+];
+const BASE_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
+const RATE: u32 = 16_000;
+const CHUNK: usize = RATE as usize * 30;
+
+/// Поколение распознавания: новый запуск или стоп — старый поток бросает работу.
+static GEN: AtomicU32 = AtomicU32::new(0);
+static DOWNLOADING: AtomicU32 = AtomicU32::new(0);
+/// Загруженная модель (путь, контекст) — повторно не грузим.
+static CTX: Mutex<Option<(String, WhisperContext)>> = Mutex::new(None);
+
+fn models_dir(app: &AppHandle) -> PathBuf {
+    let d = crate::data_dir(app).join("models");
+    let _ = fs::create_dir_all(&d);
+    d
+}
+
+fn model_file(id: &str) -> Option<&'static str> {
+    MODELS.iter().find(|m| m.0 == id).map(|m| m.1)
+}
+
+#[derive(Serialize)]
+pub struct ModelInfo {
+    id: &'static str,
+    have: bool,
+    mb: u32,
+}
+
+#[tauri::command]
+pub fn asr_models(app: AppHandle) -> Vec<ModelInfo> {
+    let dir = models_dir(&app);
+    MODELS
+        .iter()
+        .map(|(id, file, mb)| ModelInfo {
+            id,
+            have: dir.join(file).is_file(),
+            mb: *mb,
+        })
+        .collect()
+}
+
+/// Скачать модель (событие `asr-progress` {id, done, total}). Только по нажатию.
+#[tauri::command]
+pub async fn asr_download(app: AppHandle, id: String) -> Result<(), String> {
+    let file = model_file(&id).ok_or("нет такой модели")?;
+    if DOWNLOADING.swap(1, Ordering::SeqCst) == 1 {
+        return Err("модель уже скачивается".into());
+    }
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        let dir = models_dir(&app);
+        let part = dir.join(format!("{file}.part"));
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(60))
+            .build();
+        let resp = agent
+            .get(&format!("{BASE_URL}{file}"))
+            .call()
+            .map_err(|e| format!("не удалось скачать модель: {e}"))?;
+        let total: u64 = resp
+            .header("Content-Length")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let mut r = resp.into_reader();
+        let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
+        let mut buf = vec![0u8; 1 << 16];
+        let (mut done, mut last) = (0u64, 0u64);
+        loop {
+            let n = r.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            done += n as u64;
+            if done - last > 2 << 20 {
+                last = done;
+                let _ = app.emit(
+                    "asr-progress",
+                    json!({ "id": id, "done": done, "total": total }),
+                );
+            }
+        }
+        drop(out);
+        if total > 0 && done != total {
+            let _ = fs::remove_file(&part);
+            return Err("модель скачалась не до конца — попробуй ещё раз".to_string());
+        }
+        fs::rename(&part, dir.join(file)).map_err(|e| e.to_string())?;
+        let _ = app.emit(
+            "asr-progress",
+            json!({ "id": id, "done": done, "total": done }),
+        );
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    DOWNLOADING.store(0, Ordering::SeqCst);
+    res
+}
+
+#[tauri::command]
+pub fn asr_delete(app: AppHandle, id: String) -> Result<(), String> {
+    let file = model_file(&id).ok_or("нет такой модели")?;
+    let p = models_dir(&app).join(file);
+    if let Ok(mut c) = CTX.lock() {
+        if c.as_ref().map_or(false, |(k, _)| *k == p.to_string_lossy()) {
+            *c = None;
+        }
+    }
+    fs::remove_file(p).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn asr_stop() {
+    GEN.fetch_add(1, Ordering::SeqCst);
+}
+
+#[derive(Serialize, Clone)]
+struct Cue {
+    s: f64,
+    e: f64,
+    text: String,
+}
+
+/// Частые «галлюцинации» whisper на тишине и музыке.
+fn junk(s: &str) -> bool {
+    let l = s.to_lowercase();
+    let t = l.trim_matches(|c: char| !c.is_alphanumeric());
+    t.is_empty()
+        || [
+            "dimatorzok",
+            "субтитры сделал",
+            "субтитры создавал",
+            "редактор субтитров",
+            "продолжение следует",
+            "спасибо за просмотр",
+            "подписывайтесь на канал",
+            "thanks for watching",
+            "please subscribe",
+        ]
+        .iter()
+        .any(|j| l.contains(j))
+}
+
+/// Распознать звук `path` (путь как у ядра, с дорожкой) от `start` секунд.
+/// Возвращает поколение — оно приходит в событиях `asr-cues` и `asr-state`.
+#[tauri::command]
+pub fn asr_start(
+    app: AppHandle,
+    path: String,
+    start: f64,
+    model: String,
+    lang: String,
+) -> Result<u32, String> {
+    let file = model_file(&model).ok_or("нет такой модели")?;
+    let mpath = models_dir(&app).join(file);
+    if !mpath.is_file() {
+        return Err("модель не скачана".into());
+    }
+    let run_id = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::Builder::new()
+        .name("glow-asr".into())
+        .spawn(move || {
+            let alive = move || GEN.load(Ordering::SeqCst) == run_id;
+            let state_ev = |at: f64, busy: bool, err: Option<String>| {
+                let _ = app.emit(
+                    "asr-state",
+                    json!({ "gen": run_id, "at": at, "busy": busy, "error": err }),
+                );
+            };
+            let key = mpath.to_string_lossy().into_owned();
+            let mut guard = match CTX.lock() {
+                Ok(g) => g,
+                Err(p) => p.into_inner(),
+            };
+            if guard.as_ref().map_or(true, |(k, _)| *k != key) {
+                *guard = None;
+                match WhisperContext::new_with_params(&key, WhisperContextParameters::default()) {
+                    Ok(c) => *guard = Some((key.clone(), c)),
+                    Err(e) => {
+                        state_ev(start, false, Some(format!("модель не загрузилась: {e}")));
+                        return;
+                    }
+                }
+            }
+            let ctx = &guard.as_ref().unwrap().1;
+            let mut state = match ctx.create_state() {
+                Ok(s) => s,
+                Err(e) => {
+                    state_ev(start, false, Some(e.to_string()));
+                    return;
+                }
+            };
+            let threads = std::thread::available_parallelism()
+                .map(|n| n.get().saturating_sub(1).clamp(1, 8))
+                .unwrap_or(4) as i32;
+            let mut buf: Vec<f32> = Vec::with_capacity(CHUNK);
+            let mut buf_at = start.max(0.0);
+            let mut run = |pcm: &[f32], at: f64| -> bool {
+                if !alive() {
+                    return false;
+                }
+                state_ev(at, true, None);
+                let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+                p.set_n_threads(threads);
+                p.set_language(Some(if lang.is_empty() {
+                    "auto"
+                } else {
+                    lang.as_str()
+                }));
+                p.set_print_progress(false);
+                p.set_print_realtime(false);
+                p.set_print_special(false);
+                p.set_print_timestamps(false);
+                p.set_no_context(true);
+                p.set_suppress_blank(true);
+                p.set_suppress_nst(true);
+                p.set_abort_callback_safe(move || !alive());
+                if let Err(e) = state.full(p, pcm) {
+                    if alive() {
+                        state_ev(at, false, Some(e.to_string()));
+                    }
+                    return false;
+                }
+                let mut cues = Vec::new();
+                for i in 0..state.full_n_segments() {
+                    let Some(seg) = state.get_segment(i) else {
+                        continue;
+                    };
+                    if seg.no_speech_probability() > 0.6 {
+                        continue;
+                    }
+                    let text = seg
+                        .to_str_lossy()
+                        .map(|s| s.trim().to_string())
+                        .unwrap_or_default();
+                    if junk(&text) {
+                        continue;
+                    }
+                    cues.push(Cue {
+                        s: at + seg.start_timestamp() as f64 / 100.0,
+                        e: at + seg.end_timestamp() as f64 / 100.0,
+                        text,
+                    });
+                }
+                let end = at + pcm.len() as f64 / RATE as f64;
+                let _ = app.emit(
+                    "asr-cues",
+                    json!({ "gen": run_id, "cues": cues, "to": end }),
+                );
+                alive()
+            };
+            let res = crate::audio::pcm_mono(&path, start, RATE, |chunk, at| {
+                if buf.is_empty() {
+                    buf_at = at;
+                }
+                buf.extend_from_slice(&chunk);
+                if buf.len() >= CHUNK {
+                    let ok = run(&buf, buf_at);
+                    buf.clear();
+                    return ok;
+                }
+                alive()
+            });
+            if alive() && !buf.is_empty() {
+                run(&buf, buf_at);
+            }
+            if let Err(e) = res {
+                state_ev(buf_at, false, Some(e));
+            } else if alive() {
+                state_ev(buf_at, false, None);
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(run_id)
+}

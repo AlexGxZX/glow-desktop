@@ -1,0 +1,8 @@
+# Сборка whisper.cpp для автосубтитров (1.28): не под процессор сборочной машины GitHub,
+# а под любой ПК с AVX2 (почти все процессоры с 2013 года).
+[env]
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"

@@ -1985,3 +1985,12 @@ body.vid-pip .vid-vol, body.vid-pip #vid-mute { display: none; }
 .vid[data-fit="fill"] .vid-stage video { object-fit: fill; }
 .vid[data-fit="contain"] #vid-fit { opacity: .75; }
 .vid:not([data-fit="contain"]) #vid-fit { color: rgb(var(--vid-rgb)); }
+
+/* ===== 1.28: улучшение картинки и автосубтитры ===== */
+.vid-up { position: absolute; z-index: 1; display: none; pointer-events: none; }
+.vid.up-on .vid-up { display: block; }
+.vid.up-on #vid-v { opacity: 0; }
+.asr-pick { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0 8px; }
+.asr-prog { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.asr-track { flex: 1; height: 6px; border-radius: 6px; background: rgb(var(--text-rgb) / .12); overflow: hidden; }
+#asr-bar { width: 0; height: 100%; background: var(--accent); transition: width .3s; }
