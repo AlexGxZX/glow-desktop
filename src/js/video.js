@@ -4,13 +4,18 @@
 // Если ядро дорожку не читает (Opus в WebM) или скорость не 1× — звук идёт из самого видео.
 // Свечение вокруг кадра — из цветов картинки, дорожки и субтитры с запоминанием языка,
 // обложка из кадра, A–B, скорость, покадрово, перемотка с превью, главами и волной.
+// 1.27: скорость тоже через ядро (растяжение без смены тона — EQ работает), «Чёткие диалоги»,
+// «Только звук», картинка в картинке, вторая строка субтитров (перевод), открытка из кадра,
+// концерт по главам → альбом (CUE), клип к треку, передача на телефон, правила Flow для видео.
 
 import { I } from './icons.js';
-import { cueAt, langKey, pickAudio, pickSub } from './pure.js';
+import { cueAt, findClip, langKey, pickAudio, pickSub, setlistCue } from './pure.js';
+import { simulate } from './flowgraph.js';
 import { showMenu } from './dialogs.js';
 import { LS, S, engine, saveSettings, settings, curTrack } from './state.js';
 import { coverHtml, emptyHtml, viewHead } from './ui.js';
 import { prepareNext } from './player.js';
+import { scan } from './library.js';
 import { $, LOCALE, TAURI, clamp, esc, fileSrc, fmt, invoke, plural, toast } from './util.js';
 
 const V = {
@@ -33,6 +38,10 @@ const V = {
   music: null, // что играло до видео
   raf: 0, glowAt: 0, accentAt: 0, saveAt: 0, idleT: 0, seeking: false, drag: null, stall: false,
   fs: false,
+  bg: false, // «Только звук»: экран спрятан, звук идёт
+  pip: false, // маленькое окно поверх всех
+  sub2: null, cues2: [], // вторая строка — перевод
+  clip: false, // открыт как клип к треку: после него музыка продолжится с того же места
 };
 let vidSeq = 0;
 /** Звук «впереди» картинки: ядро сообщает позицию отданных устройству сэмплов. */
@@ -43,7 +52,7 @@ let storeObj = null;
 const store = new Proxy({}, { get: (_, k) => {
   if (!storeObj) {
     storeObj = LS.get('videos', {}) || {};
-    for (const x of ['pos', 'covers', 'dur']) if (!storeObj[x] || typeof storeObj[x] !== 'object') storeObj[x] = {};
+    for (const x of ['pos', 'covers', 'dur', 'handoff', 'fromPhone']) if (!storeObj[x] || typeof storeObj[x] !== 'object') storeObj[x] = {};
   }
   return storeObj[k];
 } });
@@ -215,25 +224,31 @@ function screenHtml(item) {
         <button class="icon-btn" id="vid-ff" title="Кадр вперёд (.)">${I.frameFwd}</button>
         <span class="time vid-time" id="vid-time">0:00 / 0:00</span>
         <span class="spacer"></span>
-        <button class="chip vid-chip" id="vid-speed" title="Скорость ([ и ])">1×</button>
+        <button class="chip vid-chip" id="vid-speed" title="Скорость ([ и ]) — звук без смены тона, эквалайзер работает">1×</button>
+        <button class="icon-btn" id="vid-dialog" title="Чёткие диалоги (D)">${I.speech}</button>
         <button class="icon-btn" id="vid-abbtn" title="Повтор A–B (A)">${I.ab}</button>
         <button class="icon-btn hidden" id="vid-chaps" title="Главы">${I.chapters}</button>
         <button class="icon-btn" id="vid-audio" title="Звуковая дорожка">${I.audioTrack}</button>
         <button class="icon-btn" id="vid-cc" title="Субтитры (C)">${I.cc}</button>
         <button class="icon-btn" id="vid-cover" title="Сделать этот кадр обложкой">${I.camera}</button>
         <button class="icon-btn" id="vid-glowbtn" title="Свечение вокруг кадра">${I.sun}</button>
+        <button class="icon-btn" id="vid-bgbtn" title="Только звук (B)">${I.headphones}</button>
+        <button class="icon-btn" id="vid-pipbtn" title="Картинка в картинке (P)">${I.mini}</button>
+        <button class="icon-btn" id="vid-more" title="Ещё">${I.more}</button>
         <button class="icon-btn" id="vid-fs" title="Во весь экран (F)">${I.fullscreen}</button>
       </div>
     </div>
   </section>`;
 }
 
-export async function openVideo(path) {
+export async function openVideo(path, { start: startAt = null, clip = false } = {}) {
   if (!path) return;
   if (V.open) closeVideo(false);
   const item = (V.list || []).find((x) => x.path === path) || { path, name: String(path).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), folder: '' };
   V.open = true; V.item = item; V.info = null; V.audio = null; V.sub = null; V.cues = []; V.cueAt = -1; V.chapters = [];
   V.a = V.b = null; V.rate = 1; V.wave = null; V.stall = false; V.want = false; V.mode = 'web'; V.id = 0; V.ct = 0; V.cplaying = false;
+  V.bg = false; V.pip = false; V.sub2 = null; V.cues2 = []; V.clip = clip;
+  if (store.fromPhone[path]) { delete store.fromPhone[path]; saveStore(); }
   // Музыка встаёт на паузу и вернётся на то же место после видео.
   const t = curTrack();
   V.music = t ? { track: t, at: engine.time, rust: engine.rust } : null;
@@ -250,12 +265,12 @@ export async function openVideo(path) {
   V.chapters = info.chapters || [];
   $('#vid-chaps').classList.toggle('hidden', V.chapters.length < 2);
   V.audio = pickAudio(info.audio, settings.videoAudioLang);
-  const start = (() => {
+  const start = startAt !== null ? Math.max(0, startAt) : (() => {
     const p = store.pos[path] || 0;
     const d = info.duration || store.dur[path] || 0;
     return p > 5 && (!d || p < d - 15) ? p : 0;
   })();
-  if (start) toast(`Продолжаю с ${fmt(start)} — с начала: Home`, 3000);
+  if (start && startAt === null) toast(`Продолжаю с ${fmt(start)} — с начала: Home`, 3000);
   v.muted = true;
   v.src = fileSrc(path);
   await new Promise((res) => { v.addEventListener('loadedmetadata', res, { once: true }); v.addEventListener('error', res, { once: true }); });
@@ -267,10 +282,14 @@ export async function openVideo(path) {
   if (!V.open || V.el !== v) return;
   const sub = pickSub(info.subs, settings.videoSubLang);
   if (sub) setSub(sub, false);
+  const sub2 = settings.videoSub2Lang ? (info.subs || []).find((x) => x !== sub && langKey(x.lang) === settings.videoSub2Lang) : null;
+  if (sub2) setSub2(sub2, false);
+  $('#vid-dialog')?.classList.toggle('on', !!settings.videoDialog);
   loadWave();
   renderMarks();
   play();
   loop();
+  runFlow('VIDEO_START');
 }
 
 function showMsg(text) {
@@ -286,11 +305,13 @@ const corePath = () => (V.audio ? `${V.item.path}*${V.audio.id}:${V.audio.stream
 /** Звук из ядра; не вышло — из самого видео. */
 async function startAudio(at, first = false) {
   const v = V.el;
-  const useCore = V.rate === 1 && (await engine._ensure());
+  const useCore = await engine._ensure();
   if (!V.open || V.el !== v) return;
   if (useCore) {
     const id = 1e9 + ++vidSeq;
     V.id = id;
+    // Скорость и «Чёткие диалоги» делает декодер — задаём до загрузки.
+    await invoke('audio_set', { p: { tempo: V.rate, ...dialogParams() } }).catch(() => {});
     const info = await invoke('audio_load', { id, path: corePath(), start: at, play: false, gain: 1, duration: V.info?.duration || 0 }).catch((e) => { console.warn('video audio', e); return null; });
     if (!V.open || V.el !== v || V.id !== id) return;
     if (info && typeof info === 'object') {
@@ -329,7 +350,7 @@ function applyWebVolume() {
 
 function clock() {
   if (V.mode !== 'core') return V.el ? V.el.currentTime : 0;
-  return V.cplaying ? V.ct + (performance.now() - V.ctAt) / 1000 : V.ct;
+  return V.cplaying ? V.ct + (performance.now() - V.ctAt) / 1000 * V.rate : V.ct;
 }
 const vtime = () => (V.mode === 'core' ? clock() : V.el?.currentTime || 0);
 const vdur = () => (V.el && isFinite(V.el.duration) && V.el.duration > 0 ? V.el.duration : V.info?.duration || 0);
@@ -338,7 +359,8 @@ function play() {
   if (!V.el) return;
   V.want = true;
   if (V.mode === 'core') { invoke('audio_play').catch(() => {}); V.cplaying = true; V.ctAt = performance.now(); }
-  V.el.play().catch(() => {});
+  // «Только звук»: картинка стоит, видеокарта отдыхает (звук из видео — элемент играет дальше).
+  if (!(V.bg && V.mode === 'core')) V.el.play().catch(() => {});
   updatePlayBtn();
 }
 function pause() {
@@ -374,22 +396,39 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 async function setSpeed(r) {
   r = clamp(r, 0.5, 3);
   if (r === V.rate || !V.el) return;
-  const at = V.el.currentTime, was = V.want;
-  const wasRate = V.rate;
   V.rate = r;
   V.el.preservesPitch = true;
-  if (r !== 1 && V.mode === 'core') {
-    // Скорость с сохранением высоты тона делает движок видео: звук на это время — из него.
-    invoke('audio_pause').catch(() => {});
-    V.id = 0; V.mode = 'web'; V.el.muted = false;
-    if (wasRate === 1) toast(`Скорость ${r}× — звук без эквалайзера, вернётся на 1×`, 2600);
-  } else if (r === 1 && V.mode === 'web') {
-    await startAudio(at);
-    if (V.mode === 'core') { V.el.playbackRate = 1; if (was) play(); }
-  }
-  if (V.mode === 'web') applyWebVolume();
-  $('#vid-speed').textContent = `${String(r).replace('.', ',')}×`;
-  badge('');
+  if (V.mode === 'core') {
+    // 1.27: скорость без смены тона делает ядро — эквалайзер и ночной режим остаются.
+    const at = clock();
+    await invoke('audio_set', { p: { tempo: r } }).catch(() => {});
+    restartCore(at);
+    V.el.playbackRate = r;
+  } else applyWebVolume();
+  const b = $('#vid-speed');
+  if (b) b.textContent = `${String(r).replace('.', ',')}×`;
+}
+
+/** Очередь ядра сделана со старыми настройками декодера — перематываем на то же место. */
+function restartCore(at) {
+  V.ct = at; V.ctAt = performance.now();
+  invoke('audio_seek', { sec: at }).catch(() => {});
+}
+
+// ---------- «Чёткие диалоги» (1.27) ----------
+
+/** Центр 5.1 громче, тылы тише + ночной компрессор. Выключено — ночной режим из настроек. */
+const dialogParams = () => (settings.videoDialog ? { dialog: true, night: true } : { dialog: false, night: !!settings.nightMode });
+
+async function toggleDialog() {
+  settings.videoDialog = !settings.videoDialog;
+  saveSettings();
+  $('#vid-dialog')?.classList.toggle('on', !!settings.videoDialog);
+  if (V.mode !== 'core') { toast('Звук сейчас из самого видео — «Чёткие диалоги» заработают, когда звук пойдёт через Glow', 3000); return; }
+  toast(settings.videoDialog ? 'Чёткие диалоги: речь громче, взрывы тише' : 'Чёткие диалоги выключены', 1600);
+  const at = clock();
+  await invoke('audio_set', { p: dialogParams() }).catch(() => {});
+  restartCore(at);
 }
 
 function cycleAB() {
@@ -406,18 +445,18 @@ async function chooseAudio(a) {
   V.audio = a;
   settings.videoAudioLang = langKey(a.lang) || settings.videoAudioLang;
   saveSettings();
-  if (V.mode === 'core' || V.rate === 1) {
-    const at = V.el.currentTime, was = V.want;
-    if (V.mode === 'core') invoke('audio_pause').catch(() => {});
-    V.el.pause();
-    await startAudio(at);
-    if (was) play();
-  } else badge('');
+  const at = vtime(), was = V.want;
+  if (V.mode === 'core') invoke('audio_pause').catch(() => {});
+  V.el.pause();
+  await startAudio(at);
+  if (V.mode === 'web') V.el.currentTime = at;
+  if (was) play();
 }
 
 async function setSub(s, remember = true) {
   V.sub = s; V.cues = []; V.cueAt = -1;
-  $('#vid-subs').textContent = '';
+  const el = $('#vid-subs');
+  el.textContent = ''; el._t = '';
   $('#vid-cc').classList.toggle('on', !!s);
   if (remember) { settings.videoSubLang = s ? (langKey(s.lang) || settings.videoSubLang || '') : 'off'; saveSettings(); }
   if (!s) return;
@@ -427,9 +466,21 @@ async function setSub(s, remember = true) {
   if (!V.cues.length) toast('В этих субтитрах нет текста (картинки PGS/VobSub Glow пока не показывает)');
 }
 
+/** Вторая строка субтитров — перевод (1.27): другой язык мельче под основной. */
+async function setSub2(s, remember = true) {
+  V.sub2 = s; V.cues2 = [];
+  const el = $('#vid-subs');
+  if (el) { el.textContent = ''; el._t = ''; }
+  if (remember) { settings.videoSub2Lang = s ? (langKey(s.lang) || '') : ''; saveSettings(); }
+  if (!s) return;
+  const cues = await invoke('video_subs', { path: V.item.path, src: s.src }).catch(() => null);
+  if (V.sub2 !== s) return;
+  V.cues2 = Array.isArray(cues) ? cues : [];
+}
+
 function savePos() {
   if (!V.item || !V.el) return;
-  const t = V.el.currentTime || 0, d = vdur();
+  const t = vtime() || 0, d = vdur();
   if (t > 5 && (!d || t < d - 15)) store.pos[V.item.path] = Math.round(t);
   else delete store.pos[V.item.path];
   saveStore();
@@ -464,18 +515,28 @@ export function closeVideo(restore = true) {
   savePos();
   cancelAnimationFrame(V.raf);
   if (V.fs) toggleFs(false);
+  if (V.pip) setPip(false);
+  $('#vid-pill')?.remove();
+  const clipAt = vtime(), clipPlay = V.want;
   if (V.mode === 'core') invoke('audio_pause').catch(() => {});
   V.id = 0;
   if (V.el) { V.el.pause(); V.el.removeAttribute('src'); V.el.load(); }
   if (prevV) { prevV.removeAttribute('src'); prevV.load(); prevV = null; }
   $('#vid')?.remove();
-  document.body.classList.remove('vid-open', 'vid-idle');
-  V.open = false; V.el = null;
+  document.body.classList.remove('vid-open', 'vid-idle', 'vid-bg', 'vid-pip');
+  V.open = false; V.el = null; V.bg = false;
   const m = V.music;
   V.music = null;
   // Ядро сейчас держит звук видео — музыку загружаем обратно на то же место (на паузе).
-  if (V.mode === 'core') invoke('audio_set', { p: { looping: !!engine.loop } }).catch(() => {});
-  if (restore && m && m.rust && engine.rust && engine.track === m.track) { engine.load(m.track, { autoplay: false, startAt: m.at }); prepareNext(); }
+  // Скорость и «Чёткие диалоги» — только для видео: музыке возвращаем обычный звук.
+  if (TAURI) invoke('audio_set', { p: { looping: !!engine.loop, tempo: 1, dialog: false, night: !!settings.nightMode } }).catch(() => {});
+  if (restore && m && m.rust && engine.rust && engine.track === m.track) {
+    // Клип к треку: песня продолжается с того места, где закончился клип.
+    if (V.clip) engine.load(m.track, { autoplay: clipPlay, startAt: Math.min(clipAt, Math.max(0, (m.track.duration || clipAt) - 1)) });
+    else engine.load(m.track, { autoplay: false, startAt: m.at });
+    prepareNext();
+  }
+  V.clip = false;
   if (S.view.name === 'video') renderVideos($('#content'));
 }
 
@@ -485,6 +546,8 @@ function updatePlayBtn() {
   const b = $('#vid-play');
   if (b) { b.innerHTML = V.want ? I.pause : I.play; b.title = V.want ? 'Пауза (Пробел)' : 'Смотреть (Пробел)'; }
   $('#vid')?.classList.toggle('paused', !V.want);
+  const pb = $('#vid-pill-play');
+  if (pb) pb.innerHTML = V.want ? I.pause : I.play;
 }
 
 function chapterAt(t) {
@@ -630,11 +693,19 @@ function loop() {
     V.raf = requestAnimationFrame(tick);
     const v = V.el, now = performance.now();
     // Картинка подстраивается под часы ядра: мелкий сдвиг — скоростью, большой — перемоткой.
-    if (V.mode === 'core' && V.want && !v.paused && !v.seeking && !V.stall) {
-      const drift = v.currentTime - (clock() - LATENCY);
-      if (Math.abs(drift) > 0.35) { v.currentTime = Math.max(0, clock() - LATENCY + 0.05); v.playbackRate = 1; }
-      else if (Math.abs(drift) > 0.03) v.playbackRate = clamp(1 - drift * 0.6, 0.92, 1.08);
-      else if (v.playbackRate !== 1) v.playbackRate = 1;
+    if (V.mode === 'core' && V.want && !V.bg && !v.paused && !v.seeking && !V.stall) {
+      const lat = LATENCY * V.rate;
+      const drift = v.currentTime - (clock() - lat);
+      if (Math.abs(drift) > 0.35 * Math.max(1, V.rate)) { v.currentTime = Math.max(0, clock() - lat + 0.05); v.playbackRate = V.rate; }
+      else if (Math.abs(drift) > 0.03) v.playbackRate = V.rate * clamp(1 - drift * 0.6, 0.92, 1.08);
+      else if (v.playbackRate !== V.rate) v.playbackRate = V.rate;
+    }
+    if (V.bg) {
+      if (now - V.saveAt > 5000) { V.saveAt = now; if (V.want) savePos(); }
+      const pt = $('#vid-pill-time');
+      if (pt) pt.textContent = `${fmt(vtime())} / ${fmt(vdur())}`;
+      if (V.a !== null && V.b !== null && vtime() >= V.b) seek(V.a, { exact: false });
+      return;
     }
     if (V.mode === 'web') applyWebVolume();
     const t = V.drag ? V.drag.t : v.currentTime;
@@ -642,10 +713,16 @@ function loop() {
     if (V.a !== null && V.b !== null && v.currentTime >= V.b) seek(V.a, { exact: false });
     if (V.a !== null && V.b === null) renderAB();
     // Субтитры.
-    if (V.cues.length) {
-      const txt = cueAt(V.cues, v.currentTime);
+    if (V.cues.length || V.cues2.length) {
+      const txt = V.cues.length ? cueAt(V.cues, v.currentTime) : '';
+      const tr = V.cues2.length ? cueAt(V.cues2, v.currentTime) : '';
+      const key = `${txt}\u0001${tr}`;
       const el = $('#vid-subs');
-      if (el && el._t !== txt) { el._t = txt; el.textContent = txt; el.classList.toggle('on', !!txt); }
+      if (el && el._t !== key) {
+        el._t = key;
+        el.innerHTML = (txt ? `<div class="vs-main">${esc(txt)}</div>` : '') + (tr ? `<div class="vs-tr">${esc(tr)}</div>` : '');
+        el.classList.toggle('on', !!(txt || tr));
+      }
     }
     if (!v.paused && now - V.glowAt > 66) { V.glowAt = now; drawGlow(); }
     if (now - V.saveAt > 5000) { V.saveAt = now; if (V.want) savePos(); }
@@ -667,6 +744,24 @@ function bindScreen() {
   $('#vid-cover').onclick = coverFromFrame;
   $('#vid-fs').onclick = () => toggleFs();
   $('#vid-glowbtn').onclick = cycleGlow;
+  $('#vid-dialog').onclick = toggleDialog;
+  $('#vid-bgbtn').onclick = () => setBg(true);
+  $('#vid-pipbtn').onclick = () => setPip(!V.pip);
+  $('#vid-more').onclick = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const items = [
+      `<button class="mi" data-m="card">${I.postcard}Открытка из кадра…</button>`,
+      `<button class="mi" data-m="card-copy">${I.postcard}Скопировать открытку</button>`,
+      V.chapters.length > 1 ? `<button class="mi" data-m="album">${I.album}Сохранить главы как альбом</button>` : '',
+      `<button class="mi" data-m="phone">${I.phone}Продолжить на телефоне</button>`,
+    ].filter(Boolean);
+    showMenu(items.join(''), r.left - 180, r.top - 8 - items.length * 34, (m) => {
+      if (m === 'card') postcard(false);
+      else if (m === 'card-copy') postcard(true);
+      else if (m === 'album') saveSetlist();
+      else if (m === 'phone') handoff();
+    });
+  };
   $('#vid-stage').onclick = (e) => { if (!e.target.closest('.vid-msg')) toggleVideo(); };
   $('#vid-stage').ondblclick = () => toggleFs();
   $('#vid-speed').onclick = (e) => {
@@ -686,8 +781,13 @@ function bindScreen() {
     const size = `<div class="mi-sep"></div><div class="mi-row">Размер ${['s', 'm', 'l'].map((k) => `<button class="chip${settings.videoSubSize === k ? ' on' : ''}" data-m="size:${k}">${{ s: 'S', m: 'M', l: 'L' }[k]}</button>`).join('')}</div>`;
     showMenu(`<button class="mi" data-m="off">${V.sub ? '<span class="mi-ico"></span>' : I.check}Выключены</button>`
       + list.map((s, i) => `<button class="mi" data-m="${i}">${s === V.sub ? I.check : '<span class="mi-ico"></span>'}<span class="grow">${esc([langName(s.lang) || (s.src.startsWith('file:') ? s.name : `Субтитры ${i + 1}`), s.forced ? 'только надписи' : '', s.src.startsWith('file:') ? '' : s.name].filter(Boolean).join(' — '))}</span><span class="caption">${esc(s.codec)}</span></button>`).join('')
-      + size, r.left, r.top - 60 - (list.length + 1) * 34, (m) => {
-      if (m === 'off') setSub(null);
+      + (list.length > 1 ? `<div class="mi-sep"></div><div class="mi-row caption">Вторая строка — перевод</div>`
+        + `<button class="mi" data-m="tr:off">${V.sub2 ? '<span class="mi-ico"></span>' : I.check}Без перевода</button>`
+        + list.map((s, i) => `<button class="mi" data-m="tr:${i}">${s === V.sub2 ? I.check : '<span class="mi-ico"></span>'}<span class="grow">${esc(langName(s.lang) || s.name || `Субтитры ${i + 1}`)}</span></button>`).join('') : '')
+      + size, r.left, r.top - 60 - (list.length + 1) * 34 - (list.length > 1 ? (list.length + 2) * 34 : 0), (m) => {
+      if (m === 'tr:off') setSub2(null);
+      else if (m.startsWith('tr:')) setSub2(list[+m.slice(3)]);
+      else if (m === 'off') setSub(null);
       else if (m.startsWith('size:')) { settings.videoSubSize = m.slice(5); saveSettings(); $('#vid').dataset.subsize = settings.videoSubSize; }
       else setSub(list[+m]);
     });
@@ -695,8 +795,9 @@ function bindScreen() {
   $('#vid-chaps').onclick = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     const cur = chapterAt(vtime());
-    showMenu(V.chapters.map((c, i) => `<button class="mi" data-m="${i}">${c === cur ? I.check : '<span class="mi-ico"></span>'}<span class="grow" data-noi18n>${esc(c.title || `Глава ${i + 1}`)}</span><span class="caption">${fmt(c.t)}</span></button>`).join(''),
-      r.left, r.top - 8 - Math.min(V.chapters.length, 12) * 34, (m) => seek(V.chapters[+m].t));
+    showMenu(V.chapters.map((c, i) => `<button class="mi" data-m="${i}">${c === cur ? I.check : '<span class="mi-ico"></span>'}<span class="grow" data-noi18n>${esc(c.title || `Глава ${i + 1}`)}</span><span class="caption">${fmt(c.t)}</span></button>`).join('')
+      + `<div class="mi-sep"></div><button class="mi" data-m="album">${I.album}Сохранить как альбом (сетлист)</button>`,
+      r.left, r.top - 50 - Math.min(V.chapters.length, 12) * 34, (m) => (m === 'album' ? saveSetlist() : seek(V.chapters[+m].t)));
   };
 
   // Полоса перемотки: превью кадра, главы, перетаскивание.
@@ -746,7 +847,7 @@ function bindScreen() {
   v.addEventListener('loadedmetadata', () => { placeGlow(); renderMarks(); renderAB(); });
   v.addEventListener('seeked', () => drawGlow(true));
   v.addEventListener('loadeddata', () => drawGlow(true));
-  v.addEventListener('ended', () => { if (V.mode === 'web') { V.want = false; updatePlayBtn(); delete store.pos[V.item.path]; saveStore(); } });
+  v.addEventListener('ended', () => { if (V.mode === 'web') { V.want = false; updatePlayBtn(); delete store.pos[V.item.path]; saveStore(); runFlow('VIDEO_END'); } });
   // Картинка не успевает (сетевой диск) — звук ждёт её.
   v.addEventListener('waiting', () => {
     if (V.mode === 'core' && V.want && !V.stall) { V.stall = true; V.ct = clock(); V.cplaying = false; invoke('audio_pause').catch(() => {}); }
@@ -775,6 +876,7 @@ if (TAURI && TAURI.event) {
     if (V.el) V.el.pause();
     if (V.item) { delete store.pos[V.item.path]; saveStore(); }
     updatePlayBtn();
+    runFlow('VIDEO_END');
   });
 }
 
@@ -785,8 +887,13 @@ export function videoKey(e) {
   if (!V.open) return false;
   if (e.target.matches && e.target.matches('input, textarea, select')) return false;
   const k = e.code;
+  // «Только звук»: окно Glow снова обычное, видео слушается только пробела.
+  if (V.bg) { if (k === 'Space') { e.preventDefault(); toggleVideo(); return true; } return false; }
   switch (k) {
-    case 'Escape': if (V.fs) toggleFs(false); else closeVideo(); break;
+    case 'Escape': if (V.pip) setPip(false); else if (V.fs) toggleFs(false); else closeVideo(); break;
+    case 'KeyD': toggleDialog(); break;
+    case 'KeyB': setBg(true); break;
+    case 'KeyP': setPip(!V.pip); break;
     case 'Space': case 'KeyK': e.preventDefault(); toggleVideo(); break;
     case 'ArrowRight': e.preventDefault(); seek(vtime() + (e.ctrlKey ? 60 : 5)); break;
     case 'ArrowLeft': e.preventDefault(); seek(vtime() - (e.ctrlKey ? 60 : 5)); break;
@@ -830,3 +937,239 @@ export function videoMedia(action) {
 }
 
 export const videoOpen = () => V.open;
+
+// ================= «Только звук» и картинка в картинке (1.27) =================
+
+export function setBg(on) {
+  if (!V.open || V.bg === on || !V.el) return;
+  if (on && V.pip) setPip(false);
+  if (on && V.fs) toggleFs(false);
+  V.bg = on;
+  document.body.classList.toggle('vid-bg', on);
+  document.body.classList.toggle('vid-open', !on);
+  if (on) {
+    if (V.mode === 'core') V.el.pause();
+    document.body.insertAdjacentHTML('beforeend', `<div class="vid-pill" id="vid-pill">
+      <span class="vid-pill-ico">${I.headphones}</span>
+      <div class="vid-pill-t"><div class="body-strong" data-noi18n>${esc(V.item.name)}</div><div class="caption" id="vid-pill-time"></div></div>
+      <button class="icon-btn" id="vid-pill-play" title="Пауза (Пробел)">${V.want ? I.pause : I.play}</button>
+      <button class="icon-btn" id="vid-pill-back" title="Вернуть картинку">${I.film}</button>
+      <button class="icon-btn" id="vid-pill-close" title="Закрыть видео">${I.close}</button></div>`);
+    $('#vid-pill-play').onclick = toggleVideo;
+    $('#vid-pill-back').onclick = () => setBg(false);
+    $('#vid-pill-close').onclick = () => closeVideo();
+    toast('Только звук: картинка спрятана, Glow можно пользоваться', 2200);
+  } else {
+    $('#vid-pill')?.remove();
+    if (V.mode === 'core') { V.el.currentTime = clock(); if (V.want) V.el.play().catch(() => {}); }
+    setTimeout(() => { placeGlow(); drawWave(); drawGlow(true); }, 60);
+  }
+}
+
+function setPip(on) {
+  if (!V.open || V.pip === on) return;
+  if (on && V.bg) setBg(false);
+  if (on && V.fs) { V.fs = false; document.body.classList.remove('vid-fs'); }
+  V.pip = on;
+  document.body.classList.toggle('vid-pip', on);
+  $('#vid-pipbtn')?.classList.toggle('on', on);
+  if (TAURI) invoke('win_pip', { on }).catch(() => {});
+  setTimeout(() => { placeGlow(); drawWave(); }, 300);
+}
+
+// ================= Открытка из кадра (1.27) =================
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+/** Кадр в рамке текущего стиля: свечение цветом кадра, название, время, глава. */
+async function postcard(copy) {
+  const v = V.el;
+  if (!v || !v.videoWidth || v.readyState < 2) { toast('Кадр ещё не готов'); return; }
+  const b = document.body.classList;
+  const light = b.contains('light'), neon = b.contains('neon'), square = b.contains('square'), mono = b.contains('mono');
+  const rgb = String($('#vid')?.style.getPropertyValue('--vid-rgb') || '').trim().split(/\s+/).map(Number);
+  const acc = rgb.length === 3 && rgb.every((x) => isFinite(x)) ? rgb.join(',') : '150,120,255';
+  const W = 1600, pad = 80, iw = W - pad * 2, ih = Math.round(iw * v.videoHeight / v.videoWidth), H = pad + ih + 200;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const ff = mono ? 'ui-monospace, Consolas, monospace' : getComputedStyle(document.body).fontFamily;
+  try {
+    g.filter = 'blur(70px) saturate(1.6)';
+    g.drawImage(v, -160, -160, W + 320, H + 320);
+    g.filter = 'none';
+    g.fillStyle = light ? 'rgba(255,255,255,.62)' : 'rgba(6,6,10,.5)';
+    g.fillRect(0, 0, W, H);
+    const r = square ? 0 : 30;
+    g.save();
+    g.shadowColor = `rgba(${acc},.9)`; g.shadowBlur = neon ? 110 : 70;
+    roundRect(g, pad, pad, iw, ih, r); g.fillStyle = '#000'; g.fill();
+    g.restore();
+    g.save(); roundRect(g, pad, pad, iw, ih, r); g.clip(); g.drawImage(v, pad, pad, iw, ih); g.restore();
+    if (neon || b.contains('borders')) { g.lineWidth = neon ? 4 : 2; g.strokeStyle = `rgba(${acc},.95)`; roundRect(g, pad, pad, iw, ih, r); g.stroke(); }
+  } catch { toast('Не удалось нарисовать кадр'); return; }
+  const t = vtime(), ch = chapterAt(t);
+  let title = V.item.name;
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = light ? '#14141a' : '#fff';
+  g.font = `700 56px ${ff}`;
+  while (title.length > 4 && g.measureText(title).width > iw - 240) title = `${title.slice(0, -2).trimEnd()}…`;
+  g.fillText(title, pad, pad + ih + 100);
+  g.globalAlpha = 0.72;
+  g.font = `400 34px ${ff}`;
+  g.fillText([ch && V.chapters.length > 1 ? ch.title : '', fmt(t)].filter(Boolean).join(' · '), pad, pad + ih + 152);
+  g.globalAlpha = 1;
+  g.textAlign = 'right';
+  g.fillStyle = `rgb(${acc})`;
+  g.font = `700 36px ${ff}`;
+  g.fillText('Glow', W - pad, pad + ih + 152);
+  const blob = await new Promise((res) => { try { cv.toBlob(res, 'image/png'); } catch { res(null); } });
+  if (!blob) { toast('Не удалось сохранить открытку'); return; }
+  if (copy) {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('Открытка скопирована — вставь её в чат', 2200); } catch { toast('Не удалось скопировать открытку'); }
+    return;
+  }
+  const data = [...new Uint8Array(await blob.arrayBuffer())];
+  const name = `${V.item.name} ${fmt(t).replace(/:/g, '-')}.png`.replace(/[\\/:*?"<>|]/g, '_');
+  const ok = await invoke('save_image', { name, data }).catch((e) => { toast(String(e)); return null; });
+  if (ok) toast('Открытка сохранена', 1600);
+}
+
+// ================= Концерт по главам → альбом (1.27) =================
+
+async function saveSetlist() {
+  if (!V.item || V.chapters.length < 2) { toast('В этом видео нет глав'); return; }
+  try {
+    const p = await invoke('video_save_cue', { path: V.item.path, content: setlistCue(V.item, V.chapters) });
+    toast(`Концерт сохранён альбомом (${V.chapters.length} песен): ${p}`, 4500);
+    scan(true);
+  } catch (e) { toast(String(e), 4000); }
+}
+
+// ================= Продолжить на телефоне (1.27) =================
+
+/** Видео ждёт телефон: он увидит его со временем в списке /glow/v1/videos (handoff). */
+async function handoff() {
+  if (!V.item) return;
+  if (V.want) pause();
+  savePos();
+  const pos = Math.round(vtime());
+  for (const k of Object.keys(store.handoff)) delete store.handoff[k]; // ждёт одно видео — последнее
+  store.handoff[V.item.path] = { pos, at: Date.now() };
+  store.pos[V.item.path] = pos;
+  saveStore();
+  const ok = await invoke('sync_notify', { kind: 'video' }).catch(() => null);
+  toast(ok ? `Телефон получил «${V.item.name}» с ${fmt(pos)}` : `Готово: телефон предложит продолжить с ${fmt(pos)} при следующей синхронизации`, 4500);
+}
+
+/** Для телефона: все видео с позициями. Пути Rust заменит на id. */
+export async function videosForPhone() {
+  await scanVideos();
+  const hand = store.handoff || {};
+  return {
+    videos: (V.list || []).map((v) => ({
+      path: v.path,
+      name: String(v.path).split(/[\\/]/).pop(),
+      title: v.name,
+      size: v.size || 0,
+      duration: Math.round(store.dur[v.path] || 0),
+      pos: Math.round(store.pos[v.path] || 0),
+      handoff: hand[v.path] ? hand[v.path].at : 0,
+    })),
+  };
+}
+
+/** Телефон досмотрел до pos: следующий запуск на ПК продолжит с этого места. */
+export async function videoPosFromPhone(body) {
+  await scanVideos();
+  const b = body || {};
+  const v = (V.list || []).find((x) => String(x.path).split(/[\\/]/).pop() === b.name && (!b.size || !x.size || x.size === b.size));
+  if (!v) return { ok: false, error: 'not found' };
+  const pos = Math.max(0, Number(b.pos) || 0);
+  if (pos > 5) store.pos[v.path] = Math.round(pos); else delete store.pos[v.path];
+  store.fromPhone[v.path] = Date.now();
+  if (store.handoff[v.path]) delete store.handoff[v.path];
+  saveStore();
+  if (pos > 5) toast(`С телефона: «${v.name}» — продолжить с ${fmt(pos)} в разделе «Видео»`, 6000);
+  if (S.view.name === 'video' && !V.open) renderVideos($('#content'));
+  return { ok: true };
+}
+
+// ================= Клип к треку (1.27) =================
+
+export const clipFor = (track) => findClip(track, V.list);
+
+/** Клип вместо песни: с того же места, после него песня продолжится. */
+export async function openClip(track) {
+  const t = track || curTrack();
+  if (!t) return;
+  await scanVideos();
+  const c = clipFor(t);
+  if (!c) { toast('Клип не найден: положи видео «Исполнитель - Название» в папку медиатеки', 3500); return; }
+  const same = curTrack() && curTrack().path === t.path;
+  openVideo(c.path, { start: same ? engine.time || 0 : 0, clip: same });
+}
+
+// ================= Правила Flow для видео (1.27) =================
+
+/** Схемы с триггерами «Началось видео» / «Видео досмотрено» выполняет сам ПК. */
+function runFlow(ev) {
+  const f = settings.flow;
+  if (!f || !Array.isArray(f.graphs)) return;
+  for (const g of f.graphs) {
+    if (!g || g.on === false || !Array.isArray(g.nodes) || !Array.isArray(g.edges)) continue;
+    for (const n of g.nodes) {
+      if (n.k !== 'when' || n.t !== ev) continue;
+      let delay = 0;
+      for (const id of simulate(g, n.id, flowIf)) {
+        const x = g.nodes.find((y) => y.id === id);
+        if (!x) continue;
+        if (x.k === 'wait') delay += clamp(Number(x.a) || 0, 0, 3600) * 1000;
+        else if (x.k === 'do') { if (delay) setTimeout(() => flowDo(x), delay); else flowDo(x); }
+      }
+    }
+  }
+}
+
+function flowIf(n) {
+  const now = new Date();
+  switch (n.t) {
+    case 'VIDEO_LONGER': return vdur() >= (Number(String(n.a).replace(',', '.')) || 0) * 60;
+    case 'VIDEO_CHAPTERS': return V.chapters.length > 1;
+    case 'DAYS': return !!((Number(n.a) || 0) & (1 << ((now.getDay() + 6) % 7)));
+    case 'TIME_BETWEEN': {
+      const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(String(n.a).trim());
+      if (!m) return true;
+      const cur = now.getHours() * 60 + now.getMinutes(), a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
+      return a <= b ? cur >= a && cur < b : cur >= a || cur < b;
+    }
+    case 'PLAYING': return !!V.want;
+    default: return true; // условия телефона (зарядка, наушники) ПК не проверяет
+  }
+}
+
+function flowDo(n) {
+  const a = String(n.a || '').trim().toLowerCase();
+  if (n.t === 'NOTIFY') { toast(n.a || 'Glow Flow', 4000); return; }
+  if (!V.open) return;
+  switch (n.t) {
+    case 'VIDEO_AUDIO_ONLY': setBg(true); break;
+    case 'VIDEO_PIP': setPip(true); break;
+    case 'VIDEO_FULLSCREEN': if (!V.fs && !V.bg) toggleFs(true); break;
+    case 'VIDEO_DIALOG': if (!settings.videoDialog) toggleDialog(); break;
+    case 'VIDEO_SPEED': setSpeed(Number(a.replace(',', '.').replace('x', '')) || 1); break;
+    case 'VIDEO_GLOW': {
+      const k = /выкл|off|нет/.test(a) ? 'off' : /мяг|soft/.test(a) ? 'soft' : 'strong';
+      settings.videoGlow = k; saveSettings();
+      const el = $('#vid'); if (el) el.dataset.glow = k;
+      break;
+    }
+    case 'PAUSE': pause(); break;
+    case 'RESUME': closeVideo(); if (curTrack()) engine.play(); break;
+    default: break;
+  }
+}

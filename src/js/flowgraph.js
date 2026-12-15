@@ -14,6 +14,9 @@ export const CATALOG = {
     APP_START: ['Glow открыли', 2, ''],
     PLAY_START: ['Началось воспроизведение', 2, ''],
     TRACK_CHANGE: ['Сменился трек', 2, ''],
+    // Уровень 3 (ПК 1.27): видео. Эти схемы выполняет сам ПК; телефон до Android 2.3 их пропускает.
+    VIDEO_START: ['Началось видео', 3, ''],
+    VIDEO_END: ['Видео досмотрено', 3, ''],
   },
   if: {
     TIME_BETWEEN: ['Время между', 2, 'ЧЧ:ММ-ЧЧ:ММ'],
@@ -23,6 +26,8 @@ export const CATALOG = {
     HEADPHONES: ['Подключены наушники', 2, ''],
     DEVICE: ['Подключено устройство', 2, 'Часть имени устройства'],
     BATTERY_BELOW: ['Заряд меньше, %', 2, '0..100'],
+    VIDEO_LONGER: ['Видео длиннее, мин', 3, 'минуты'],
+    VIDEO_CHAPTERS: ['В видео есть главы', 3, ''],
   },
   do: {
     PLAY_PLAYLIST: ['Включить плейлист', 1, 'playlist'],
@@ -38,12 +43,18 @@ export const CATALOG = {
     NOTIFY: ['Уведомление', 2, 'Текст'],
     THEME: ['Своя тема', 2, 'Имя темы'],
     VIS_PRESET: ['Пресет визуализатора', 2, 'Имя пресета'],
+    VIDEO_AUDIO_ONLY: ['Видео: только звук', 3, ''],
+    VIDEO_PIP: ['Видео: картинка в картинке', 3, ''],
+    VIDEO_FULLSCREEN: ['Видео: во весь экран', 3, ''],
+    VIDEO_DIALOG: ['Видео: чёткие диалоги', 3, ''],
+    VIDEO_SPEED: ['Видео: скорость', 3, '0.5..3'],
+    VIDEO_GLOW: ['Видео: свечение', 3, 'яркое / мягкое / выкл'],
   },
   wait: { DELAY: ['Пауза, секунд', 2, '1..3600'] },
 };
 export const KINDS = ['when', 'if', 'do', 'wait'];
 /** Какой уровень Glow знает этот ПК. */
-export const LEVEL = 2;
+export const LEVEL = 3;
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 let seq = 0;

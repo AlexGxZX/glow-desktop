@@ -10,6 +10,7 @@ import { updateMediaSession } from './main.js';
 import { gameNotify, smtcSync } from './game.js';
 import { LS, S, curTrack, engine, favs, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
+import { closeVideo, videoMedia, videoOpen } from './video.js';
 import { $, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
 
 // ================= Воспроизведение =================
@@ -17,6 +18,8 @@ import { $, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWo
 export function playTracks(list, index = 0, { shuffle = false } = {}) {
   const playable = list.filter((t) => !t.missing);
   if (!playable.length) return;
+  // Видео в режиме «Только звук» держит ядро — новая музыка его закрывает (1.27).
+  if (videoOpen()) closeVideo(false);
   const target = list[index] && !list[index].missing ? list[index] : playable[0];
   S.queue = playable.map((t) => t.path);
   S.qi = Math.max(0, S.queue.indexOf(target.path));
@@ -130,6 +133,7 @@ export function prev() {
 }
 
 export function togglePlay() {
+  if (videoOpen()) { videoMedia('play'); return; } // «Только звук»: кнопка в панели — видео
   if (!engine.track) {
     if (S.queue.length) startCurrent(true);
     else if (S.viewList.length) playTracks(S.viewList, 0);

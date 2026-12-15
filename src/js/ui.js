@@ -145,7 +145,7 @@ export function rowHtml(t, i, ctx) {
   const r = meta.ratings[t.path] || 0;
   const fav = favs.has(t.path);
   const third = ctx.third === 'played' ? (t._when || '') : esc(t.album);
-  return `<div class="row${playing ? ' playing' : ''}${S.sel === i ? ' sel' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
+  return `<div class="row${playing ? ' playing' : ''}${S.sel === i ? ' sel' : ''}${flashPath === t.path ? ' found' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
     <div class="r-num">${num}</div>
     <div class="r-main"><div class="r-cover">${coverHtml(t.cover)}</div>
       <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}</div></div></div>
@@ -181,6 +181,22 @@ export function mountList(host, items, ctx = {}) {
   };
   S.vl = { update, refresh: () => update(true), box };
   update(true);
+}
+
+// 1.27: файл из Проводника — список прокручивается к треку, строка подсвечивается.
+let flashPath = null, flashT = 0;
+export function revealTrack(path) {
+  const i = S.viewList.findIndex((t) => t.path === path);
+  if (i < 0 || !S.vl) return;
+  const content = $('#content');
+  const box = S.vl.box;
+  const top = box.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop;
+  content.scrollTop = Math.max(0, top + i * ROW - content.clientHeight / 2 + ROW / 2);
+  S.sel = i;
+  flashPath = path;
+  clearTimeout(flashT);
+  flashT = setTimeout(() => { flashPath = null; S.vl && S.vl.refresh(); }, 2600);
+  S.vl.refresh();
 }
 
 export function viewHead({ title, metaText, cover, round = false, actions = true, extra = '', noCover = false }) {

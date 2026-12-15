@@ -34,7 +34,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
-use pipeline::{Rs, Trim, TRIM};
+use pipeline::{Rs, Stretch, Trim, TEMPO, TRIM};
 
 // ---------------- Поток декодера ----------------
 
@@ -45,6 +45,8 @@ struct Chunk {
     /// Сколько кадров тишины в начале выброшено перед этим куском: время трека
     /// сдвигается на них, поэтому синхронный текст не съезжает.
     lead: u64,
+    /// Скорость, с которой сделан кусок (1.27): кадр устройства = `tempo` кадров трека.
+    tempo: f64,
 }
 
 #[derive(Default)]
@@ -107,6 +109,7 @@ fn decode_loop(
         codec: src.codec(),
     }));
     let mut rs = Rs::new(sr, dev_rate);
+    let mut stretch = Stretch::new(dev_rate);
     let mut gen = 0u32;
     let mut eof = false;
     let from_start = ctl.seek.lock().unwrap().is_none();
@@ -125,6 +128,7 @@ fn decode_loop(
         if let Some((secs, g)) = req {
             let _ = src.seek((secs.max(0.0) * sr as f64) as u64);
             rs.reset();
+            stretch.reset();
             gen = g;
             eof = false;
             trim = Trim {
@@ -138,10 +142,15 @@ fn decode_loop(
             thread::sleep(Duration::from_millis(15));
             continue;
         }
+        let want = TEMPO.load(Ordering::Relaxed) as f64 / 1000.0;
+        if (want - stretch.tempo()).abs() > 1e-6 {
+            stretch.set_tempo(want);
+        }
+        let tempo = stretch.tempo();
         match src.next_block() {
             Ok(Some(block)) => {
                 let st = decode::to_stereo(&block, src.channels());
-                let out = trim.feed(rs.process(&st), dev_rate);
+                let out = trim.feed(stretch.process(&rs.process(&st)), dev_rate);
                 let lead = std::mem::take(&mut trim.skipped);
                 if (!out.is_empty() || lead > 0)
                     && !send(
@@ -152,6 +161,7 @@ fn decode_loop(
                             data: out,
                             end: false,
                             lead,
+                            tempo,
                         },
                     )
                 {
@@ -162,7 +172,9 @@ fn decode_loop(
                 if let Err(e) = other {
                     eprintln!("glow audio: {path}: {e}");
                 }
-                let tail = trim.feed(rs.flush(), dev_rate);
+                let mut tail = stretch.process(&rs.flush());
+                tail.extend(stretch.flush());
+                let tail = trim.feed(tail, dev_rate);
                 let lead = std::mem::take(&mut trim.skipped);
                 if (!tail.is_empty() || lead > 0)
                     && !send(
@@ -173,6 +185,7 @@ fn decode_loop(
                             data: tail,
                             end: false,
                             lead,
+                            tempo,
                         },
                     )
                 {
@@ -189,6 +202,7 @@ fn decode_loop(
                             data: h,
                             end: false,
                             lead: 0,
+                            tempo,
                         },
                     ) {
                         return;
@@ -203,6 +217,7 @@ fn decode_loop(
                         data: Vec::new(),
                         end: true,
                         lead: 0,
+                        tempo,
                     },
                 ) {
                     return;
@@ -222,7 +237,10 @@ struct Voice {
     buf: Vec<f32>,
     at: usize,
     gen: u32,
-    played: u64,
+    /// Сколько кадров трека (в частоте устройства) уже сыграно; с 1.27 дробное — скорость.
+    played: f64,
+    /// Скорость текущего куска.
+    tempo: f64,
     base: f64,
     ended: bool,
     gain: f32,
@@ -265,7 +283,8 @@ impl Voice {
                 buf: Vec::new(),
                 at: 0,
                 gen: 0,
-                played: 0,
+                played: 0.0,
+                tempo: 1.0,
                 base: start.max(0.0),
                 ended: false,
                 gain,
@@ -276,7 +295,7 @@ impl Voice {
     }
 
     fn pos(&self, rate: u32) -> f64 {
-        self.base + self.played as f64 / rate.max(1) as f64
+        self.base + self.played / rate.max(1) as f64
     }
 
     fn seek(&mut self, secs: f64) {
@@ -285,7 +304,7 @@ impl Voice {
         self.buf.clear();
         self.at = 0;
         self.ended = false;
-        self.played = 0;
+        self.played = 0.0;
         self.base = secs.max(0.0);
     }
 
@@ -308,7 +327,8 @@ impl Voice {
                             self.ended = true;
                             break;
                         }
-                        self.played += c.lead;
+                        self.played += c.lead as f64 * c.tempo;
+                        self.tempo = c.tempo;
                         self.buf = c.data;
                         self.at = 0;
                     }
@@ -328,7 +348,7 @@ impl Voice {
             }
             self.at += n * 2;
             w += n;
-            self.played += n as u64;
+            self.played += n as f64 * self.tempo;
         }
         w
     }
@@ -1002,6 +1022,10 @@ pub struct AudioParams {
     xf_plan: Option<Vec<f64>>,
     /// Громкость ReplayGain текущего трека (множитель).
     gain: Option<f32>,
+    /// Скорость без смены тона, 0.25…4 (1.27, видео). Интерфейс после смены делает seek.
+    tempo: Option<f64>,
+    /// «Чёткие диалоги» (1.27): центр громче при сведении 5.1, речь вперёд в стерео.
+    dialog: Option<bool>,
 }
 
 #[tauri::command]
@@ -1048,6 +1072,17 @@ pub fn audio_set(p: AudioParams) {
     }
     if let Some(v) = p.trim_silence {
         TRIM.store(v, Ordering::Relaxed);
+    }
+    if let Some(v) = p.tempo {
+        if v.is_finite() {
+            TEMPO.store(
+                (v.clamp(0.25, 4.0) * 1000.0).round() as u32,
+                Ordering::Relaxed,
+            );
+        }
+    }
+    if let Some(v) = p.dialog {
+        decode::DIALOG.store(v, Ordering::Relaxed);
     }
     if let Some(v) = p.gain {
         if let Some(c) = m.cur.as_mut() {

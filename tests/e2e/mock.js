@@ -95,6 +95,7 @@
         if (cmd === 'video_subs') { window.__glowSubs = args; return [{ s: 0, e: 5.5, text: 'Привет из субтитров' }]; }
         if (cmd === 'save_cover_bytes') { window.__glowCover = (window.__glowCover || 0) + 1; return 'C:\\covers\\c1.jpg'; }
         if (cmd === 'win_fullscreen') { window.__glowFs = args.on; return null; }
+        if (cmd === 'win_pip') { window.__glowPip = args.on; return null; }
         return null;
       },
       convertFileSrc: (p) => {

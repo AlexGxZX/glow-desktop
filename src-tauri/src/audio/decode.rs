@@ -420,19 +420,34 @@ pub fn pcm_to_f32(b: &[u8], bits: u32, float: bool) -> Vec<f32> {
 }
 
 /// Свести любое число каналов в стерео.
+/// «Чёткие диалоги» (1.27, видео): при сведении 5.1/7.1 центр (речь) громче, тылы тише;
+/// в стерео середина чуть вперёд, края назад. Вместе с ночным компрессором.
+pub static DIALOG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn to_stereo(s: &[f32], ch: usize) -> Vec<f32> {
+    let dialog = DIALOG.load(std::sync::atomic::Ordering::Relaxed);
     match ch {
+        2 if dialog => s
+            .chunks_exact(2)
+            .flat_map(|f| {
+                let (m, d) = ((f[0] + f[1]) * 0.5, (f[0] - f[1]) * 0.5);
+                let (m, d) = (m * 1.15, d * 0.6);
+                [m + d, m - d]
+            })
+            .collect(),
         2 => s.to_vec(),
         1 => s.iter().flat_map(|&v| [v, v]).collect(),
         _ => {
             const K: f32 = std::f32::consts::FRAC_1_SQRT_2;
-            let norm = 1.0 / (1.0 + 2.0 * K);
+            // Центр ×2 (+6 дБ), тылы ×0,5 — речь не тонет в музыке и эффектах.
+            let (c, sur) = if dialog { (2.0 * K, 0.5 * K) } else { (K, K) };
+            let norm = 1.0 / (1.0 + c + sur);
             let mut out = Vec::with_capacity(s.len() / ch * 2);
             for f in s.chunks_exact(ch) {
                 // Порядок WAV: FL FR FC LFE BL BR SL SR.
                 let g = |i: usize| f.get(i).copied().unwrap_or(0.0);
-                let l = g(0) + K * g(2) + K * g(4) + K * g(6);
-                let r = g(1) + K * g(2) + K * g(5) + K * g(7);
+                let l = g(0) + c * g(2) + sur * g(4) + sur * g(6);
+                let r = g(1) + c * g(2) + sur * g(5) + sur * g(7);
                 out.push(l * norm * 1.4);
                 out.push(r * norm * 1.4);
             }

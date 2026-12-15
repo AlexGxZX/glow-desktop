@@ -21,7 +21,7 @@ import { S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, se
 import { folderMenu } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, esc, fmt, invoke, toast } from './util.js';
 import { go, goBack, render } from './views.js';
-import { videoKey } from './video.js';
+import { openClip, videoKey } from './video.js';
 
 // ================= Обработчики =================
 
@@ -451,6 +451,7 @@ export function onKey(e) {
     case 'KeyR': cycleRepeat(); break;
     case 'KeyQ': toggleQueue(); break;
     case 'KeyN': if (S.nowOpen) closeNow(); else if (curTrack()) openNow(); break;
+    case 'KeyV': if (curTrack()) openClip(curTrack()); break;
     case 'Enter': if (S.sel >= 0 && S.viewList[S.sel]) playTracks(S.viewList, S.sel); break;
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5':
       if (curTrack()) { setRating(curTrack().path, +e.code.slice(5)); toast(`Оценка: ${'★'.repeat(meta.ratings[curTrack().path] || 0) || 'снята'}`, 1200); }

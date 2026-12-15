@@ -635,7 +635,9 @@ fn cue_tracks(
         if list.len() < 2 {
             continue;
         }
-        let Some(audio) = cue::find_audio(cue_path, g, is_audio) else {
+        // 1.27: концерт из видео по главам — CUE ссылается на MKV/MP4, звук играет ядро.
+        let Some(audio) = cue::find_audio(cue_path, g, |p| is_audio(p) || video::is_video(p))
+        else {
             continue;
         };
         // Opus и WebM ядро не читает, а кусок файла играет только ядро.
@@ -658,7 +660,12 @@ fn cue_tracks(
             continue;
         }
         let aps = audio.to_string_lossy().to_string();
-        let base = read_track(&audio, &aps, amtime, size, 0, covers);
+        let mut base = read_track(&audio, &aps, amtime, size, 0, covers);
+        if base.duration <= 0.0 {
+            if let Some(i) = audio::probe(&audio) {
+                base.duration = i.duration();
+            }
+        }
         for (t, p) in list.iter().zip(paths) {
             let start = t.start as f64 / 75.0;
             let end = t.end.map(|e| e as f64 / 75.0).unwrap_or(base.duration);
@@ -1452,6 +1459,44 @@ fn win_close(window: WebviewWindow) {
     }
 }
 
+/// Видео в маленьком окне поверх всех (1.27, «картинка в картинке»). Размер — 16:9 в углу.
+#[tauri::command]
+fn win_pip(window: WebviewWindow, state: tauri::State<'_, MiniState>, on: bool) {
+    if on {
+        let _ = window.set_fullscreen(false);
+        if !window.is_maximized().unwrap_or(false) {
+            if let Ok(s) = window.inner_size() {
+                *state.0.lock().unwrap() = Some(s);
+            }
+        }
+        let _ = window.unmaximize();
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(320.0, 180.0)));
+        let _ = window.set_size(tauri::LogicalSize::new(512.0, 288.0));
+        if let Ok(Some(m)) = window.current_monitor() {
+            let k = m.scale_factor();
+            let (mw, mh) = (m.size().width as f64, m.size().height as f64);
+            let p = m.position();
+            let _ = window.set_position(tauri::PhysicalPosition::new(
+                p.x + (mw - (512.0 + 24.0) * k) as i32,
+                p.y + (mh - (288.0 + 72.0) * k) as i32,
+            ));
+        }
+        let _ = window.set_always_on_top(true);
+    } else {
+        let _ = window.set_always_on_top(false);
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(960.0, 600.0)));
+        match state.0.lock().unwrap().take() {
+            Some(s) => {
+                let _ = window.set_size(s);
+            }
+            None => {
+                let _ = window.set_size(tauri::LogicalSize::new(1280.0, 800.0));
+            }
+        }
+        let _ = window.center();
+    }
+}
+
 /// Мини-плеер: маленькое окно поверх всех. При выходе возвращаем прежний размер.
 #[tauri::command]
 fn set_mini(window: WebviewWindow, state: tauri::State<'_, MiniState>, mini: bool) {
@@ -1630,7 +1675,10 @@ pub fn run() {
             video::video_scan,
             video::video_info,
             video::video_subs,
-            win_fullscreen
+            video::video_save_cue,
+            video::save_image,
+            win_fullscreen,
+            win_pip
         ])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Glow");

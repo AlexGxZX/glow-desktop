@@ -8,6 +8,7 @@ import { S, curTrack, favs, meta, saveMeta, saveSettings, setLibrary, settings, 
 import { coverHtml, refreshTheme, starsHtml } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
+import { clipFor, openClip } from './video.js';
 import { pickOnlineCover } from './online.js';
 
 // ================= Меню =================
@@ -55,6 +56,7 @@ export function trackMenu(e, t, ctx = {}) {
     <button class="mi" data-m="artist">${I.artist}Перейти к исполнителю</button>
     <button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>
     <button class="mi" data-m="lyrics">${I.lyrics}Текст песни…</button>
+    ${clipFor(t) ? `<button class="mi" data-m="clip">${I.clip}Смотреть клип</button>` : ''}
     <button class="mi" data-m="info">${I.info}Информация о файле</button>
     <button class="mi" data-m="reveal">${I.folder}Показать в папке</button>`}
     ${ctx.playlistId !== undefined ? `<div class="mi-sep"></div><button class="mi" data-m="pl-remove">${I.trash}Убрать из плейлиста</button>` : ''}`;
@@ -62,7 +64,8 @@ export function trackMenu(e, t, ctx = {}) {
     if (cmd === 'play') {
       const i = S.viewList.indexOf(ctx.viewItem || t);
       playTracks(S.viewList.length && i >= 0 ? S.viewList : [t], Math.max(0, i));
-    } else if (cmd === 'next') playNext([t.path]);
+    } else if (cmd === 'clip') openClip(t);
+    else if (cmd === 'next') playNext([t.path]);
     else if (cmd === 'queue') addToQueue([t.path]);
     else if (cmd === 'pl-new') await newPlaylist([t.path]);
     else if (cmd.startsWith('pl:')) addToPlaylist(cmd.slice(3), [t.path]);

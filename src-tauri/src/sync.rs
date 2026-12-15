@@ -320,6 +320,30 @@ fn info(app: &AppHandle, error: String) -> Info {
     }
 }
 
+// ---------- Видео ПК для телефона (1.27) ----------
+
+/// Видео из раздела «Видео» с позициями просмотра (их знает интерфейс): (описание, путь).
+/// В описании для телефона пути нет — только id.
+fn pc_videos(app: &AppHandle) -> Option<Vec<(Value, String)>> {
+    let doc = ask_js(app, "videos", Value::Null)?;
+    let v: Value = serde_json::from_str(&doc).ok()?;
+    let list = v.get("videos")?.as_array()?.clone();
+    Some(
+        list.into_iter()
+            .filter_map(|mut x| {
+                let path = x.get("path")?.as_str()?.to_string();
+                if !Path::new(&path).is_file() {
+                    return None;
+                }
+                let o = x.as_object_mut()?;
+                o.remove("path");
+                o.insert("id".into(), Value::String(track_id(&path)));
+                Some((x, path))
+            })
+            .collect(),
+    )
+}
+
 // ---------- Медиатека ПК для телефона ----------
 
 fn track_id(path: &str) -> String {
@@ -629,6 +653,42 @@ fn handle(app: &AppHandle, stream: TcpStream) -> io::Result<()> {
             match fs::read_to_string(published_path(app, kind)) {
                 Ok(body) => send_raw_json(&mut out, 200, &body),
                 Err(_) => err_json(&mut out, 404, "none"),
+            }
+        }
+        // Видео (1.27): список с позициями просмотра, файл целиком, позиция с телефона.
+        ("GET", "/glow/v1/videos") => match pc_videos(app) {
+            Some(list) => {
+                let v: Vec<Value> = list.into_iter().map(|(v, _)| v).collect();
+                send_json(&mut out, 200, &json!({ "videos": v }))
+            }
+            None => err_json(&mut out, 503, "busy"),
+        },
+        ("GET", p) if p.starts_with("/glow/v1/video/") => {
+            let id = &p["/glow/v1/video/".len()..];
+            let Some((v, path)) = pc_videos(app)
+                .unwrap_or_default()
+                .into_iter()
+                .find(|(v, _)| v.get("id").and_then(Value::as_str) == Some(id))
+            else {
+                return err_json(&mut out, 404, "no video");
+            };
+            let Ok(mut f) = fs::File::open(&path) else {
+                return err_json(&mut out, 404, "no file");
+            };
+            let len = f.metadata()?.len();
+            let name = v.get("name").and_then(Value::as_str).unwrap_or("");
+            let extra = format!("X-Glow-Name: {}\r\n", url_enc(name));
+            send_head(&mut out, 200, "application/octet-stream", len, &extra)?;
+            io::copy(&mut f, &mut out)?;
+            out.flush()
+        }
+        ("POST", "/glow/v1/video-pos") => {
+            let Some(body) = read_json(&mut r, &req) else {
+                return err_json(&mut out, 400, "json");
+            };
+            match ask_js(app, "video-pos", body) {
+                Some(doc) => send_raw_json(&mut out, 200, &doc),
+                None => err_json(&mut out, 503, "busy"),
             }
         }
         ("GET", p) if p.starts_with("/glow/v1/file/") => {

@@ -42,6 +42,49 @@ pub fn is_video_str(p: &str) -> bool {
     is_video(Path::new(split_track(p).map_or(p, |s| s.0)))
 }
 
+// ---------------- Сетлист и открытка (1.27) ----------------
+
+/// Концерт по главам → «имя видео.cue» рядом с видео: медиатека покажет его альбомом.
+/// Готовый .cue не перезаписываем. Возвращает путь.
+#[tauri::command]
+pub fn video_save_cue(path: String, content: String) -> Result<String, String> {
+    let p = Path::new(&path);
+    if !is_video(p) || !p.is_file() {
+        return Err("видео не найдено".into());
+    }
+    let cue = p.with_extension("cue");
+    if cue.exists() {
+        return Err(format!("уже есть {}", cue.display()));
+    }
+    // UTF-8 с BOM: так CUE с русскими названиями читают и другие плееры.
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(content.as_bytes());
+    fs::write(&cue, bytes).map_err(|e| e.to_string())?;
+    Ok(cue.to_string_lossy().into_owned())
+}
+
+/// Картинка (PNG) через диалог «Сохранить». false — отменено.
+#[tauri::command]
+pub async fn save_image(
+    app: tauri::AppHandle,
+    name: String,
+    data: Vec<u8>,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("PNG", &["png"])
+        .set_file_name(&name)
+        .blocking_save_file();
+    let Some(fp) = picked else {
+        return Ok(false);
+    };
+    let path = fp.into_path().map_err(|e| e.to_string())?;
+    fs::write(&path, data).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 // ---------------- Список видео ----------------
 
 #[derive(Serialize, Clone)]

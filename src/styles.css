@@ -1913,3 +1913,65 @@ body.pl-on[data-pl-pr="segments"] #progress::before, body.pl-on[data-pl-pr="segm
 body.pl-on:is([data-pl-pr="dots"], [data-pl-pr="paw"], [data-pl-pr="symbol"]) #progress::before, body.pl-on:is([data-pl-pr="dots"], [data-pl-pr="paw"], [data-pl-pr="symbol"]) #progress .sl-fill { -webkit-mask: radial-gradient(circle, #000 45%, transparent 50%) 0 50% / 4px 4px repeat-x; }
 body.pl-on[data-pl-pr="blocks"] #progress::before, body.pl-on[data-pl-pr="blocks"] #progress .sl-fill { border-radius: 0; -webkit-mask: linear-gradient(90deg, #000 70%, transparent 70%) 0 0 / 6px 100%; }
 body.pl-on[data-pl-pr="wave"] #progress .sl-fill { -webkit-mask: radial-gradient(circle at 50% 100%, transparent 40%, #000 42%) 0 0 / 12px 100% repeat-x; }
+
+/* ===== 1.27: файл из Проводника найден в списке ===== */
+.row.found { animation: row-found 2.4s ease-out; }
+@keyframes row-found {
+  0%, 30% { background: rgb(var(--accent-rgb) / .34); box-shadow: inset 3px 0 0 rgb(var(--accent-rgb)), 0 0 24px rgb(var(--accent-rgb) / .25); }
+  100% { background: rgb(var(--accent-rgb) / .14); box-shadow: inset 3px 0 0 transparent; }
+}
+
+/* ===== 1.27: видео ===== */
+.vid-subs .vs-tr { margin-top: .25em; font-size: .72em; font-weight: 500; color: rgb(255 255 255 / .82); }
+.vid-subs .vs-main + .vs-tr { color: rgb(var(--vid-rgb) / .95); filter: brightness(1.6) saturate(.7); }
+.vid-subs .vs-main { font-family: var(--lyrics-font, inherit); }
+/* «Только звук»: экран спрятан, плашка с управлением над нижней панелью */
+body.vid-bg #vid { display: none; }
+.vid-pill { position: fixed; z-index: 44; right: 22px; bottom: 112px; display: flex; align-items: center; gap: 6px; max-width: 420px; padding: 8px 8px 8px 14px; border-radius: 999px; background: var(--surface-2, rgb(20 20 26 / .92)); border: 1px solid rgb(var(--accent-rgb) / .35); box-shadow: 0 10px 34px rgb(0 0 0 / .35), 0 0 22px rgb(var(--accent-rgb) / .22); backdrop-filter: blur(18px); animation: fade .25s; }
+.vid-pill-ico { display: grid; place-items: center; color: rgb(var(--accent-rgb)); }
+.vid-pill-t { min-width: 0; flex: 1; margin-right: 4px; }
+.vid-pill-t > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vid-pill-t .caption { font-variant-numeric: tabular-nums; }
+body.square .vid-pill { border-radius: 0; }
+/* Картинка в картинке: только кадр, пауза и выход */
+body.vid-pip .vid-top { height: 38px; padding: 0 8px; }
+body.vid-pip .vid-title, body.vid-pip .vid-badge { display: none; }
+body.vid-pip .vid-ctl { padding: 18px 10px 8px; }
+body.vid-pip .vid-row > :not(#vid-play):not(#vid-pipbtn):not(.spacer):not(.vid-time) { display: none; }
+body.vid-pip .vid-row .play-btn { width: 36px; height: 36px; }
+body.vid-pip .vid-time { font-size: 12px; margin-left: 4px; }
+body.vid-pip .vid-subs { bottom: 64px; font-size: 15px !important; }
+body.vid-pip.vid-idle .vid-subs { bottom: 14px; }
+body.vid-pip .vid-glow { transform: scale(1.04); filter: blur(30px) saturate(1.5); }
+body.vid-pip .vid-prev { display: none !important; }
+
+/* Управление в характере стиля (1.27) */
+body.glass .vid-ctl, body.liquid .vid-ctl { left: 18px; right: 18px; bottom: 14px; padding: 12px 16px 10px; border-radius: calc(var(--radius) + 6px); background: rgb(20 20 28 / .38); border: 1px solid rgb(255 255 255 / .16); backdrop-filter: blur(26px) saturate(1.6); box-shadow: 0 18px 50px rgb(0 0 0 / .4), inset 0 1px 0 rgb(255 255 255 / .18); }
+body.glass .vid-top, body.liquid .vid-top { background: linear-gradient(rgb(0 0 0 / .35), transparent); }
+body.neon .vid-fill { box-shadow: 0 0 6px rgb(var(--vid-rgb)), 0 0 18px rgb(var(--vid-rgb)), 0 0 36px rgb(var(--vid-rgb) / .7); }
+body.neon .vid-row .play-btn { background: transparent; border: 2px solid rgb(var(--vid-rgb)); box-shadow: 0 0 14px rgb(var(--vid-rgb)), inset 0 0 12px rgb(var(--vid-rgb) / .6); }
+body.neon .vid-row .play-btn svg { color: rgb(var(--vid-rgb)); filter: drop-shadow(0 0 4px rgb(var(--vid-rgb))); }
+body.neon .vid-time { text-shadow: 0 0 8px rgb(var(--vid-rgb) / .9); }
+body.square .vid-seek::before, body.square .vid-fill, body.square .vid-ab, body.square .vid-prev, body.square .vid-prev canvas, body.square .vid-chip, body.square .vid-badge, body.square .vid-msg { border-radius: 0; }
+body.square .vid-thumb { border-radius: 2px; width: 6px; margin-left: -3px; }
+body.square .vid-row .play-btn { border-radius: 0; }
+body.mono .vid-time, body.mono .vid-badge, body.mono .vid-chip, body.mono .vid-prev-t, body.mono .vid-pill-t .caption { font-family: ui-monospace, Consolas, monospace; letter-spacing: .02em; }
+body.mono .vid-time::before { content: "▶ "; color: rgb(var(--vid-rgb)); }
+body.mono .vid.paused .vid-time::before { content: "❚❚ "; }
+body.md3 .vid-row .play-btn { width: 56px; height: 56px; border-radius: 18px; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
+body.md3 .vid-seek::before, body.md3 .vid-fill { height: 6px; top: 10px; }
+body.md3 .vid-thumb { width: 4px; height: 22px; top: 2px; margin-left: -2px; border-radius: 2px; box-shadow: none; }
+body.md3 .vid-chip { border-radius: 8px; }
+body.studio .vid-glow { opacity: .35; }
+body.studio .vid-wave { opacity: .7; }
+body.studio .vid-fill { box-shadow: none; }
+body.studio .vid-badge { display: inline-block; font-family: ui-monospace, Consolas, monospace; }
+body.studio .vid-row .play-btn { box-shadow: none; border-radius: 6px; }
+body.borders .vid .icon-btn { border: 1px solid rgb(255 255 255 / .22); border-radius: 10px; }
+body.holo .vid-fill { background: linear-gradient(90deg, #7cf, #c8f, #f9c, #fd8, #7cf); background-size: 300% 100%; animation: vid-holo 6s linear infinite; }
+@keyframes vid-holo { to { background-position: 300% 0; } }
+body.paper-tex .vid-ctl { background: linear-gradient(transparent, rgb(30 24 18 / .85)); }
+body.light .vid-pill { background: rgb(255 255 255 / .9); color: #15151b; }
+body[data-play="square"] .vid-row .play-btn { border-radius: 10px; }
+body.no-anim .row.found, body.no-anim .vid-fill { animation: none; }
+body[data-play="ring"] .vid-row .play-btn { background: transparent; border: 1.5px solid rgb(var(--vid-rgb)); }

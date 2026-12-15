@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Glow",
-  "version": "1.26.1",
+  "version": "1.27.0",
   "identifier": "com.glow.desktop",
   "build": {
     "frontendDist": "../src"
@@ -38,6 +38,12 @@
         "role": "Viewer"
       },
       {
+        "ext": ["mp4", "m4v", "mov", "mkv"],
+        "name": "Glow Video",
+        "description": "Видео",
+        "role": "Viewer"
+      },
+      {
         "ext": ["m3u", "m3u8"],
         "name": "Glow Playlist",
         "description": "Плейлист",
@@ -62,4 +68,4 @@
       }
     }
   }
-}
+}

@@ -11,6 +11,7 @@ import { renderSidebar } from './sidebar.js';
 import { S, favs, meta, saveMeta, saveSettings, settings } from './state.js';
 import { emptyHtml, viewHead } from './ui.js';
 import { $, $$, LANG, TAURI, esc, fmt, invoke, norm, plural, toast } from './util.js';
+import { videoPosFromPhone, videosForPhone } from './video.js';
 import { render } from './views.js';
 
 const EN = LANG === 'en';
@@ -594,11 +595,14 @@ export async function initSync() {
     loadPhone();
   });
   // Телефон просит наши данные (get) или прислал свои (merge).
-  TAURI.event.listen('sync-data', (e) => {
+  TAURI.event.listen('sync-data', async (e) => {
     const { id, kind, body } = e.payload || {};
     let doc;
     try {
       if (kind === 'get') doc = pcDataDoc(S.tracks, meta, favs);
+      // Видео (1.27): список с позициями и позиция, до которой досмотрели на телефоне.
+      else if (kind === 'videos') doc = await videosForPhone();
+      else if (kind === 'video-pos') doc = await videoPosFromPhone(body);
       else {
         const n = mergeData(body);
         const msg = dataSummary(n);

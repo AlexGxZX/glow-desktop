@@ -486,3 +486,43 @@ export function cueAt(cues, t) {
   for (let i = best; i >= 0 && i > best - 6; i--) if (cues[i].e > t) out.unshift(cues[i].text);
   return out.join('\n');
 }
+
+// ---------- Видео 1.27: клип к треку и концерт по главам ----------
+
+const normName = (x) => String(x || '').toLowerCase().replace(/ё/g, 'е')
+  .replace(/[([].*?[)\]]/g, ' ')
+  .replace(/(^|[^\p{L}\p{N}])(official|video|music|clip|lyrics?|hd|hq|4k|клип|официальный)(?=$|[^\p{L}\p{N}])/gu, ' ')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** Видео-клип к треку: в названии есть название трека и исполнитель (или только название). */
+export function findClip(track, list) {
+  if (!track || !list || !list.length) return null;
+  const title = normName(track.title), artist = normName(track.artist);
+  if (title.length < 2) return null;
+  let best = null;
+  for (const v of list) {
+    const n = normName(v.name);
+    if (!` ${n} `.includes(` ${title} `)) continue;
+    const score = artist && ` ${n} `.includes(` ${artist} `) ? 2 : n === title ? 1 : 0;
+    if (score && (!best || score > best.s)) best = { v, s: score };
+  }
+  return best ? best.v : null;
+}
+
+/** Главы → «видео.cue» рядом с файлом: медиатека покажет концерт альбомом, песни — треками. */
+export function setlistCue(item, chapters) {
+  const q = (x) => String(x || '').replace(/"/g, "'").replace(/[\r\n]+/g, ' ').trim();
+  const msf = (t) => {
+    const f = Math.max(0, Math.round(t * 75));
+    return [Math.floor(f / 4500), Math.floor(f / 75) % 60, f % 75].map((x) => String(x).padStart(2, '0')).join(':');
+  };
+  const parts = String(item.name).split(/\s+[-–—]\s+/);
+  const artist = parts.length > 1 ? parts[0] : item.name;
+  const album = parts.length > 1 ? parts.slice(1).join(' - ') : item.name;
+  const file = String(item.path).split(/[\\/]/).pop();
+  let out = `PERFORMER "${q(artist)}"\r\nTITLE "${q(album)}"\r\nFILE "${q(file)}" WAVE\r\n`;
+  chapters.forEach((c, i) => {
+    out += `  TRACK ${String(i + 1).padStart(2, '0')} AUDIO\r\n    TITLE "${q(c.title) || `Песня ${i + 1}`}"\r\n    PERFORMER "${q(artist)}"\r\n    INDEX 01 ${msf(i === 0 ? 0 : c.t)}\r\n`;
+  });
+  return out;
+}

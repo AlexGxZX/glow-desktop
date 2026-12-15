@@ -1,6 +1,6 @@
-//! Путь звука в потоке декодера: пересчёт частоты и обрезка тишины.
+//! Путь звука в потоке декодера: пересчёт частоты, скорость (1.27) и обрезка тишины.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Обрезка тишины в начале и в конце трека (настройка «Пропускать тишину»).
 pub static TRIM: AtomicBool = AtomicBool::new(false);
@@ -178,5 +178,203 @@ impl Rs {
             }
         }
         dst
+    }
+}
+
+/// Скорость без смены высоты тона (1.27: видео на 0,5–3× со звуком из ядра — EQ и ночной
+/// режим работают). Множитель × 1000; 1000 — как есть.
+pub static TEMPO: AtomicU32 = AtomicU32::new(1000);
+
+/// WSOLA: куски по 40 мс берутся из исходника с шагом `скорость × 20 мс` и складываются
+/// внахлёст с шагом 20 мс; каждый кусок сдвигается (±12 мс) туда, где он лучше всего
+/// продолжает предыдущий, — так нет «булькания» и щелчков.
+pub struct Stretch {
+    tempo: f64,
+    hs: usize,
+    tol: usize,
+    inp: Vec<f32>,
+    /// Вторая половина прошлого куска (уже умножена на спадающее окно).
+    tail: Vec<f32>,
+    /// Где в `inp` естественное продолжение прошлого куска (в кадрах).
+    nat: usize,
+    /// Номинальная позиция следующего куска (в кадрах).
+    nom: f64,
+    started: bool,
+    win: Vec<f32>,
+}
+
+impl Stretch {
+    pub fn new(rate: u32) -> Self {
+        let hs = (rate as usize / 50).max(64);
+        let win = (0..hs)
+            .map(|i| {
+                let x = (i as f64 + 0.5) / hs as f64 * std::f64::consts::FRAC_PI_2;
+                (x.sin() * x.sin()) as f32
+            })
+            .collect();
+        Stretch {
+            tempo: 1.0,
+            hs,
+            tol: (rate as usize * 12 / 1000).max(16),
+            inp: Vec::new(),
+            tail: vec![0.0; hs * 2],
+            nat: 0,
+            nom: 0.0,
+            started: false,
+            win,
+        }
+    }
+
+    pub fn tempo(&self) -> f64 {
+        self.tempo
+    }
+
+    pub fn set_tempo(&mut self, t: f64) {
+        let t = t.clamp(0.25, 4.0);
+        if (t - self.tempo).abs() > 1e-6 {
+            self.tempo = t;
+            self.reset();
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.inp.clear();
+        self.tail.iter_mut().for_each(|x| *x = 0.0);
+        self.nat = 0;
+        self.nom = 0.0;
+        self.started = false;
+    }
+
+    /// Насколько кусок из `inp` с кадра `c` похож на продолжение `nat` (грубо, по моно).
+    fn score(&self, c: usize, step: usize) -> f32 {
+        let (a, b) = (&self.inp[self.nat * 2..], &self.inp[c * 2..]);
+        let mut s = 0.0f32;
+        let mut i = 0;
+        while i < self.hs {
+            s += (a[i * 2] + a[i * 2 + 1]) * (b[i * 2] + b[i * 2 + 1]);
+            i += step;
+        }
+        s
+    }
+
+    pub fn process(&mut self, st: &[f32]) -> Vec<f32> {
+        if (self.tempo - 1.0).abs() < 1e-6 {
+            return st.to_vec();
+        }
+        self.inp.extend_from_slice(st);
+        let hs = self.hs;
+        let mut out = Vec::with_capacity(((st.len() as f64 / self.tempo) as usize) + hs * 2);
+        loop {
+            let frames = self.inp.len() / 2;
+            let pos = if !self.started {
+                if frames < hs * 2 {
+                    break;
+                }
+                0
+            } else {
+                let lo = (self.nom as usize).saturating_sub(self.tol);
+                let hi = self.nom as usize + self.tol;
+                if hi + hs * 2 > frames || self.nat + hs > frames {
+                    break;
+                }
+                // Грубый поиск с шагом 4, потом уточнение рядом с лучшим.
+                let mut best = (f32::MIN, lo);
+                let mut c = lo;
+                while c <= hi {
+                    let v = self.score(c, 4);
+                    if v > best.0 {
+                        best = (v, c);
+                    }
+                    c += 4;
+                }
+                let (from, to) = (best.1.saturating_sub(3).max(lo), (best.1 + 3).min(hi));
+                for c in from..=to {
+                    let v = self.score(c, 1);
+                    if v > best.0 {
+                        best = (v, c);
+                    }
+                }
+                best.1
+            };
+            let seg = &self.inp[pos * 2..(pos + hs * 2) * 2];
+            for i in 0..hs {
+                let w = self.win[i];
+                out.push(self.tail[i * 2] + seg[i * 2] * w);
+                out.push(self.tail[i * 2 + 1] + seg[i * 2 + 1] * w);
+            }
+            for i in 0..hs {
+                let w = 1.0 - self.win[i];
+                self.tail[i * 2] = seg[(hs + i) * 2] * w;
+                self.tail[i * 2 + 1] = seg[(hs + i) * 2 + 1] * w;
+            }
+            let first = !self.started;
+            self.started = true;
+            self.nat = pos + hs;
+            self.nom = if first {
+                hs as f64 * self.tempo
+            } else {
+                self.nom + hs as f64 * self.tempo
+            };
+            // Прочитанное выбрасываем.
+            let keep_from = self.nat.min((self.nom as usize).saturating_sub(self.tol));
+            if keep_from > hs * 4 {
+                self.inp.drain(..keep_from * 2);
+                self.nat -= keep_from;
+                self.nom -= keep_from as f64;
+            }
+        }
+        out
+    }
+
+    /// Хвост в конце файла.
+    pub fn flush(&mut self) -> Vec<f32> {
+        if (self.tempo - 1.0).abs() < 1e-6 {
+            return Vec::new();
+        }
+        let mut out: Vec<f32> = self.tail[..self.hs * 2].to_vec();
+        let rest = (self.nom as usize * 2).min(self.inp.len());
+        let left = (self.inp.len() - rest) / 2;
+        let n = (left as f64 / self.tempo) as usize;
+        for i in 0..n {
+            let j = rest / 2 + (i as f64 * self.tempo) as usize;
+            if j * 2 + 1 < self.inp.len() {
+                out.push(self.inp[j * 2]);
+                out.push(self.inp[j * 2 + 1]);
+            }
+        }
+        self.reset();
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stretch_keeps_length_ratio() {
+        let rate = 48000;
+        let sine: Vec<f32> = (0..rate * 4)
+            .flat_map(|i| {
+                let v = (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5;
+                [v, v]
+            })
+            .collect();
+        for t in [0.5, 1.5, 2.0, 3.0] {
+            let mut s = Stretch::new(rate as u32);
+            s.set_tempo(t);
+            let mut out = Vec::new();
+            for ch in sine.chunks(4096) {
+                out.extend(s.process(ch));
+            }
+            out.extend(s.flush());
+            let want = sine.len() as f64 / t;
+            let got = out.len() as f64;
+            assert!(
+                (got / want - 1.0).abs() < 0.03,
+                "tempo {t}: {got} vs {want}"
+            );
+            assert!(out.iter().all(|x| x.abs() < 0.8), "no clipping/garbage");
+        }
     }
 }

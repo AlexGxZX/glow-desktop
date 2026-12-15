@@ -6,6 +6,11 @@ const f = (body) =>
 
 export const I = {
   // Видео (1.26)
+  // Видео (1.27)
+  speech: s('<path d="M4 5.5h16v10H11l-4.5 3.5v-3.5H4z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/>'),
+  headphones: s('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/>'),
+  postcard: s('<rect x="3" y="4.5" width="18" height="15" rx="2"/><rect x="5.5" y="7" width="13" height="8" rx="1"/><path d="M7 17.5h5"/>'),
+  clip: s('<rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/><path d="M8 10v4.5"/><circle cx="7" cy="14.5" r="1.3"/><path d="M8 10l2.5-.8"/>'),
   film: s('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 5v14"/><path d="M17 5v14"/><path d="M3 9.5h4"/><path d="M3 14.5h4"/><path d="M17 9.5h4"/><path d="M17 14.5h4"/>'),
   cc: s('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6"/><path d="M17 10.2a2.2 2.2 0 1 0 0 3.6"/>'),
   speed: s('<path d="M4.5 16.5a8 8 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13" r="1.2"/>'),

@@ -67,6 +67,11 @@
 - Свечение вокруг кадра из цветов картинки, выбор звуковой дорожки и субтитров с запоминанием языка (встроенные и .srt/.ass/.vtt рядом).
 - Повтор A–B, скорость 0,5–3×, покадровый просмотр, перемотка с превью кадра, главами и волной звука.
 
+**Видео (1.27)**
+- Скорость 0,5–3× без смены тона через ядро (эквалайзер работает), «Чёткие диалоги», «Только звук», картинка в картинке.
+- Субтитры с второй строкой-переводом, открытка из кадра, концерт по главам → альбом, клип к треку (клавиша V).
+- Видео из Проводника двойным щелчком, правила Flow для видео, передача места просмотра на телефон.
+
 **Медиатека**
 - Альбомы, исполнители, жанры, папки, плейлисты, избранное, оценки, история и статистика.
 - Подборки по правилам: «жанр — Lo-fi, год после 2020, оценка от 4».
@@ -165,7 +170,7 @@ Glow — часть экосистемы: есть версия для Android (
 
 **Glow is a local music player for Windows that glows with the colors of the album art.** 28 themes (Liquid Glass, Material 3 with dynamic color, Holographic, Neo-Noir…), a custom theme editor, gapless playback and crossfade, a 10-band EQ, ReplayGain with built-in loudness analysis, synced lyrics, rule-based smart playlists, automatic library updates, tray and taskbar controls, global hotkeys and one-click updates. No accounts, no ads, no cloud — just your own music.
 
-Since 1.26 Glow is also a video player: a Videos section, sound through the audio core (EQ and AutoEQ work in movies), a glow around the picture, audio track and subtitle choice, A–B repeat, 0.5–3× speed, frame stepping and a seek bar with frame previews, chapters and a waveform.
+Since 1.27 video speed keeps the EQ (pitch-preserving stretch in the core), plus clear dialogue, audio-only mode, picture-in-picture, translated second subtitle line, frame postcards, concerts saved as albums by chapters and music videos for tracks. Since 1.26 Glow is also a video player: a Videos section, sound through the audio core (EQ and AutoEQ work in movies), a glow around the picture, audio track and subtitle choice, A–B repeat, 0.5–3× speed, frame stepping and a seek bar with frame previews, chapters and a waveform.
 
 Player-screen scenes replace the cover with a glowing vinyl record, a cassette, an LED matrix, liquid light or a glowing planet. The interface is available in English and Russian (Settings → Look → Language). Online extras: synced lyrics from LRCLIB, cover search, Last.fm and ListenBrainz scrobbling, Discord status.
 

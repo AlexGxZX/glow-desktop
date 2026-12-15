@@ -132,7 +132,8 @@ export const VIEWS = {
 
   folder(c, path) {
     const f = S.folders.find((x) => x.path === path);
-    const list = f ? f.tracks : [];
+    // 1.26.1: папка файла, открытого из Проводника не из медиатеки, — его треки из S.external.
+    const list = f ? f.tracks : [...S.external.values()].filter((t) => t.folder === path);
     c.innerHTML = `<div class="view-head"><div class="vh-cover" data-folder-cover="${esc(path)}" title="Правый клик — сменить обложку">${f ? folderArt(f) : ''}</div><div class="vh-text">
         <h1 class="display">${esc(folderName(path))}</h1><div class="vh-meta">${esc(path)} · ${listMeta(list)}</div>
         <div class="actions"><button class="btn primary" data-cmd="play-all">${I.play}Слушать</button><button class="btn" data-cmd="shuffle-all">${I.shuffle}Перемешать</button>

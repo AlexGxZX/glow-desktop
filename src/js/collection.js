@@ -8,7 +8,7 @@ import { scan, watchFolders } from './library.js';
 import { addToQueue, playTracks } from './player.js';
 import { renderPlaylists } from './sidebar.js';
 import { S, meta, saveMeta, saveSettings, settings } from './state.js';
-import { coverHtml, emptyHtml, viewHead } from './ui.js';
+import { coverHtml, emptyHtml, revealTrack, viewHead } from './ui.js';
 import { $, LOCALE, TAURI, UNKNOWN_ARTIST, esc, fmt, invoke, pluralWord, toast, tracksWord } from './util.js';
 import { buildM3u, computeWrapped, findDuplicates, historyYears, matchM3u, parseM3u } from './pure.js';
 import { go, render } from './views.js';
@@ -118,9 +118,14 @@ export async function openFiles(paths) {
   for (const t of tracks) if (!S.byPath.has(t.path)) { S.external.set(t.path, t); S.byPath.set(t.path, t); }
   playTracks(tracks, 0);
   // 1.26.1: сразу показать папку этого трека (а не «Треки»); файл не из медиатеки — список папок.
+  // Пути из Проводника сравниваем без учёта регистра и вида слэшей; файл не из медиатеки — тоже его папка.
   const f = tracks[0].folder;
-  if (f && S.folders.some((x) => x.path === f)) go('folder', f);
+  const key = (x) => String(x || '').replace(/[\\/]+$/, '').replace(/\//g, '\\').toLowerCase();
+  const lib = f && S.folders.find((x) => key(x.path) === key(f));
+  if (lib) go('folder', lib.path);
+  else if (f) go('folder', f);
   else go('folders');
+  if (f) requestAnimationFrame(() => revealTrack(tracks[0].path));
 }
 
 export function initDrop() {

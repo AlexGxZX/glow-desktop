@@ -1,7 +1,7 @@
 // Видео (1.26): выбор звуковой дорожки и субтитров по запомненному языку, поиск субтитра по времени.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cueAt, langKey, pickAudio, pickSub } from '../../src/js/pure.js';
+import { cueAt, findClip, langKey, pickAudio, pickSub, setlistCue } from '../../src/js/pure.js';
 
 test('коды языков сводятся к двум буквам', () => {
   assert.equal(langKey('rus'), 'ru');
@@ -38,4 +38,19 @@ test('субтитр на момент времени, в том числе на
   assert.equal(cueAt(c, 4.5), '');
   assert.equal(cueAt(c, 5.2), 'три');
   assert.equal(cueAt([], 1), '');
+});
+
+test('клип к треку: исполнитель и название в имени видео (1.27)', () => {
+  const list = [{ name: 'Muse - Uprising (Official Video)', path: 'a' }, { name: 'Uprising live', path: 'b' }, { name: 'Кино — Группа крови [клип]', path: 'c' }];
+  assert.equal(findClip({ title: 'Uprising', artist: 'Muse' }, list).path, 'a');
+  assert.equal(findClip({ title: 'Группа крови', artist: 'Кино' }, list).path, 'c');
+  assert.equal(findClip({ title: 'Up', artist: 'Muse' }, list), null);
+  assert.equal(findClip({ title: 'Uprising', artist: '' }, [{ name: 'Uprising', path: 'd' }]).path, 'd');
+});
+
+test('сетлист концерта по главам → CUE (1.27)', () => {
+  const cue = setlistCue({ name: 'Muse - Live at Rome', path: 'D:\\Video\\rome.mkv' }, [{ t: 12, title: 'Intro' }, { t: 95.5, title: 'Uprising "live"' }]);
+  assert.match(cue, /^PERFORMER "Muse"\r\nTITLE "Live at Rome"\r\nFILE "rome.mkv" WAVE/);
+  assert.match(cue, /TRACK 01 AUDIO\r\n {4}TITLE "Intro"[\s\S]*INDEX 01 00:00:00/);
+  assert.match(cue, /TITLE "Uprising 'live'"[\s\S]*INDEX 01 01:35:38/);
 });

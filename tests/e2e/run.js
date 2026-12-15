@@ -583,6 +583,23 @@ await scenario('видео: раздел, экран, субтитры, A–B, �
   await pg.click('#vid-audio');
   check((await pg.textContent('#menu')).includes('Комментарии'), 'нет второй звуковой дорожки в меню');
   await pg.keyboard.press('Escape');
+  // 1.27: чёткие диалоги, картинка в картинке, «Только звук», меню «Ещё».
+  await pg.keyboard.press('KeyD');
+  check(await pg.evaluate(() => document.querySelector('#vid-dialog').classList.contains('on')), 'чёткие диалоги не включились');
+  await pg.keyboard.press('KeyP');
+  await sleep(100);
+  check(await pg.evaluate(() => document.body.classList.contains('vid-pip') && window.__glowPip === true), 'нет картинки в картинке');
+  await pg.keyboard.press('Escape');
+  check(await pg.evaluate(() => !document.body.classList.contains('vid-pip') && window.__glowPip === false && !!document.querySelector('#vid')), 'Esc должен выйти из картинки в картинке, а не закрыть видео');
+  await pg.click('#vid-more');
+  check((await pg.textContent('#menu')).includes('Открытка'), 'нет открытки в меню «Ещё»');
+  await pg.keyboard.press('Escape');
+  await pg.keyboard.press('KeyB');
+  await sleep(100);
+  check(await pg.evaluate(() => !!document.querySelector('#vid-pill') && getComputedStyle(document.querySelector('#vid')).display === 'none'), 'нет режима «Только звук»');
+  await pg.click('#vid-pill-back');
+  check(await pg.evaluate(() => !document.querySelector('#vid-pill') && document.body.classList.contains('vid-open')), 'картинка не вернулась');
+  await pg.keyboard.press('KeyD');
   await pg.keyboard.press('Escape');
   await sleep(200);
   check(!(await pg.$('#vid')), 'экран видео не закрылся');
