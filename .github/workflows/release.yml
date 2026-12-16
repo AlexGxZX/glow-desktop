@@ -15,10 +15,49 @@ permissions:
   contents: write
 
 jobs:
+  # 1.30: маленький ffmpeg.exe (LGPL) для звука AC-3/E-AC-3/DTS/TrueHD/Opus.
+  # Собирается на Linux для Windows (mingw) и кешируется, пока не поменялся скрипт или версия.
+  ffmpeg:
+    runs-on: ubuntu-latest
+    env:
+      FFMPEG_TAG: n7.1
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-out
+          key: ffmpeg-${{ env.FFMPEG_TAG }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
+
+      - name: Сборка FFmpeg
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 nasm
+          git clone --depth 1 -b "$FFMPEG_TAG" https://github.com/FFmpeg/FFmpeg ffsrc
+          bash scripts/build-ffmpeg.sh ffsrc ffmpeg-out win
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ffmpeg
+          path: ffmpeg-out
+
   windows:
+    needs: ffmpeg
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+
+      # ffmpeg.exe попадает в установщик через bundle.resources в tauri.release.conf.json.
+      - uses: actions/download-artifact@v5
+        with:
+          name: ffmpeg
+          path: src-tauri/ffmpeg
+
+      - name: Проверка ffmpeg.exe
+        shell: bash
+        run: src-tauri/ffmpeg/ffmpeg.exe -hide_banner -version | head -1
 
       - uses: actions/setup-node@v5
         with:
