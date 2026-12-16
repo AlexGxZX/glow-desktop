@@ -1638,7 +1638,9 @@ body.pl-hide-cover .now-cover, body.pl-hide-title :is(.now-title, .now-artist), 
 body.pl-hide-progress .now-bottom .progress-row, body.pl-hide-controls .now-bottom .controls { display: none; }
 body.pl-on:not(.pl-hide-tech) .now-tech { display: inline-block; margin-top: 8px; font: 500 12px var(--mono); color: var(--muted); }
 body.pl-on[data-pl-side="none"] .now-right { display: none; }
-body.pl-on[data-pl-side="none"] .now-body { grid-template-columns: 1fr; justify-items: center; }
+/* Без текста и очереди: убираем колонку «right» из сетки, иначе у раскладок с пустой колонкой «.» обложка уезжала вправо (1.28.6). */
+body.pl-on[data-pl-side="none"] .now-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cover" "meta"; grid-template-rows: auto auto; justify-items: center; }
+body.pl-on[data-pl-side="none"][data-layout="cinema"] .now-body { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "cover meta"; grid-template-rows: minmax(0, 1fr); justify-items: stretch; }
 /* Рамка обложки */
 body.pl-on[data-pl-frame="none"] .now-cover { box-shadow: none; outline: none; }
 body.pl-on[data-pl-frame="shadow"] .now-cover { box-shadow: 0 30px 60px -20px rgba(0,0,0,.6); outline: none; }

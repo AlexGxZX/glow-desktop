@@ -7,6 +7,7 @@ import { BACKDROPS, MOTIONS, PART_PRESETS, QUALITIES } from './visuals.js';
 import { profilesCard } from './vprofiles.js';
 import { checkTimeStyle } from './timestyle.js';
 import { SCENES } from './scenes.js';
+import { normalizePlayer } from './playerlook.js';
 import { loadCustom, getCustom, exportData, addImported, duplicateCustom, deleteCustom } from './editor.js';
 import { confirmModal, showMenu } from './dialogs.js';
 import { applyDesktop, scan, watchFolders } from './library.js';
@@ -357,7 +358,7 @@ export function userStyleMenu(id, x, y) {
     <button class="mi" data-m="dup">${I.plus}Создать копию</button>
     <button class="mi" data-m="export">${I.folder}Экспорт .glowtheme</button>
     <div class="mi-sep"></div><button class="mi" data-m="del">${I.trash}Удалить</button>`, x, y, async (cmd) => {
-    if (cmd === 'use') { settings.style = id; afterSetting('style'); }
+    if (cmd === 'use') useStyle(id);
     else if (cmd === 'edit') editor.open({ targetId: id });
     else if (cmd === 'dup') { duplicateCustom(id); render($('#content').scrollTop); toast('Копия создана'); }
     else if (cmd === 'export') {
@@ -374,14 +375,30 @@ export function userStyleMenu(id, x, y) {
   });
 }
 
+/**
+ * Выбор стиля пользователем. Свой плеер из Design Lab перекрывает раскладку стиля
+ * (сторону обложки и т. п.), поэтому при смене стиля он уходит в «Мои пресеты» и сбрасывается.
+ */
+export function useStyle(id) {
+  settings.style = id;
+  if (settings.playerLook) {
+    const n = normalizePlayer(settings.playerLook);
+    const key = (x) => JSON.stringify({ ...normalizePlayer(x), name: '' });
+    const list = settings.labPresets || [];
+    if (!list.some((x) => key(x) === key(n))) settings.labPresets = [n, ...list].slice(0, 40);
+    settings.playerLook = null;
+    toast('Свой плеер из Design Lab сохранён в пресеты. Экран плеера теперь как в стиле', 4200);
+  }
+  afterSetting('style');
+}
+
 export async function importStyle() {
   try {
     const path = await invoke('pick_theme');
     if (!path) return;
     const text = await invoke('read_text', { path });
     const item = addImported(JSON.parse(text));
-    settings.style = item.id;
-    afterSetting('style');
+    useStyle(item.id);
     toast(`Импортирован стиль «${item.name}»`);
   } catch (e) {
     toast(`Не удалось импортировать: ${e.message || e}`);

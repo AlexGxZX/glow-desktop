@@ -1140,6 +1140,7 @@ export const EN = {
  "Плеер на ПК": "PC player",
  "Плеер на телефоне": "Phone player",
  "Плеер открыт": "Player opened",
+ "Свой плеер из Design Lab сохранён в пресеты. Экран плеера теперь как в стиле": "Your Design Lab player was saved to presets. The player screen now follows the style",
  "Плеер применён. Открой экран плеера, чтобы посмотреть": "Player applied. Open the player screen to see it",
  "Плеер сохранён в файл. Его можно открыть и на телефоне": "Player saved to a file. It opens on the phone too",
  "Плотное": "Solid",

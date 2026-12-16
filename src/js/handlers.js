@@ -8,7 +8,7 @@ import { exportSync, importSync, indexLrcFolder, relinkDialog, rgScanAll } from 
 import { addFolder, scan, watchFolders } from './library.js';
 import { setMini } from './main.js';
 import { addToQueue, afterQueueChange, closeNow, cycleRepeat, loadLyrics, makeSlider, moveInQueue, next, openNow, playNext, playTracks, prev, removeFromQueue, renderNowRight, setRating, setSleep, setVolume, startCurrent, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
-import { afterSetting, importStyle, range, sel, setAppIcon, userStyleMenu } from './settings.js';
+import { afterSetting, importStyle, useStyle, range, sel, setAppIcon, userStyleMenu } from './settings.js';
 import { applyProfile, exportProfile, importProfile, removeProfile, saveCurrent } from './vprofiles.js';
 import { addToPlaylist, bindSidebar, newPlaylist, pinToSidebar, renderPlaylists, saveSidebar, setNavMode, startNavEdit, toggleNav } from './sidebar.js';
 import { smartEditor } from './smart.js';
@@ -100,7 +100,7 @@ export function bindUi() {
       const id = sc.dataset.style;
       if (STYLES[id] && STYLES[id].user) { userStyleMenu(id, e.clientX, e.clientY); return; }
       showMenu(`<button class="mi" data-m="use">${I.check}Применить</button><button class="mi" data-m="new">${I.edit}Создать свой стиль на основе «${esc(STYLES[id].name)}»</button>`,
-        e.clientX, e.clientY, (cmd) => { if (cmd === 'use') { settings.style = id; afterSetting('style'); } else editor.open({ base: id }); });
+        e.clientX, e.clientY, (cmd) => { if (cmd === 'use') useStyle(id); else editor.open({ base: id }); });
       return;
     }
     const card = e.target.closest('[data-go="album"]');
@@ -401,7 +401,7 @@ export async function onContentClick(e) {
   if (go_) { go(go_.dataset.go, go_.dataset.key); return; }
 
   const sty = t.closest('[data-style]');
-  if (sty) { settings.style = sty.dataset.style; afterSetting('style'); return; }
+  if (sty) { useStyle(sty.dataset.style); return; }
   const am = t.closest('[data-accent-mode]');
   if (am) { settings.accentMode = am.dataset.accentMode; afterSetting('accentMode'); return; }
   const nm = t.closest('[data-navmode]');
