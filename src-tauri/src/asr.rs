@@ -35,6 +35,8 @@ static DOWNLOADING: AtomicU32 = AtomicU32::new(0);
 static POS: AtomicU64 = AtomicU64::new(0);
 /// Загруженная модель (путь, контекст) — повторно не грузим.
 static CTX: Mutex<Option<(String, WhisperContext)>> = Mutex::new(None);
+/// Окно Glow — для событий «asr-step» (1.30.1).
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
 fn models_dir(app: &AppHandle) -> PathBuf {
     let d = crate::data_dir(app).join("models");
@@ -179,6 +181,16 @@ unsafe extern "C" fn abort_cb(data: *mut std::ffi::c_void) -> bool {
     GEN.load(Ordering::SeqCst) != data as usize as u32
 }
 
+/// «asr-step»: стадия (model — загрузка модели, run — начало куска from…to).
+fn step_ev(gen: u32, stage: &str, p: i32, from: f64, to: f64) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit(
+            "asr-step",
+            json!({ "gen": gen, "stage": stage, "p": p, "from": from, "to": to }),
+        );
+    }
+}
+
 /// Частые «галлюцинации» whisper на тишине и музыке.
 fn junk(s: &str) -> bool {
     let l = s.to_lowercase();
@@ -215,6 +227,7 @@ pub fn asr_start(
         return Err("модель не скачана".into());
     }
     let run_id = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = APP.set(app.clone());
     std::thread::Builder::new()
         .name("glow-asr".into())
         .spawn(move || {
@@ -232,6 +245,7 @@ pub fn asr_start(
             };
             if guard.as_ref().map_or(true, |(k, _)| *k != key) {
                 *guard = None;
+                step_ev(run_id, "model", 0, start, start);
                 match WhisperContext::new_with_params(&key, WhisperContextParameters::default()) {
                     Ok(c) => *guard = Some((key.clone(), c)),
                     Err(e) => {
@@ -274,6 +288,10 @@ pub fn asr_start(
                 p.set_no_context(true);
                 p.set_suppress_blank(true);
                 p.set_suppress_nst(true);
+                // 1.30: фразы короче (до ~60 знаков, по словам) — по меткам времени слов.
+                p.set_token_timestamps(true);
+                p.set_max_len(60);
+                p.set_split_on_word(true);
                 // 1.28.7: короткий кусок — урезаем окно кодировщика (whisper всегда считает 30 с),
                 // так 8 с распознаются примерно вчетверо быстрее.
                 if pcm.len() < CHUNK {
@@ -284,6 +302,9 @@ pub fn asr_start(
                 // 1.28.5: set_abort_callback_safe в whisper-rs 0.16 передаёт в C указатель не на то
                 // замыкание (Box<Box<dyn>> вместо F) — оно читало мусор и сразу просило остановку
                 // («failed to encode», код -6). Свой колбэк: в user_data — номер прогона.
+                // 1.30.1: начало куска — для полоски «Субтитры: распознаю…» (whisper считает
+                // кусок одним окном, проценты внутри него не сообщает — их оценивает окно Glow).
+                step_ev(run_id, "run", 0, at, at + pcm.len() as f64 / RATE as f64);
                 unsafe {
                     p.set_abort_callback(Some(abort_cb));
                     p.set_abort_callback_user_data(run_id as usize as *mut std::ffi::c_void);
@@ -295,6 +316,7 @@ pub fn asr_start(
                     return false;
                 }
                 let mut cues = Vec::new();
+                let vad = Vad::new(pcm);
                 for i in 0..state.full_n_segments() {
                     let Some(seg) = state.get_segment(i) else {
                         continue;
@@ -308,9 +330,15 @@ pub fn asr_start(
                     if junk(&text) {
                         continue;
                     }
+                    // 1.30: whisper склеивает фразы встык (начало фразы — сразу после конца
+                    // прошлой, даже если её произносят через 5 с). Подрезаем по громкости.
+                    let (s, e) = vad.trim(
+                        seg.start_timestamp() as f64 / 100.0,
+                        seg.end_timestamp() as f64 / 100.0,
+                    );
                     cues.push(Cue {
-                        s: at + seg.start_timestamp() as f64 / 100.0,
-                        e: at + seg.end_timestamp() as f64 / 100.0,
+                        s: at + s,
+                        e: at + e,
                         text,
                     });
                 }
@@ -354,4 +382,66 @@ pub fn asr_start(
         })
         .map_err(|e| e.to_string())?;
     Ok(run_id)
+}
+
+/// Громкость куска по 20 мс: где в окне фразы правда звучит голос (1.30).
+struct Vad {
+    rms: Vec<f32>,
+    thr: f32,
+}
+
+impl Vad {
+    const FRAME: usize = (RATE as usize) / 50;
+
+    fn new(pcm: &[f32]) -> Vad {
+        let rms: Vec<f32> = pcm
+            .chunks(Self::FRAME)
+            .map(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt())
+            .collect();
+        let mut v = rms.clone();
+        v.sort_by(|a, b| a.total_cmp(b));
+        let at = |q: usize| v.get(v.len() * q / 100).copied().unwrap_or(0.0);
+        // Порог от «пола» (тишина, фоновая музыка) и громких мест куска.
+        let (floor, peak) = (at(20), at(95));
+        Vad {
+            rms,
+            thr: (floor * 3.0).max(floor + (peak - floor) * 0.1),
+        }
+    }
+
+    /// Сузить фразу [s, e] (секунды от начала куска) до звучащей части.
+    fn trim(&self, s: f64, e: f64) -> (f64, f64) {
+        let n = self.rms.len();
+        let a = ((s * 50.0) as usize).min(n);
+        let b = ((e * 50.0).ceil() as usize).min(n);
+        let first = (a..b).find(|&i| self.rms[i] > self.thr);
+        let last = (a..b).rev().find(|&i| self.rms[i] > self.thr);
+        let (Some(f), Some(l)) = (first, last) else {
+            return (s, e);
+        };
+        // Небольшой запас: строка появляется чуть раньше голоса и держится после.
+        let ns = (f as f64 / 50.0 - 0.1).max(s);
+        let ne = ((l + 1) as f64 / 50.0 + 0.3).min(e).max(ns + 0.8);
+        if ne - ns < 0.3 {
+            (s, e)
+        } else {
+            (ns, ne)
+        }
+    }
+}
+
+#[cfg(test)]
+mod vad_tests {
+    use super::*;
+
+    #[test]
+    fn trims_silence_around_speech() {
+        let r = RATE as usize;
+        let mut pcm = vec![0.001f32; r * 3];
+        pcm.extend((0..r * 2).map(|i| (i as f32 * 0.05).sin() * 0.3));
+        pcm.extend(vec![0.001f32; r * 4]);
+        let (s, e) = Vad::new(&pcm).trim(0.0, 9.0);
+        assert!((s - 2.9).abs() < 0.05, "{s}");
+        assert!((e - 5.3).abs() < 0.05, "{e}");
+    }
 }

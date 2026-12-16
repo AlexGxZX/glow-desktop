@@ -214,6 +214,7 @@ function screenHtml(item) {
       <video id="vid-v" crossorigin="anonymous" playsinline preload="auto"></video>
       <canvas class="vid-up" id="vid-up" aria-hidden="true"></canvas>
       <div class="vid-subs" id="vid-subs" aria-live="off" data-noi18n></div>
+      <div class="vid-asr" id="vid-asr" aria-hidden="true"><span id="vid-asr-t"></span><div class="vid-asr-bar"><i id="vid-asr-i"></i></div></div>
       <div class="vid-msg hidden" id="vid-msg"></div>
     </div>
     <div class="vid-top" data-tauri-drag-region>
@@ -979,13 +980,25 @@ if (TAURI && TAURI.event) {
       toast(`Автосубтитры не успевают за видео на этом ПК: распознают в ${x} раза медленнее. Поставь паузу на несколько секунд или выбери модель «Лёгкая» в меню субтитров`, 7000);
     }
     V.auto.to = Math.max(V.auto.to, p.to || 0);
+    if (p.rtf > 0) V.auto.rtf = p.rtf;
+    if (V.auto.step && (p.to || 0) >= V.auto.step.to - 0.05) V.auto.step = null;
+    asrBar();
     autoCache.set(V.item.path, V.auto.cues);
     if (V.auto) V.cues = V.auto.cues;
+  });
+  // 1.30.1: какой кусок сейчас распознаётся — для полоски прогресса.
+  TAURI.event.listen('asr-step', (e) => {
+    const p = e.payload || {};
+    if (!V.open || !V.auto || p.gen !== V.auto.gen) return;
+    V.auto.step = { stage: p.stage, from: p.from, to: p.to, t0: performance.now() };
+    asrBar();
   });
   TAURI.event.listen('asr-state', (e) => {
     const p = e.payload || {};
     if (!V.open || !V.auto || p.gen !== V.auto.gen) return;
     V.auto.busy = !!p.busy;
+    if (!p.busy) V.auto.step = null;
+    asrBar();
     // 1.28.2: прогон закончился, а распознанное не продвинулось — не перезапускаем по кругу (грело процессор).
     if (!p.busy && (p.error || V.auto.to <= V.auto.from + 1)) V.auto.fails = (V.auto.fails || 0) + 1;
     if (p.error) toast(p.error === 'unsupported' ? 'Автосубтитры: эту звуковую дорожку Glow пока не читает' : `Автосубтитры: ${p.error}`, 4000);
@@ -1418,9 +1431,43 @@ async function runAuto(at) {
   badge('');
 }
 
+// 1.30.1: полоска «Субтитры: распознаю…» — пока для текущего места фраз ещё нет.
+// whisper не сообщает проценты внутри куска: оцениваем по скорости прошлого куска.
+const RTF_GUESS = { lite: 0.35, fast: 0.9, best: 2.2 };
+let asrTimer = 0;
+function asrBar() {
+  const box = $('#vid-asr');
+  if (!box) return;
+  const a = V.auto, st = a?.step;
+  const t = vtime();
+  const show = !!(a && st && (st.stage === 'model' || t >= a.to - 1.5 || !a.cues.length));
+  box.classList.toggle('on', show);
+  clearTimeout(asrTimer);
+  if (!a || !st) return;
+  // Проверяем раз в 0,3 с: зритель мог догнать край распознанного.
+  asrTimer = setTimeout(asrBar, 300);
+  if (!show) return;
+  const bar = $('#vid-asr-i');
+  if (st.stage === 'model') {
+    $('#vid-asr-t').textContent = 'Субтитры: загружаю модель распознавания…';
+    box.classList.add('wait');
+    return;
+  }
+  box.classList.remove('wait');
+  const rtf = a.rtf || RTF_GUESS[settings.asrModel || 'fast'] || 1;
+  const need = Math.max(1, (st.to - st.from) * rtf);
+  const pct = Math.min(97, Math.round((performance.now() - st.t0) / 10 / need));
+  bar.style.width = `${pct}%`;
+  $('#vid-asr-t').textContent = rtf > 1
+    ? `Субтитры: распознаю ${fmt(st.from)}–${fmt(st.to)} · ${pct}% · ПК не успевает за видео`
+    : `Субтитры: распознаю ${fmt(st.from)}–${fmt(st.to)} · ${pct}%`;
+}
+
 function stopAuto() {
   if (!V.auto) return;
   V.auto = null;
+  clearTimeout(asrTimer);
+  $('#vid-asr')?.classList.remove('on');
   if (TAURI) invoke('asr_stop').catch(() => {});
   badge('');
 }
