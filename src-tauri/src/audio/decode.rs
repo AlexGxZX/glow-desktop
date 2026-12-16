@@ -1,5 +1,6 @@
 //! Декодеры: Symphonia (MP3, FLAC, ALAC, AAC, WAV, AIFF, OGG Vorbis, CAF), APE,
-//! DSD (DSF/DFF, свой перевод в PCM) и WMA через Media Foundation Windows.
+//! DSD (DSF/DFF, свой перевод в PCM), WMA через Media Foundation Windows и (1.30)
+//! AC-3, E-AC-3, DTS, TrueHD, Opus через ffmpeg.exe.
 
 use std::fs::File;
 use std::io::BufReader;
@@ -67,11 +68,16 @@ fn open_sel(path: &Path, sel: Option<(u32, u32)>) -> Result<Box<dyn Source>, Str
     match ext.as_str() {
         "ape" => Ok(Box::new(ApeSource::open(path)?)),
         "dsf" | "dff" => Ok(Box::new(super::dsd::DsdSource::open(path)?)),
-        "wma" | "asf" | "wmv" => open_mf(path, None),
+        "wma" | "asf" | "wmv" => {
+            open_mf(path, None).or_else(|e| open_ff(path, None).map_err(|_| e))
+        }
         _ => match SymSource::open(path, &ext, sel.map(|s| s.0)) {
             Ok(s) => Ok(Box::new(s)),
-            // AC3, E-AC3, многоканальный AAC в видео — через Media Foundation.
-            Err(e) => open_mf(path, sel.map(|s| s.1)).map_err(|_| e),
+            // AC-3, E-AC-3, DTS, TrueHD, Opus — через ffmpeg (1.30): в Windows 11 24H2
+            // AC-3 из Media Foundation убран. Media Foundation — последний запасной путь.
+            Err(e) => open_ff(path, sel.map(|s| s.1))
+                .or_else(|_| open_mf(path, sel.map(|s| s.1)))
+                .map_err(|_| e),
         },
     }
 }
@@ -164,6 +170,10 @@ fn open_mf(path: &Path, stream: Option<u32>) -> Result<Box<dyn Source>, String> 
 #[cfg(not(windows))]
 fn open_mf(_path: &Path, _stream: Option<u32>) -> Result<Box<dyn Source>, String> {
     Err(UNSUPPORTED.into())
+}
+
+fn open_ff(path: &Path, stream: Option<u32>) -> Result<Box<dyn Source>, String> {
+    Ok(Box::new(super::ffmpeg::FfSource::open(path, stream)?))
 }
 
 // ---------------- Symphonia ----------------

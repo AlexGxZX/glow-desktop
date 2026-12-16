@@ -17,6 +17,7 @@
 mod decode;
 mod dsd;
 mod dsp;
+mod ffmpeg;
 #[cfg(windows)]
 mod mf;
 mod pipeline;

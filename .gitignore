@@ -4,3 +4,4 @@ src-tauri/gen/schemas/
 tests/e2e/shots/
 *.key
 .env
+src-tauri/ffmpeg/
