@@ -171,6 +171,11 @@ struct Cue {
     text: String,
 }
 
+/// Остановить распознавание, если начался другой прогон (или стоп). `data` — номер прогона.
+unsafe extern "C" fn abort_cb(data: *mut std::ffi::c_void) -> bool {
+    GEN.load(Ordering::SeqCst) != data as usize as u32
+}
+
 /// Частые «галлюцинации» whisper на тишине и музыке.
 fn junk(s: &str) -> bool {
     let l = s.to_lowercase();
@@ -265,7 +270,13 @@ pub fn asr_start(
                 p.set_no_context(true);
                 p.set_suppress_blank(true);
                 p.set_suppress_nst(true);
-                p.set_abort_callback_safe(move || !alive());
+                // 1.28.5: set_abort_callback_safe в whisper-rs 0.16 передаёт в C указатель не на то
+                // замыкание (Box<Box<dyn>> вместо F) — оно читало мусор и сразу просило остановку
+                // («failed to encode», код -6). Свой колбэк: в user_data — номер прогона.
+                unsafe {
+                    p.set_abort_callback(Some(abort_cb));
+                    p.set_abort_callback_user_data(run_id as usize as *mut std::ffi::c_void);
+                }
                 if let Err(e) = state.full(p, pcm) {
                     if alive() {
                         state_ev(at, false, Some(e.to_string()));
