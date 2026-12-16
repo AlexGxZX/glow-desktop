@@ -8,9 +8,10 @@ import { findLrcInFolder, measureTrack } from './features.js';
 import { fetchOnlineLyrics, onlineSeeked, onlineStateChanged, onlineTrackChanged, scrobbleTick } from './online.js';
 import { updateMediaSession } from './main.js';
 import { gameNotify, smtcSync } from './game.js';
-import { LS, S, curTrack, engine, favs, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
+import { LS, S, curTrack, engine, favs, isFav, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
 import { closeVideo, videoMedia, videoOpen } from './video.js';
+import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from './yandex.js';
 import { $, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
 
 // ================= Воспроизведение =================
@@ -18,6 +19,7 @@ import { $, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWo
 export function playTracks(list, index = 0, { shuffle = false } = {}) {
   const playable = list.filter((t) => !t.missing);
   if (!playable.length) return;
+  S.ymWave = null; // «Моя волна» (1.29) кончается, когда включили другой список
   // Видео в режиме «Только звук» держит ядро — новая музыка его закрывает (1.27).
   if (videoOpen()) closeVideo(false);
   const target = list[index] && !list[index].missing ? list[index] : playable[0];
@@ -95,12 +97,15 @@ export function afterQueueChange() {
 }
 
 export function onTrackChanged() {
+  ymTrackChanged(curTrack(), S.listened);
   S.listened = 0; S.counted = false; S.lastTime = 0;
   const ct = curTrack();
   invoke('set_tray_tip', { text: ct ? `${ct.title} — ${ct.artist || UNKNOWN_ARTIST}` : 'Glow' }).catch(() => {});
   onlineTrackChanged(ct);
   sceneTrack();
-  if (settings.rgAuto && ct && !ct.missing && !ct.rg_track && !ct.rg_album && meta.rgCalc[ct.path] === undefined) setTimeout(() => measureTrack(ct), 2500);
+  // Обложка Яндекса копируется к себе, чтобы свечение взяло из неё цвет.
+  if (ct && ct.ym && /^https:/.test(ct.cover || '')) ymLocalCover(ct).then((ok) => { if (ok && curTrack() === ct) { updateNowPlaying(); refreshTheme(); } });
+  if (settings.rgAuto && ct && !ct.missing && !ct.ym && !ct.rg_track && !ct.rg_album && meta.rgCalc[ct.path] === undefined) setTimeout(() => measureTrack(ct), 2500);
   maybeExtend();
   prepareNext();
   updateNowPlaying();
@@ -145,6 +150,8 @@ export function togglePlay() {
 
 /** «Продолжать похожими»: когда очередь кончается, добавляем треки того же исполнителя, жанра и любимые. */
 export function maybeExtend() {
+  // «Моя волна» подгружает свои треки; другие списки Яндекса не дополняются файлами с диска.
+  if (ymExtend() || isYmPath(S.queue[S.qi])) return;
   if (!settings.autoContinue || S.repeat !== 'off' || !S.queue.length || S.qi < S.queue.length - 1 || S.tracks.length < 2) return;
   const cur = curTrack();
   if (!cur) return;
@@ -199,6 +206,7 @@ export function countPlay(t) {
 
 export function toggleFav(path) {
   if (!path) return;
+  if (isYmPath(path)) { ymToggleLike(path); updateButtons(); S.vl && S.vl.refresh(); return; }
   if (favs.has(path)) favs.delete(path); else favs.add(path);
   saveMeta();
   updateButtons();
@@ -331,7 +339,7 @@ export function updateButtons() {
   ['#c-shuffle', '#n-shuffle'].forEach((s) => $(s).classList.toggle('on', S.shuffle));
   ['#c-repeat', '#n-repeat'].forEach((s) => { setIcon($(s), S.repeat === 'one' ? 'repeatOne' : 'repeat'); $(s).classList.toggle('on', S.repeat !== 'off'); });
   const t = curTrack();
-  const fav = t && favs.has(t.path);
+  const fav = t && isFav(t.path);
   ['#pb-fav', '#now-fav'].forEach((s) => { setIcon($(s), fav ? 'heartFill' : 'heart'); $(s).classList.toggle('on', !!fav); });
   setIcon($('#b-mute'), settings.muted || settings.volume === 0 ? 'mute' : settings.volume < 0.45 ? 'volumeLow' : 'volume');
   $('#b-queue').classList.toggle('on', S.queueOpen);

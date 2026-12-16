@@ -18,6 +18,7 @@ import { $, LANG, TAURI, esc, fileSrc, invoke, toast } from './util.js';
 import { render } from './views.js';
 import { checkUpdates } from './updates.js';
 import { initOnline } from './online.js';
+import { initYandex } from './yandex.js';
 import { initDrop, openFiles } from './collection.js';
 import { initSync } from './sync.js';
 import { initPad } from './pad.js';
@@ -170,6 +171,7 @@ export async function init() {
 
   let lib = [];
   try { lib = await invoke('load_library'); } catch (e) { console.warn(e); }
+  initYandex(); // треки Яндекса из очереди и истории (1.29)
   setLibrary(lib || []);
   render();
   restoreResume();

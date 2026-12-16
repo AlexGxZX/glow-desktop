@@ -20,6 +20,8 @@ import { render } from './views.js';
 import { comboLabel, hotkeyClashes, hotkeyMap } from './pure.js';
 import { smtcReset } from './game.js';
 import { padEnable } from './pad.js';
+import { renderSidebar } from './sidebar.js';
+import { ymAccountText, ymSignedIn } from './yandex.js';
 
 // ================= Настройки =================
 
@@ -118,7 +120,7 @@ const SET_TABS = [
   ['look', 'Вид', 'palette', ['Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свечение и анимации', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
   ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
-  ['online', 'Онлайн', 'globe', ['Интернет', 'Скробблинг', 'Discord']],
+  ['online', 'Онлайн', 'globe', ['Интернет', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
   ['system', 'Система', 'settings', ['Игровой режим', 'Трей и панель задач', 'Горячие клавиши', 'Обмен с Android', 'Данные и резервные копии']],
   ['about', 'О программе', 'info', ['О программе']],
 ];
@@ -274,6 +276,12 @@ export function renderSettings(c) {
       ${row('NetEase', 'Много синхронных текстов, в том числе русских и азиатских песен', tog('lyrNetease', settings.lyrNetease !== false))}
       ${row('lyrics.ovh', 'Обычный текст без времени строк — если синхронного нигде нет', tog('lyrOvh', settings.lyrOvh !== false))}` : ''}
       ${row('Обложки из интернета', 'Правый клик по альбому или треку → «Изменить название и обложку» → «Найти в интернете». Источники: iTunes, Deezer, MusicBrainz и Last.fm', '')}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Яндекс Музыка</div><div class="set-card">
+      ${row('Яндекс Музыка в Glow', 'Онлайн-дополнение: «Моя волна», лайки и плейлисты твоего аккаунта в меню слева. Музыка идёт потоком через звуковое ядро Glow (эквалайзер, AutoEQ и всё остальное работают) и не сохраняется на диск. API неофициальный — Яндекс может его изменить', tog('ymOn', settings.ymOn))}
+      ${settings.ymOn ? `${row('Аккаунт', ymAccountText(), ymSignedIn() ? `<button class="btn" data-cmd="ym-logout">${I.close}Выйти</button>` : `<button class="btn" data-cmd="ym-login">${I.globe}Войти в Яндекс</button>`)}
+      ${row('Качество', 'Без потерь — FLAC, если Яндекс отдаёт его без шифрования; иначе лучший MP3 или AAC', sel('ymQuality', { lossless: 'Без потерь', hq: 'Высокое', nq: 'Экономное' }))}` : ''}
     </div></div>
 
     <div class="set-group"><div class="heading">Скробблинг</div><div class="set-card">
@@ -459,6 +467,8 @@ export function afterSetting(key, rerender = true) {
   if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'waveSeek'].includes(key)) { applyAudio(); prepareNext(); if (key === 'waveSeek') renderWave(); }
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();
+  if (key === 'ymOn') renderSidebar();
+  if (key === 'ymQuality') invoke('ym_config', { quality: settings.ymQuality }).catch(() => {});
   if (key === 'watchFolders') { watchFolders(); if (settings.watchFolders) scan(true); }
   if (['discord', 'discordCover', 'offline'].includes(key)) updateDiscord(curTrack());
   if (key === 'offline' && !settings.offline) scheduleFlush(2000);

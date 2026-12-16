@@ -1,6 +1,6 @@
 [package]
 name = "glow"
-version = "1.28.7"
+version = "1.29.0"
 description = "Glow — музыкальный плеер для ПК"
 edition = "2021"
 
@@ -35,6 +35,10 @@ rubato = "0.15"
 # Автосубтитры (1.28): whisper.cpp, собирается cmake; флаги CPU — в .cargo/config.toml.
 whisper-rs = "0.16"
 ebur128 = "0.1"
+# Яндекс Музыка (1.29): подпись запроса файла (HMAC-SHA256).
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
 
 [profile.release]
 opt-level = 3

@@ -2,7 +2,7 @@
 
 import { relinkDialog } from './features.js';
 import { next, playTracks, prev, setVolume, toggleFav, togglePlay, updateButtons, updateNowPlaying } from './player.js';
-import { S, curTrack, engine, favs, flushNow, saveSettings, setLibrary, settings } from './state.js';
+import { S, curTrack, engine, favs, isFav, flushNow, saveSettings, setLibrary, settings } from './state.js';
 import { $, TAURI, invoke, toast, tracksWord } from './util.js';
 import { gameNotify, hotkeysForRust } from './game.js';
 import { render } from './views.js';
@@ -78,7 +78,7 @@ export function onMedia(action) {
     case 'voldown': setVolume(settings.volume - 0.05); toast(`Громкость ${Math.round(settings.volume * 100)}%`, 900); gameNotify('volume'); break;
     case 'like': {
       const t = curTrack();
-      if (t) { toggleFav(t.path); toast(favs.has(t.path) ? `«${t.title}» в избранном` : `«${t.title}» убран из избранного`, 1500); gameNotify(favs.has(t.path) ? 'like' : 'unlike'); }
+      if (t) { toggleFav(t.path); if (!t.ym) toast(favs.has(t.path) ? `«${t.title}» в избранном` : `«${t.title}» убран из избранного`, 1500); gameNotify(isFav(t.path) ? 'like' : 'unlike'); }
       break;
     }
     default: break;

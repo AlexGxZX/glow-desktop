@@ -36,6 +36,7 @@ mod pad;
 mod shelf;
 mod sync;
 mod video;
+mod yandex;
 
 const AUDIO_EXT: &[&str] = &[
     "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "webm",
@@ -1552,6 +1553,7 @@ pub fn run() {
             audio::init(app.handle());
             game::init(app.handle());
             pad::start(app.handle());
+            yandex::init(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1679,6 +1681,19 @@ pub fn run() {
             audio::audio_vis,
             audio::audio_loudness,
             audio::audio_wave,
+            yandex::ym_status,
+            yandex::ym_login_start,
+            yandex::ym_login_poll,
+            yandex::ym_logout,
+            yandex::ym_config,
+            yandex::ym_likes,
+            yandex::ym_playlists,
+            yandex::ym_playlist,
+            yandex::ym_like,
+            yandex::ym_wave_start,
+            yandex::ym_wave_more,
+            yandex::ym_wave_feedback,
+            yandex::ym_cover,
             video::video_scan,
             video::video_info,
             video::video_subs,

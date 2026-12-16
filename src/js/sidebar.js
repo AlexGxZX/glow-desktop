@@ -22,6 +22,7 @@ export const BUILTIN_NAV = {
   genres: ['genres', null, 'Жанры', 'genre'],
   folders: ['folders', null, 'Папки', 'folder'],
   video: ['video', null, 'Видео', 'film'],
+  yandex: ['yandex', null, 'Яндекс Музыка', 'ymwave'],
   favorites: ['favorites', null, 'Избранное', 'heart'],
   history: ['history', null, 'История', 'history'],
   stats: ['stats', null, 'Статистика', 'stats'],
@@ -87,7 +88,7 @@ export function renderSidebar() {
   sb.groups.forEach((g, gi) => {
     if (g.hidden && !edit) return;
     const isPl = g.type === 'playlists';
-    const items = isPl ? [] : g.items.map((it, ii) => ({ it, ii })).filter(({ it }) => edit || !it.hidden);
+    const items = isPl ? [] : g.items.map((it, ii) => ({ it, ii })).filter(({ it }) => edit || (!it.hidden && (it.id !== 'yandex' || settings.ymOn)));
     if (!edit && !isPl && !items.length) return;
     html += `<div class="nav-group${g.hidden ? ' off' : ''}" data-gi="${gi}">`;
     if (edit) {

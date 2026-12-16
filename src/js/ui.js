@@ -10,7 +10,7 @@ import { pinToSidebar } from './sidebar.js';
 import { QUALITY_PARTS } from './visuals.js';
 import { setLavaQuality } from './scenes.js';
 import { eqChain } from './peq.js';
-import { S, ambient, curTrack, engine, favs, meta, saveMeta, settings, track, vis, visuals } from './state.js';
+import { S, isFav, ambient, curTrack, engine, favs, meta, saveMeta, settings, track, vis, visuals } from './state.js';
 import { $, ROW, UNKNOWN_ARTIST, esc, fileSrc, fmt, fmtLong, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
@@ -144,7 +144,7 @@ export function rowHtml(t, i, ctx) {
     ? `<span class="eqbars ${engine.playing ? '' : 'paused'}"><i></i><i></i><i></i></span>`
     : `<span class="r-n">${ctx.numbers === 'track' && t.track_no ? t.track_no : i + 1}</span><span class="r-playbtn">${I.play}</span>`;
   const r = meta.ratings[t.path] || 0;
-  const fav = favs.has(t.path);
+  const fav = isFav(t.path);
   const third = ctx.third === 'played' ? (t._when || '') : esc(t.album);
   return `<div class="row${playing ? ' playing' : ''}${S.sel === i ? ' sel' : ''}${flashPath === t.path ? ' found' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
     <div class="r-num">${num}</div>

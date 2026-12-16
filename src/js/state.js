@@ -41,6 +41,8 @@ export const DEFAULTS = {
   playerLook: null, labPhone: null, labPresets: [],
   // Glow Flow (1.20): схемы из узлов для телефона (.glowflow v2).
   flow: null,
+  // Яндекс Музыка (1.29): онлайн-дополнение выключено, пока его не включат.
+  ymOn: false, ymQuality: 'lossless',
   // Видео (1.26): свечение вокруг кадра, запомненные языки звука и субтитров, размер субтитров.
   videoGlow: 'strong', videoAudioLang: '', videoSubLang: '', videoSubSize: 'm', videoSub2Lang: '', videoDialog: false, videoFit: 'contain', videoUpscale: 'auto', videoAutoSubs: false, videoAutoLang: '', asrModel: '',
 };
@@ -54,6 +56,9 @@ export const meta = Object.assign(
   LS.get('meta', {}),
 );
 export const favs = new Set(meta.favorites);
+// 1.29: лайки Яндекс Музыки — отдельно от «Избранного» Glow (не уходят на телефон).
+export const ymLiked = new Set();
+export const isFav = (p) => favs.has(p) || ymLiked.has(p);
 
 export let saveSetT, saveMetaT;
 export function saveSettings() {

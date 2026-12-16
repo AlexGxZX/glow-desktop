@@ -4,7 +4,7 @@ import { I } from './icons.js';
 import { addToQueue, loadLyrics, next, playNext, playTracks, renderQueue, setRating, toggleFav, updateNowPlaying } from './player.js';
 import { row } from './settings.js';
 import { addToPlaylist, newPlaylist } from './sidebar.js';
-import { S, curTrack, favs, meta, saveMeta, saveSettings, setLibrary, settings, track } from './state.js';
+import { S, curTrack, favs, isFav, meta, saveMeta, saveSettings, setLibrary, settings, track } from './state.js';
 import { coverHtml, refreshTheme, starsHtml } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
@@ -41,7 +41,7 @@ $('#menu').addEventListener('click', (e) => {
 export function trackMenu(e, t, ctx = {}) {
   e.preventDefault();
   if (t.missing && ctx.playlistId === undefined) return;
-  const fav = favs.has(t.path);
+  const fav = isFav(t.path);
   const pls = meta.playlists.map((p) => `<button class="mi" data-m="pl:${esc(p.id)}">${I.playlist}<span class="grow">${esc(p.name)}</span></button>`).join('');
   const html = `
     ${t.missing ? '' : `<button class="mi" data-m="play">${I.play}Воспроизвести</button>
@@ -49,16 +49,16 @@ export function trackMenu(e, t, ctx = {}) {
     <button class="mi" data-m="queue">${I.queue}Добавить в очередь</button>
     <div class="submenu"><button class="mi">${I.playlist}<span class="grow">В плейлист</span>${I.right}</button>
       <div class="menu"><button class="mi" data-m="pl-new">${I.plus}Новый плейлист</button>${pls ? '<div class="mi-sep"></div>' + pls : ''}</div></div>
-    <button class="mi" data-m="fav">${fav ? I.heartFill : I.heart}${fav ? 'Убрать из избранного' : 'В избранное'}</button>
+    <button class="mi" data-m="fav">${fav ? I.heartFill : I.heart}${t.ym ? (fav ? 'Убрать лайк в Яндексе' : 'Лайк в Яндексе') : fav ? 'Убрать из избранного' : 'В избранное'}</button>
     <div class="mi-stars">Оценка ${starsHtml(meta.ratings[t.path] || 0)}</div>
     <div class="mi-sep"></div>
     ${t._album ? `<button class="mi" data-m="album">${I.album}Перейти к альбому</button>` : ''}
     <button class="mi" data-m="artist">${I.artist}Перейти к исполнителю</button>
-    <button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>
+    ${t.ym ? '' : `<button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>`}
     <button class="mi" data-m="lyrics">${I.lyrics}Текст песни…</button>
     ${clipFor(t) ? `<button class="mi" data-m="clip">${I.clip}Смотреть клип</button>` : ''}
-    <button class="mi" data-m="info">${I.info}Информация о файле</button>
-    <button class="mi" data-m="reveal">${I.folder}Показать в папке</button>`}
+    ${t.ym ? '' : `<button class="mi" data-m="info">${I.info}Информация о файле</button>
+    <button class="mi" data-m="reveal">${I.folder}Показать в папке</button>`}`}
     ${ctx.playlistId !== undefined ? `<div class="mi-sep"></div><button class="mi" data-m="pl-remove">${I.trash}Убрать из плейлиста</button>` : ''}`;
   showMenu(html, e.clientX, e.clientY, async (cmd) => {
     if (cmd === 'play') {

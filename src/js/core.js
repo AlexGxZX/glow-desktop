@@ -13,6 +13,8 @@ const parseGain = (s) => {
 };
 /** Трек из CUE: путь «файл.cue|номер». */
 export const isCue = (t) => !!t && (t.cue || String(t.path || '').includes('|'));
+/** Играет только ядро: трек из CUE или поток Яндекс Музыки (1.29). */
+export const coreOnly = (t) => isCue(t) || String(t?.path || '').startsWith('ym:');
 
 /** Треки одного альбома: тот же альбом и исполнитель альбома (или та же папка). */
 export function sameAlbum(a, b) {
@@ -182,8 +184,8 @@ export class CoreEngine extends EventTarget {
     this._dur = track.duration || 0;
     this._resetBeats();
     this._needWave(track);
-    // Трек из CUE — кусок общего файла: его играет только ядро.
-    this._ensure(isCue(track)).then((ok) => {
+    // Трек из CUE — кусок общего файла, трек Яндекса — поток: их играет только ядро.
+    this._ensure(coreOnly(track)).then((ok) => {
       if (id !== this._cur) return;
       if (!ok) { this._toWeb(track, autoplay, startAt); return; }
       if (this.mode === 'web') this.web.pause();
@@ -298,7 +300,7 @@ export class CoreEngine extends EventTarget {
     this.useRust = rust;
     const t = this.track, at = this.time, play = this.playing;
     if (!rust) {
-      if (t && isCue(t)) return; // трек из CUE доиграет ядро
+      if (t && coreOnly(t)) return; // трек из CUE или Яндекса доиграет ядро
       if (this._open) this._cmd('audio_pause').catch(() => {});
       if (TAURI) invoke('audio_owner', { rust: false }).catch(() => {});
       if (t && this.mode === 'rust') { this.mode = 'web'; this.web.setLoop(this.loop); this.web.load(t, { autoplay: play, startAt: at }); }

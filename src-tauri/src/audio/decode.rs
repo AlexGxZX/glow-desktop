@@ -41,6 +41,12 @@ pub fn open(path: &Path) -> Result<Box<dyn Source>, String> {
         let inner = open_file(&seg.file)?;
         return Ok(Box::new(CueSource::new(inner, seg.start, seg.end)?));
     }
+    // Трек Яндекс Музыки (1.29): поток из сети в память, без файла на диске.
+    if crate::yandex::is_ym(&ps) {
+        let (stream, ext) = crate::yandex::open(&ps)?;
+        let mss = MediaSourceStream::new(Box::new(stream), Default::default());
+        return Ok(Box::new(SymSource::from_stream(mss, ext, None)?));
+    }
     // Звуковая дорожка видео (1.26): «файл*id:поток».
     if let Some((file, sel)) = crate::video::split_track(&ps) {
         return open_sel(Path::new(file), Some(sel));
@@ -180,6 +186,10 @@ impl SymSource {
     fn open(path: &Path, ext: &str, want: Option<u32>) -> Result<Self, String> {
         let file = File::open(path).map_err(|e| e.to_string())?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
+        Self::from_stream(mss, ext, want)
+    }
+
+    fn from_stream(mss: MediaSourceStream, ext: &str, want: Option<u32>) -> Result<Self, String> {
         let mut hint = Hint::new();
         if !ext.is_empty() {
             hint.with_extension(ext);

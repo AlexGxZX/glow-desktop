@@ -21,6 +21,7 @@ import { S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, se
 import { folderMenu } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, esc, fmt, invoke, toast } from './util.js';
 import { go, goBack, render } from './views.js';
+import { yandexCmd, ymLogin, ymLogout } from './yandex.js';
 import { openClip, videoKey } from './video.js';
 
 // ================= Обработчики =================
@@ -299,6 +300,8 @@ export async function onContentClick(e) {
     return;
   }
 
+  const ycmd = t.closest('[data-ycmd]');
+  if (ycmd) { yandexCmd(ycmd.dataset.ycmd); return; }
   const go_ = t.closest('[data-go]');
   const cmdEl = t.closest('[data-cmd]');
   if (cmdEl) {
@@ -336,6 +339,8 @@ export async function onContentClick(e) {
       case 'lfm-connect': connectLastfm(() => render($('#content').scrollTop)); break;
       case 'lfm-disconnect': disconnectLastfm(); render($('#content').scrollTop); break;
       case 'lb-connect': connectListenBrainz($('#lb-token') && $('#lb-token').value, () => render($('#content').scrollTop)); break;
+      case 'ym-login': ymLogin(); break;
+      case 'ym-logout': await ymLogout(); render($('#content').scrollTop); break;
       case 'lb-disconnect': disconnectListenBrainz(); render($('#content').scrollTop); break;
       case 'scrobble-flush': {
         const n = pendingScrobbles();
