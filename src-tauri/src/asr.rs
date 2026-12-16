@@ -18,12 +18,15 @@ use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextPar
 
 /// (id, файл, примерный размер МБ). Модели whisper.cpp (MIT) с Hugging Face.
 const MODELS: &[(&str, &str, u32)] = &[
+    ("lite", "ggml-base-q5_1.bin", 60),
     ("fast", "ggml-small-q5_1.bin", 190),
     ("best", "ggml-large-v3-turbo-q5_0.bin", 574),
 ];
 const BASE_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
 const RATE: u32 = 16_000;
 const CHUNK: usize = RATE as usize * 30;
+/// 1.28.7: первый кусок короче — первые фразы появляются через секунды, а не через полминуты.
+const FIRST: usize = RATE as usize * 8;
 
 /// Поколение распознавания: новый запуск или стоп — старый поток бросает работу.
 static GEN: AtomicU32 = AtomicU32::new(0);
@@ -251,6 +254,7 @@ pub fn asr_start(
                 .unwrap_or(2) as i32;
             let mut buf: Vec<f32> = Vec::with_capacity(CHUNK);
             let mut buf_at = start.max(0.0);
+            let mut first = true;
             let mut run = |pcm: &[f32], at: f64| -> bool {
                 if !alive() {
                     return false;
@@ -270,6 +274,13 @@ pub fn asr_start(
                 p.set_no_context(true);
                 p.set_suppress_blank(true);
                 p.set_suppress_nst(true);
+                // 1.28.7: короткий кусок — урезаем окно кодировщика (whisper всегда считает 30 с),
+                // так 8 с распознаются примерно вчетверо быстрее.
+                if pcm.len() < CHUNK {
+                    let ctx = (pcm.len() as f64 / CHUNK as f64 * 1500.0).ceil() as i32 + 64;
+                    p.set_audio_ctx(ctx.min(1500));
+                }
+                let t0 = std::time::Instant::now();
                 // 1.28.5: set_abort_callback_safe в whisper-rs 0.16 передаёт в C указатель не на то
                 // замыкание (Box<Box<dyn>> вместо F) — оно читало мусор и сразу просило остановку
                 // («failed to encode», код -6). Свой колбэк: в user_data — номер прогона.
@@ -304,9 +315,12 @@ pub fn asr_start(
                     });
                 }
                 let end = at + pcm.len() as f64 / RATE as f64;
+                // 1.28.7: во сколько раз медленнее реального времени и успели ли до зрителя.
+                let rtf = t0.elapsed().as_secs_f64() / (pcm.len() as f64 / RATE as f64);
+                let late = end < pos();
                 let _ = app.emit(
                     "asr-cues",
-                    json!({ "gen": run_id, "cues": cues, "to": end }),
+                    json!({ "gen": run_id, "cues": cues, "to": end, "rtf": rtf, "late": late }),
                 );
                 alive()
             };
@@ -315,7 +329,8 @@ pub fn asr_start(
                     buf_at = at;
                 }
                 buf.extend_from_slice(&chunk);
-                if buf.len() >= CHUNK {
+                if buf.len() >= if first { FIRST } else { CHUNK } {
+                    first = false;
                     // 1.28.2: зритель уже дальше конца куска — не тратим время, догоняем его.
                     let end = buf_at + buf.len() as f64 / RATE as f64;
                     let ok = if end < pos() + 2.0 {

@@ -68,6 +68,11 @@ let storeT = 0;
 function saveStore() { clearTimeout(storeT); storeT = setTimeout(() => LS.set('videos', storeObj), 400); }
 
 let dn = null;
+/** «Русский · DTS» — подпись звуковой дорожки для сообщений. */
+function trackLabel(a) {
+  return [langName(a.lang) || a.name, a.codec].filter(Boolean).join(' · ') || `№${(V.info?.audio || []).indexOf(a) + 1}`;
+}
+
 function langName(l) {
   const k = langKey(l);
   if (!k) return '';
@@ -329,8 +334,25 @@ async function startAudio(at, first = false) {
     // 1.28.2: у звука видео своё ядро (свой поток вывода) — музыка стоит на своём месте и его не перебьёт.
     // Скорость и «Чёткие диалоги» делает декодер — задаём до загрузки.
     await invoke('vaudio_set', { p: { tempo: V.rate, dialog: !!settings.videoDialog } }).catch(() => {});
-    const info = await invoke('vaudio_load', { id, path: corePath(), start: at, duration: V.info?.duration || 0 }).catch((e) => { console.warn('video audio', e); return null; });
+    const load = () => invoke('vaudio_load', { id, path: corePath(), start: at, duration: V.info?.duration || 0 }).catch((e) => { console.warn('video audio', e); return null; });
+    let info = await load();
     if (!V.open || V.el !== v || V.id !== id) return;
+    // 1.28.7: выбранную дорожку ядро не читает (например, DTS или TrueHD) — пробуем остальные,
+    // иначе звук уходил в <video>, который такие кодеки тоже не играет, и было тихо.
+    if (!(info && typeof info === 'object') && V.audio && (V.info?.audio?.length || 0) > 1) {
+      const bad = V.audio;
+      for (const a of V.info.audio) {
+        if (a === bad) continue;
+        V.audio = a;
+        info = await load();
+        if (!V.open || V.el !== v || V.id !== id) return;
+        if (info && typeof info === 'object') {
+          toast(`Дорожку «${trackLabel(bad)}» Glow пока не читает — включил «${trackLabel(a)}»`, 5000);
+          break;
+        }
+      }
+      if (!(info && typeof info === 'object')) V.audio = bad;
+    }
     if (info && typeof info === 'object') {
       V.mode = 'core'; V.ct = at; V.ctAt = performance.now(); V.cplaying = false;
       v.muted = true;
@@ -834,7 +856,7 @@ function bindScreen() {
     const al = settings.videoAutoLang || '';
     const auto = `<button class="mi" data-m="auto">${V.auto ? I.check : '<span class="mi-ico"></span>'}<span class="grow">Автосубтитры — распознать речь</span></button>`
       + `<div class="mi-row">Язык речи ${[['', 'Авто'], ['ru', 'RU'], ['en', 'EN']].map(([k, n]) => `<button class="chip${al === k ? ' on' : ''}" data-m="alang:${k}">${n}</button>`).join('')}</div>`
-      + `<div class="mi-row">Модель ${['fast', 'best'].map((k) => `<button class="chip${(settings.asrModel || 'fast') === k ? ' on' : ''}" data-m="amodel:${k}">${MODEL_NAMES[k]}</button>`).join('')}</div><div class="mi-sep"></div>`;
+      + `<div class="mi-row">Модель ${['lite', 'fast', 'best'].map((k) => `<button class="chip${(settings.asrModel || 'fast') === k ? ' on' : ''}" data-m="amodel:${k}">${MODEL_NAMES[k]}</button>`).join('')}</div><div class="mi-sep"></div>`;
     showMenu(`<button class="mi" data-m="off">${V.sub || V.auto ? '<span class="mi-ico"></span>' : I.check}Выключены</button>` + auto
       + list.map((s, i) => `<button class="mi" data-m="${i}">${s === V.sub ? I.check : '<span class="mi-ico"></span>'}<span class="grow">${esc([langName(s.lang) || (s.src.startsWith('file:') ? s.name : `Субтитры ${i + 1}`), s.forced ? 'только надписи' : '', s.src.startsWith('file:') ? '' : s.name].filter(Boolean).join(' — '))}</span><span class="caption">${esc(s.codec)}</span></button>`).join('')
       + (list.length > 1 ? `<div class="mi-sep"></div><div class="mi-row caption">Вторая строка — перевод</div>`
@@ -950,6 +972,12 @@ if (TAURI && TAURI.event) {
     const from = add.length ? Math.min(V.auto.to, add[0].s) : V.auto.to;
     V.auto.cues = mergeCues(V.auto.cues, add, from, p.to || from);
     if ((p.to || 0) > V.auto.to + 1) V.auto.fails = 0;
+    // 1.28.7: распознавание медленнее видео — фразы приходят, когда зритель их уже прошёл.
+    if ((p.late || p.rtf > 1) && !V.auto.slowSaid) {
+      V.auto.slowSaid = true;
+      const x = String(Math.max(1.1, p.rtf || 1.1).toFixed(1)).replace('.', ',');
+      toast(`Автосубтитры не успевают за видео на этом ПК: распознают в ${x} раза медленнее. Поставь паузу на несколько секунд или выбери модель «Лёгкая» в меню субтитров`, 7000);
+    }
     V.auto.to = Math.max(V.auto.to, p.to || 0);
     autoCache.set(V.item.path, V.auto.cues);
     if (V.auto) V.cues = V.auto.cues;
@@ -960,7 +988,7 @@ if (TAURI && TAURI.event) {
     V.auto.busy = !!p.busy;
     // 1.28.2: прогон закончился, а распознанное не продвинулось — не перезапускаем по кругу (грело процессор).
     if (!p.busy && (p.error || V.auto.to <= V.auto.from + 1)) V.auto.fails = (V.auto.fails || 0) + 1;
-    if (p.error) toast(`Автосубтитры: ${p.error}`, 4000);
+    if (p.error) toast(p.error === 'unsupported' ? 'Автосубтитры: эту звуковую дорожку Glow пока не читает' : `Автосубтитры: ${p.error}`, 4000);
     badge('');
   });
   TAURI.event.listen('asr-progress', (e) => {
@@ -1315,7 +1343,7 @@ function cycleFit() {
 
 // ================= Автосубтитры (1.28) =================
 
-const MODEL_NAMES = { fast: 'Быстрая', best: 'Точная' };
+const MODEL_NAMES = { lite: 'Лёгкая', fast: 'Быстрая', best: 'Точная' };
 
 /** Скачать модель распознавания: окно с выбором и прогрессом. id или null. */
 /** Модель для распознавания; `want` — именно эта (не скачана — предложит скачать только её). */
@@ -1330,7 +1358,7 @@ async function pickModel(want = null) {
     const m = openModal(`<div class="modal-head"><div class="heading">Автосубтитры</div></div>
       <div class="muted">Glow распознаёт речь прямо на компьютере, без интернета и без отправки звука куда-либо. Для этого один раз нужно скачать модель распознавания (Whisper, MIT).</div>
       <div class="asr-pick">${list.map((x) => `<button class="btn${x.id === 'fast' ? ' primary' : ''}" data-model="${x.id}">${MODEL_NAMES[x.id] || x.id} · ${x.mb} МБ</button>`).join('')}</div>
-      <div class="caption">Быстрая успевает на любом ПК. Точная лучше понимает речь, но заметно медленнее на слабом процессоре.</div>
+      <div class="caption">Лёгкая успевает даже на слабом ПК, но ошибается чаще. Быстрая — золотая середина. Точная лучше понимает речь, но заметно медленнее на слабом процессоре.</div>
       <div class="asr-prog hidden" id="asr-prog"><div class="asr-track"><div id="asr-bar"></div></div><span class="caption" id="asr-dl">Начинаю…</span></div>`,
     { onClose: () => { if (!done) resolve(null); } });
     m.el.addEventListener('click', async (e) => {
@@ -1359,7 +1387,7 @@ async function chooseModel(id) {
   if (!model) return;
   settings.asrModel = model;
   saveSettings();
-  toast(model === 'best' ? 'Автосубтитры: точная модель' : 'Автосубтитры: быстрая модель', 1600);
+  toast({ best: 'Автосубтитры: точная модель', lite: 'Автосубтитры: лёгкая модель' }[model] || 'Автосубтитры: быстрая модель', 1600);
   if (V.auto && V.item) { autoCache.delete(V.item.path); V.auto.cues = []; V.cues = []; V.auto.fails = 0; runAuto(Math.max(0, vtime() - 1)); }
 }
 
