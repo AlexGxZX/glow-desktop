@@ -1569,4 +1569,18 @@ export const EN = {
  "Этот формат показывает движок mpv (libmpv-2.dll), а его нет рядом с Glow. Переустанови Glow 1.31 или положи libmpv-2.dll в папку «mpv» рядом с Glow.exe.": "This format needs the mpv engine (libmpv-2.dll), which isn't next to Glow. Reinstall Glow 1.31 or put libmpv-2.dll into the “mpv” folder next to Glow.exe.",
  "формат не поддерживается": "format not supported",
  "Видео не открылось: {0}": "The video didn't open: {0}",
+ // Скины мини-плеера (1.32)
+ "Магнитола": "Car stereo",
+ "Стрелочные VU": "Analog VU meters",
+ "Кассетная дека": "Cassette deck",
+ "Ресивер-тюнер": "Tuner receiver",
+ "Маховик настройки": "Tuning flywheel",
+ "Проигрыватель": "Turntable",
+ "Матричный 90-х": "90s dot matrix",
+ "Приборная панель": "Dashboard",
+ "Glow · Локальная медиатека": "Glow · Local library",
+ "Классический": "Classic",
+ "Поверх окон": "Always on top",
+ "Масштаб": "Scale",
+ "Ручки крутятся мышью и колесом. ПКМ — другой скин": "Turn the knobs with the mouse or wheel. Right-click for another skin",
 };

@@ -472,6 +472,17 @@ export class CoreEngine extends EventTarget {
     return { l: toK(l), r: toK(r), pl: toK(pl), pr: toK(pr) };
   }
 
+  /** Осциллограмма для скинов мини-плеера (1.32): n точек моно, примерно −1…1. */
+  scope(n) {
+    if (!this.rust) return this.web.scope(n);
+    const out = new Float32Array(n);
+    const f = this.playing ? this._frame() : null;
+    const w = f && f.wave;
+    if (!w || !w.length) return out;
+    for (let i = 0; i < n; i++) out[i] = w[Math.floor(i * w.length / n)] || 0;
+    return out;
+  }
+
   spectrum(n) {
     if (!this.rust) return this.web.spectrum(n);
     const out = new Array(n).fill(0);

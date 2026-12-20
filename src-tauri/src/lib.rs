@@ -1500,6 +1500,22 @@ fn win_pip(window: WebviewWindow, state: tauri::State<'_, MiniState>, on: bool) 
     }
 }
 
+/// Размер окна мини-плеера под скин (1.32). У скина окно ровно по устройству с прозрачными
+/// полями под тени: без системной тени и без растягивания. Классический вид — как раньше.
+#[tauri::command]
+fn mini_geom(window: WebviewWindow, w: f64, h: f64, top: bool, skin: bool) {
+    let (w, h) = (w.clamp(200.0, 2000.0), h.clamp(100.0, 1400.0));
+    if skin {
+        let _ = window.set_min_size(None::<tauri::LogicalSize<f64>>);
+    } else {
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(340.0, 120.0)));
+    }
+    let _ = window.set_resizable(!skin);
+    let _ = window.set_shadow(!skin);
+    let _ = window.set_size(tauri::LogicalSize::new(w, h));
+    let _ = window.set_always_on_top(top);
+}
+
 /// Мини-плеер: маленькое окно поверх всех. При выходе возвращаем прежний размер.
 #[tauri::command]
 fn set_mini(window: WebviewWindow, state: tauri::State<'_, MiniState>, mini: bool) {
@@ -1515,6 +1531,9 @@ fn set_mini(window: WebviewWindow, state: tauri::State<'_, MiniState>, mini: boo
         let _ = window.set_always_on_top(true);
     } else {
         let _ = window.set_always_on_top(false);
+        // 1.32: скин делал окно прозрачным без тени и без изменения размера — возвращаем.
+        let _ = window.set_shadow(true);
+        let _ = window.set_resizable(true);
         let _ = window.set_min_size(Some(tauri::LogicalSize::new(960.0, 600.0)));
         let prev = state.0.lock().unwrap().take();
         match prev {
@@ -1593,6 +1612,7 @@ pub fn run() {
             win_toggle_max,
             win_close,
             set_mini,
+            mini_geom,
             set_app_icon,
             save_theme,
             pick_theme,

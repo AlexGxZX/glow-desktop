@@ -788,6 +788,47 @@ await scenario('Glow Flow: схема из узлов и связи', async (pg)
   await sleep(200);
 });
 
+await scenario('мини-плеер: 8 скинов, меню по ПКМ, масштаб (1.32)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await sleep(600);
+  await pg.click('#btn-mini');
+  await sleep(300);
+  check(await pg.evaluate(() => getComputedStyle(document.querySelector('#mini')).display !== 'none'), 'классический мини-плеер не открылся');
+  const ids = ['hu', 'vu', 'cd', 'rx', 'tt', 'mx', 'db', 'nd'];
+  for (const id of ids) {
+    const where = (await pg.$('body.mini-skinned')) ? '#mini-skin' : '#mini';
+    await pg.click(where, { button: 'right', position: { x: 6, y: 6 } });
+    await pg.click(`[data-m="skin:${id}"]`);
+    await sleep(900);
+    check(await pg.$(`#mini-skin .dev.sk-${id}`), `скин ${id} не появился`);
+    const box = await (await pg.$('#mini-skin .dev')).boundingBox();
+    check(box && box.width > 200 && box.height > 100, `скин ${id}: нулевой размер`);
+    await pg.screenshot({ path: path.join(shots, `mini-${id}.png`), clip: { x: Math.max(0, box.x - 30), y: Math.max(0, box.y - 44), width: Math.min(1280, box.width + 60), height: Math.min(800, box.height + 100) } });
+  }
+  // Кнопка устройства управляет плеером: PAUSE/PLAY на Night Drive.
+  const wasPlaying = await pg.evaluate(() => document.body.classList.contains('playing'));
+  await pg.click(`#mini-skin [data-a="${wasPlaying ? 'pause' : 'play'}"]`);
+  await sleep(300);
+  check(await pg.evaluate(() => document.body.classList.contains('playing')) !== wasPlaying, 'кнопка скина не переключила воспроизведение');
+  // Масштаб 125 %: устройство увеличивается, размер окна запрошен у Rust.
+  const w1 = (await (await pg.$('#mini-skin .dev')).boundingBox()).width;
+  await pg.click('#mini-skin', { button: 'right', position: { x: 6, y: 6 } });
+  await pg.click('[data-m="scale:1.25"]');
+  await sleep(600);
+  const w2 = (await (await pg.$('#mini-skin .dev')).boundingBox()).width;
+  check(Math.abs(w2 / w1 - 1.25) < 0.03, `масштаб не применился: ${w1} → ${w2}`);
+  check(await pg.evaluate(() => window.__glowCalls.includes('mini_geom')), 'размер окна под скин не запрошен');
+  // Назад к классическому и в обычное окно.
+  await pg.click('#mini-skin', { button: 'right', position: { x: 6, y: 6 } });
+  await pg.click('[data-m="skin:classic"]');
+  await sleep(300);
+  check(!(await pg.$('body.mini-skinned')) && !(await pg.$('#mini-skin .dev')), 'классический вид не вернулся');
+  await pg.click('#mini', { button: 'right', position: { x: 200, y: 60 } });
+  await pg.click('[data-m="full"]');
+  await sleep(300);
+  check(!(await pg.$('body.mini')), 'обычное окно не вернулось');
+});
+
 await scenario('обновление: кнопка в настройках показывает новую версию', async (pg) => {
   await pg.evaluate(() => sessionStorage.setItem('fakeUpdate', '1'));
   await pg.click('#sidebar [data-view="settings"]');

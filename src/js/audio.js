@@ -409,6 +409,17 @@ export class Engine extends EventTarget {
     return { l, r, pl, pr };
   }
 
+  /** Осциллограмма (1.32, скины мини-плеера): n точек из начала окна анализатора. */
+  scope(n) {
+    const out = new Float32Array(n);
+    if (!this.ctx || !this.playing) return out;
+    if (!this._wv) this._wv = new Float32Array(this.analyser.fftSize);
+    this.analyser.getFloatTimeDomainData(this._wv);
+    const step = Math.max(1, Math.floor(this._wv.length / 2 / n));
+    for (let i = 0; i < n; i++) out[i] = this._wv[i * step] || 0;
+    return out;
+  }
+
   /** Спектр: n полос в логарифмической шкале 40 Гц – 16 кГц, значения 0…1. */
   spectrum(n) {
     const out = new Array(n).fill(0);

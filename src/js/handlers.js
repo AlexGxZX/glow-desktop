@@ -23,6 +23,7 @@ import { $, $$, UNKNOWN_ARTIST, esc, fmt, invoke, toast } from './util.js';
 import { go, goBack, render } from './views.js';
 import { yandexCmd, ymLogin, ymLogout } from './yandex.js';
 import { openClip, videoKey } from './video.js';
+import { bindMiniSkins, miniMenu } from './miniskins.js';
 
 // ================= Обработчики =================
 
@@ -252,6 +253,9 @@ export function bindUi() {
 
   // Мини-плеер: клик по обложке — открыть обычное окно с экраном воспроизведения.
   $('#mini-cover').addEventListener('dblclick', () => { setMini(false); openNow(); });
+  // 1.32: ПКМ — скин, масштаб, «поверх окон»; кнопки и ручки скинов.
+  $('#mini').addEventListener('contextmenu', (e) => miniMenu(e, setMini));
+  bindMiniSkins(setMini);
 
   // Клавиатура
   document.addEventListener('keydown', onKey);

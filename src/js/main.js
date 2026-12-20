@@ -22,6 +22,7 @@ import { initYandex } from './yandex.js';
 import { initDrop, openFiles } from './collection.js';
 import { initSync } from './sync.js';
 import { initPad } from './pad.js';
+import { applyMiniSkin, leaveMiniSkin } from './miniskins.js';
 
 // Перевод интерфейса включается до первой отрисовки.
 initI18n();
@@ -112,6 +113,8 @@ export function setMini(on) {
   if (on && S.nowOpen) closeNow();
   document.body.classList.toggle('mini', on);
   invoke('set_mini', { mini: on }).catch(() => {});
+  // 1.32: скин мини-плеера (окно по размеру устройства, прозрачное) или классический вид.
+  if (on) applyMiniSkin(); else leaveMiniSkin();
   setTimeout(() => S.vl && S.vl.update(true), 300);
 }
 

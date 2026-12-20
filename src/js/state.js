@@ -32,6 +32,8 @@ export const DEFAULTS = {
   mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true,
   autoContinue: true, gapless: true, replayGain: 'track', rgPreamp: 0, resume: true,
   volume: 0.8, muted: false, sort: 'title',
+  // Мини-плеер (1.32): скин (classic — прежний вид), масштаб, поверх окон, экран DISP.
+  miniSkin: 'classic', miniScale: 1, miniTop: true, miniDisp: 0, miniSkinHint: false,
   // bands — полосы параметрического эквалайзера (1.23), hp — профиль наушников AutoEQ; gains — старые 10 полос (для переноса).
   eq: { enabled: true, gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, balance: 0, limiter: true, preset: 'flat', hp: null },
   customPresets: [],

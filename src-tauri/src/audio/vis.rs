@@ -14,6 +14,8 @@ pub struct VisFrame {
     pub db: Vec<f32>,
     /// RMS и пик L/R, 0…1 (линейно).
     pub meters: [f32; 4],
+    /// 1.32: 128 точек моно (каждый 4-й кадр последних 512) — осциллограф в скинах мини-плеера.
+    pub wave: Vec<f32>,
     pub rate: u32,
     pub playing: bool,
 }
@@ -69,9 +71,23 @@ impl Analyzer {
             let raw = 20.0 * mag.max(1e-12).log10();
             db.push((raw.max(-200.0) * 10.0).round() / 10.0);
         }
+        let wave = (0..128)
+            .map(|i| {
+                let j = N - 512 + i * 4;
+                let l = stereo.get(j * 2).copied().unwrap_or(0.0);
+                let r = stereo.get(j * 2 + 1).copied().unwrap_or(0.0);
+                let v = (l + r) * 0.5;
+                if v.is_finite() {
+                    v
+                } else {
+                    0.0
+                }
+            })
+            .collect();
         VisFrame {
             spec,
             db,
+            wave,
             meters: [(sl / N as f32).sqrt(), (sr / N as f32).sqrt(), pl, pr],
             rate,
             playing: true,
