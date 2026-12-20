@@ -59,6 +59,20 @@ jobs:
         shell: bash
         run: src-tauri/ffmpeg/ffmpeg.exe -hide_banner -version | head -1
 
+      # 1.31: libmpv-2.dll для видео, которые WebView2 не открывает (AVI, HEVC, WMV, MPEG…).
+      # Готовая LGPL-сборка github.com/zhongfly/mpv-winbuild (последняя, x86_64 без -v3).
+      # Попадает в установщик через bundle.resources в tauri.release.conf.json (папка mpv).
+      - name: libmpv
+        shell: bash
+        run: |
+          base=https://github.com/zhongfly/mpv-winbuild/releases/latest/download
+          name=$(curl -fsSL "$base/sha256.txt" | awk '{print $NF}' | sed 's/^\*//' | grep '^mpv-dev-lgpl-x86_64-' | grep -v -- '-v3-' | head -1)
+          test -n "$name"
+          echo "libmpv: $name"
+          curl -fsSL -o mpv-dev.7z "$base/$name"
+          7z e -y -osrc-tauri/mpv mpv-dev.7z libmpv-2.dll -r
+          ls -l src-tauri/mpv/libmpv-2.dll
+
       - uses: actions/setup-node@v5
         with:
           node-version: 22
