@@ -7,10 +7,12 @@
 // 1.27: скорость тоже через ядро (растяжение без смены тона — EQ работает), «Чёткие диалоги»,
 // «Только звук», картинка в картинке, вторая строка субтитров (перевод), открытка из кадра,
 // концерт по главам → альбом (CUE), клип к треку, передача на телефон, правила Flow для видео.
+// 1.31: что WebView2 не показывает (AVI, HEVC, WMV, MPEG…), рисует libmpv под страницей (mpv.js).
 
 import { I } from './icons.js';
 import { cueAt, findClip, langKey, mergeCues, pickAudio, pickSub, setlistCue } from './pure.js';
 import { Upscaler, needUpscale } from './vupscale.js';
+import { MPV_ONLY, MpvVideo, mpvAvailable, mpvThumb } from './mpv.js';
 import { openModal } from './dialogs.js';
 import { simulate } from './flowgraph.js';
 import { showMenu } from './dialogs.js';
@@ -82,7 +84,7 @@ const chText = (n) => (n >= 8 ? '7.1' : n >= 6 ? '5.1' : n === 1 ? 'моно' : 
 
 // ================= Раздел «Видео» =================
 
-export const isVideoPath = (p) => /\.(mp4|m4v|mov|mkv)$/i.test(String(p));
+export const isVideoPath = (p) => /\.(mp4|m4v|mov|mkv)$/i.test(String(p)) || MPV_ONLY.test(String(p));
 
 export async function scanVideos(force = false) {
   if (V.scanning || (V.list && !force)) return;
@@ -158,7 +160,10 @@ async function saveFrame(video, maxW) {
   const h = Math.round(w * (video.videoHeight || 9) / (video.videoWidth || 16));
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
-  try { cv.getContext('2d').drawImage(video, 0, 0, w, h); } catch { return null; }
+  // 1.31: кадр mpv — снимком (его окно под страницей, в холст не нарисовать).
+  const src = video.isMpv ? await video.snap() : video;
+  if (!src) return null;
+  try { cv.getContext('2d').drawImage(src, 0, 0, w, h); } catch { return null; }
   const blob = await new Promise((r) => { try { cv.toBlob(r, 'image/jpeg', 0.86); } catch { r(null); } });
   if (!blob) return null;
   const data = [...new Uint8Array(await blob.arrayBuffer())];
@@ -174,6 +179,11 @@ function seekOnce(v, t) {
   });
 }
 
+function refreshCard(path) {
+  const card = document.querySelector(`.vcard[data-vid="${CSS.escape(path)}"]`);
+  if (card) card.outerHTML = cardHtml(V.list.find((x) => x.path === path) || { path, name: path, folder: '' });
+}
+
 async function pumpThumbs() {
   if (thumbBusy || !thumbQueue.length || !TAURI) return;
   thumbBusy = true;
@@ -183,21 +193,28 @@ async function pumpThumbs() {
     while (thumbQueue.length && S.view.name === 'video' && !V.open) {
       const path = thumbQueue.shift();
       if (store.covers[path]) continue;
-      const ok = await new Promise((res) => {
+      const ok = MPV_ONLY.test(path) ? false : await new Promise((res) => {
         const to = setTimeout(() => res(false), 8000);
         v.onloadedmetadata = () => { clearTimeout(to); res(true); };
         v.onerror = () => { clearTimeout(to); res(false); };
         v.src = fileSrc(path);
       });
-      if (!ok) { store.covers[path] = { p: null, auto: true }; continue; }
+      if (!ok) {
+        // 1.31: WebView2 не открыл — кадр даёт mpv.
+        const r = await mpvThumb(path);
+        if (r?.duration > 0) store.dur[path] = r.duration;
+        store.covers[path] = { p: r?.p || null, auto: true };
+        saveStore();
+        refreshCard(path);
+        continue;
+      }
       const d = v.duration || 0;
       if (d && isFinite(d)) store.dur[path] = d;
       await seekOnce(v, d && isFinite(d) ? Math.min(d * 0.1, 90) : 5);
       const p = await saveFrame(v, 480);
       store.covers[path] = { p, auto: true };
       saveStore();
-      const card = document.querySelector(`.vcard[data-vid="${CSS.escape(path)}"]`);
-      if (card) card.outerHTML = cardHtml(V.list.find((x) => x.path === path) || { path, name: path, folder: '' });
+      refreshCard(path);
     }
   } finally {
     v.removeAttribute('src'); v.load();
@@ -277,7 +294,7 @@ export async function openVideo(path, { start: startAt = null, clip = false, sta
   if (TAURI) invoke('audio_owner', { rust: false }).catch(() => {});
   document.body.insertAdjacentHTML('beforeend', screenHtml(item));
   document.body.classList.add('vid-open');
-  const v = V.el = $('#vid-v');
+  let v = V.el = $('#vid-v');
   bindScreen();
 
   V.info = await invoke('video_info', { path }).catch(() => null);
@@ -292,13 +309,26 @@ export async function openVideo(path, { start: startAt = null, clip = false, sta
     return p > 5 && (!d || p < d - 15) ? p : 0;
   })();
   if (start && startAt === null) toast(`Продолжаю с ${fmt(start)} — с начала: Home`, 3000);
-  v.muted = true;
-  v.src = fileSrc(path);
-  await new Promise((res) => { v.addEventListener('loadedmetadata', res, { once: true }); v.addEventListener('error', res, { once: true }); });
-  if (!V.open || V.el !== v) return;
-  if (v.error) { showMsg('Этот формат картинки Glow пока не показывает. Поддержка всех форматов (AVI, HEVC и другие) — в одной из следующих версий.'); }
+  // 1.31: AVI, WMV, MPEG и т. п. — сразу в mpv; остальное сначала пробует WebView2.
+  let useMpv = MPV_ONLY.test(path);
+  if (!useMpv) {
+    v.muted = true;
+    v.src = fileSrc(path);
+    await new Promise((res) => { v.addEventListener('loadedmetadata', res, { once: true }); v.addEventListener('error', res, { once: true }); });
+    if (!V.open || V.el !== v) return;
+    // Не открылось, или открылся только звук (HEVC без расширения, старые кодеки в MKV).
+    useMpv = !!v.error || !v.videoWidth;
+  }
+  if (useMpv) {
+    if (await mpvAvailable()) {
+      if (!V.open || V.el !== v) return;
+      v = await openMpv(v, path, start);
+      if (!v) return;
+    } else if (v.error || MPV_ONLY.test(path)) {
+      showMsg('Этот формат показывает движок mpv (libmpv-2.dll), а его нет рядом с Glow. Переустанови Glow 1.31 или положи libmpv-2.dll в папку «mpv» рядом с Glow.exe.');
+    }
+  } else if (start) v.currentTime = start;
   if (v.duration && isFinite(v.duration)) { store.dur[path] = v.duration; saveStore(); }
-  if (start) v.currentTime = start;
   await startAudio(start, true);
   if (!V.open || V.el !== v) return;
   const sub = pickSub(info.subs, settings.videoSubLang);
@@ -312,6 +342,41 @@ export async function openVideo(path, { start: startAt = null, clip = false, sta
   play();
   loop();
   runFlow('VIDEO_START');
+}
+
+/** 1.31: картинку показывает mpv — окно под прозрачной страницей, <video> убираем. */
+async function openMpv(old, path, start) {
+  old.removeAttribute('src'); old.load(); old.remove();
+  const m = new MpvVideo();
+  V.el = m;
+  document.body.classList.add('vid-mpv');
+  bindMedia(m);
+  const up = settings.videoUpscale !== 'off';
+  const ok = await m.open(path, { start, opts: up ? [['scale', 'ewa_lanczossharp'], ['cscale', 'ewa_lanczossharp']] : [] });
+  if (!V.open || V.el !== m) { m.close(); return null; }
+  if (!ok) { showMsg(`Видео не открылось: ${m.error?.message || 'формат не поддерживается'}`); return m; }
+  if (!V.info) V.info = { audio: [], subs: [], chapters: [], duration: 0, fps: 0 };
+  if (!V.info.fps && m.fps) V.info.fps = m.fps;
+  placeMpv();
+  snapGlow(true);
+  return m;
+}
+
+/** Где кадр mpv: сцена экрана видео и масштаб. */
+function placeMpv() {
+  const v = V.el, st = $('#vid-stage');
+  if (!v?.isMpv || !st) return;
+  v.place(st.getBoundingClientRect(), window.innerWidth, window.innerHeight, settings.videoFit || 'contain');
+}
+
+/** Свечение для mpv: снимок кадра раз в 5 с (дальше цвета перетекают в loop). */
+function snapGlow(force = false) {
+  const v = V.el;
+  if (!v?.isMpv || settings.videoGlow === 'off' || V.bg || V.snapBusy) return;
+  const now = performance.now();
+  if (!force && now - (V.snapAt || 0) < 5000) return;
+  V.snapAt = now; V.snapBusy = true;
+  v.snap().then(() => { if (force || v.paused) drawGlow(true); }).catch(() => {}).finally(() => { V.snapBusy = false; });
 }
 
 function showMsg(text) {
@@ -376,6 +441,7 @@ function badge(codec) {
   const parts = [];
   if (a) parts.push([langName(a.lang), a.codec || codec, chText(a.channels)].filter(Boolean).join(' · '));
   if (V.mode === 'web') parts.push('звук из видео');
+  if (V.el?.isMpv) parts.push(V.el.codec ? `${V.el.codec.split(/[\s(]/)[0]} · mpv` : 'mpv');
   if (V.upOn && V.el) parts.push(`улучшено ${V.el.videoHeight}p → ${V.upH}p`);
   if (V.auto) parts.push(V.auto.busy ? 'распознаю речь…' : 'автосубтитры');
   b.textContent = parts.join(' · ');
@@ -564,7 +630,7 @@ export function closeVideo(restore = true) {
   if (V.el) { V.el.pause(); V.el.removeAttribute('src'); V.el.load(); }
   if (prevV) { prevV.removeAttribute('src'); prevV.load(); prevV = null; }
   $('#vid')?.remove();
-  document.body.classList.remove('vid-open', 'vid-idle', 'vid-bg', 'vid-pip');
+  document.body.classList.remove('vid-open', 'vid-idle', 'vid-bg', 'vid-pip', 'vid-mpv');
   V.open = false; V.el = null; V.bg = false;
   const m = V.music;
   V.music = null;
@@ -678,8 +744,10 @@ function placeGlow() {
   cv.style.left = `${r.x}px`; cv.style.top = `${r.y}px`; cv.style.width = `${r.w}px`; cv.style.height = `${r.h}px`;
 }
 function drawGlow(force = false) {
-  const v = V.el, cv = $('#vid-glow');
-  if (!v || !cv || settings.videoGlow === 'off' || v.readyState < 2) return;
+  const cv = $('#vid-glow');
+  // 1.31: у mpv рисуем из последнего снимка кадра.
+  const v = V.el?.isMpv ? V.el.bitmap : V.el;
+  if (!v || !cv || settings.videoGlow === 'off' || (!V.el.isMpv && v.readyState < 2)) return;
   // 1.27.1: холст свечения остаётся на видеокарте; цвета краёв читаются из крошечной копии раз в секунду.
   glowCtx = glowCtx && glowCtx.canvas === cv ? glowCtx : cv.getContext('2d');
   try {
@@ -715,7 +783,7 @@ function drawGlow(force = false) {
 
 let prevV = null, prevBusy = false, prevWant = null;
 function previewAt(t) {
-  if (!V.item) return;
+  if (!V.item || V.el?.isMpv) return; // 1.31: mpv — превью без кадра, только время и глава
   if (!prevV) {
     prevV = document.createElement('video');
     prevV.muted = true; prevV.preload = 'auto'; prevV.crossOrigin = 'anonymous';
@@ -780,6 +848,7 @@ function loop() {
       }
     }
     if (!v.paused && now - V.glowAt > 66) { V.glowAt = now; drawGlow(); }
+    if (v.isMpv && !v.paused) snapGlow();
     drawUp();
     // Распознавание знает, где зритель: прошедшие куски пропускает и догоняет (1.28.2).
     if (V.auto && TAURI && now - (V.asrPosAt || 0) > 1000) { V.asrPosAt = now; invoke('asr_pos', { t: vtime() }).catch(() => {}); }
@@ -926,6 +995,12 @@ function bindScreen() {
   root.addEventListener('pointermove', wake);
   wake();
 
+  bindMedia(v);
+  window.addEventListener('resize', onResize);
+}
+
+/** События видеоэлемента (или MpvVideo — 1.31). */
+function bindMedia(v) {
   v.addEventListener('loadedmetadata', () => { placeGlow(); renderMarks(); renderAB(); });
   v.addEventListener('seeked', () => drawGlow(true));
   v.addEventListener('loadeddata', () => drawGlow(true));
@@ -943,12 +1018,11 @@ function bindScreen() {
     clearTimeout(V.waitT);
     if (V.stall) { V.stall = false; if (V.mode === 'core' && V.want) { seek(v.currentTime, { exact: false }); invoke('vaudio_play').catch(() => {}); V.cplaying = true; V.ctAt = performance.now(); } }
   });
-  window.addEventListener('resize', onResize);
 }
 
 function onResize() {
   if (!V.open) { window.removeEventListener('resize', onResize); return; }
-  placeGlow(); drawWave();
+  placeGlow(); drawWave(); placeMpv();
 }
 
 // 1.28.2: устройство вывода сменилось или пропало — заново грузим звук видео с того же места.
@@ -1140,6 +1214,8 @@ function roundRect(g, x, y, w, h, r) {
 async function postcard(copy) {
   const v = V.el;
   if (!v || !v.videoWidth || v.readyState < 2) { toast('Кадр ещё не готов'); return; }
+  const img = v.isMpv ? await v.snap() : v; // 1.31: кадр mpv — снимком
+  if (!img) { toast('Кадр ещё не готов'); return; }
   const b = document.body.classList;
   const light = b.contains('light'), neon = b.contains('neon'), square = b.contains('square'), mono = b.contains('mono');
   const rgb = String($('#vid')?.style.getPropertyValue('--vid-rgb') || '').trim().split(/\s+/).map(Number);
@@ -1151,7 +1227,7 @@ async function postcard(copy) {
   const ff = mono ? 'ui-monospace, Consolas, monospace' : getComputedStyle(document.body).fontFamily;
   try {
     g.filter = 'blur(70px) saturate(1.6)';
-    g.drawImage(v, -160, -160, W + 320, H + 320);
+    g.drawImage(img, -160, -160, W + 320, H + 320);
     g.filter = 'none';
     g.fillStyle = light ? 'rgba(255,255,255,.62)' : 'rgba(6,6,10,.5)';
     g.fillRect(0, 0, W, H);
@@ -1160,7 +1236,7 @@ async function postcard(copy) {
     g.shadowColor = `rgba(${acc},.9)`; g.shadowBlur = neon ? 110 : 70;
     roundRect(g, pad, pad, iw, ih, r); g.fillStyle = '#000'; g.fill();
     g.restore();
-    g.save(); roundRect(g, pad, pad, iw, ih, r); g.clip(); g.drawImage(v, pad, pad, iw, ih); g.restore();
+    g.save(); roundRect(g, pad, pad, iw, ih, r); g.clip(); g.drawImage(img, pad, pad, iw, ih); g.restore();
     if (neon || b.contains('borders')) { g.lineWidth = neon ? 4 : 2; g.strokeStyle = `rgba(${acc},.95)`; roundRect(g, pad, pad, iw, ih, r); g.stroke(); }
   } catch { toast('Не удалось нарисовать кадр'); return; }
   const t = vtime(), ch = chapterAt(t);
@@ -1349,6 +1425,7 @@ function cycleFit() {
   if (el) el.dataset.fit = settings.videoFit;
   V.upKey = ''; V.upT = -1;
   drawUp();
+  placeMpv();
   toast({ contain: 'Масштаб: вписать целиком', cover: 'Масштаб: заполнить экран (края обрезаны)', fill: 'Масштаб: растянуть на весь экран' }[settings.videoFit], 1400);
   placeGlow();
 }
@@ -1484,7 +1561,7 @@ function toggleUpscale() {
 /** Кадр через апскейлер, если кадр меньше места на экране. Иначе — обычный видеоэлемент. */
 function drawUp() {
   const v = V.el, cv = $('#vid-up'), root = $('#vid'), st = $('#vid-stage');
-  if (!v || !cv || !root || !st) return;
+  if (!v || !cv || !root || !st || v.isMpv) return; // 1.31: у mpv свой апскейл (ewa_lanczossharp)
   const full = videoRect();
   // 1.28.2: только видимая часть кадра — в «Заполнить» края за экраном не считаем (было тяжело и дёргалось).
   let r = null, crop = [0, 0, 1, 1];

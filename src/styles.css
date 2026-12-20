@@ -2041,3 +2041,14 @@ body.vid-pip .vid-vol, body.vid-pip #vid-mute { display: none; }
   background: rgb(var(--accent-rgb) / .14); color: var(--accent-text); box-shadow: 0 0 40px rgb(var(--accent-rgb) / calc(.45 * var(--glow)));
 }
 .ym-login-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+/* 1.31: кадр рисует libmpv в окне под страницей — всё, что под экраном видео, прозрачное. */
+html:has(body.vid-mpv.vid-open), body.vid-mpv.vid-open { background: transparent !important; transition: none; }
+body.vid-mpv.vid-open #bg-art, body.vid-mpv.vid-open #bg-glow, body.vid-mpv.vid-open #bg-fx,
+body.vid-mpv.vid-open #app, body.vid-mpv.vid-open #now, body.vid-mpv.vid-open #mini, body.vid-mpv.vid-open #editor { visibility: hidden; }
+body.vid-mpv .vid { background: transparent; animation: none; }
+body.vid-mpv .vid-up, body.vid-mpv .vid-prev canvas { display: none; }
+/* Свечение только вокруг кадра: середина вырезана, иначе оно легло бы поверх картинки mpv. */
+body.vid-mpv .vid-glow { clip-path: polygon(evenodd, -60% -60%, 160% -60%, 160% 160%, -60% 160%, -60% -60%, 6.2% 6.2%, 93.8% 6.2%, 93.8% 93.8%, 6.2% 93.8%, 6.2% 6.2%); }
+body.vid-mpv.vid-pip .vid-glow { clip-path: polygon(evenodd, -60% -60%, 160% -60%, 160% 160%, -60% 160%, -60% -60%, 2% 2%, 98% 2%, 98% 98%, 2% 98%, 2% 2%); }
+body.vid-mpv .vid[data-fit="cover"] .vid-glow, body.vid-mpv .vid[data-fit="fill"] .vid-glow { display: none; }

@@ -16,7 +16,12 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
-pub const VIDEO_EXT: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm"];
+pub const VIDEO_EXT: &[&str] = &[
+    "mp4", "m4v", "mov", "mkv", "webm",
+    // 1.31: их показывает только libmpv (WebView2 не открывает).
+    "avi", "wmv", "flv", "ts", "m2ts", "mts", "mpg", "mpeg", "vob", "3gp", "ogv", "divx", "rmvb",
+    "rm",
+];
 const SUB_EXT: &[&str] = &["srt", "vtt", "ass", "ssa"];
 pub const TRACK_SEP: char = '*';
 
@@ -223,7 +228,9 @@ pub fn info(path: &Path) -> Result<VideoInfo, String> {
     let ext = ext_of(path).unwrap_or_default();
     let mut vi = match ext.as_str() {
         "mkv" | "webm" => mkv::read(path)?.info(),
-        _ => mp4::read(path)?.info(),
+        "mp4" | "m4v" | "mov" => mp4::read(path)?.info(),
+        // 1.31: AVI, MPEG и прочее разбирает mpv; отсюда — только субтитры рядом с файлом.
+        _ => VideoInfo::default(),
     };
     vi.subs.extend(side_subs(path));
     Ok(vi)

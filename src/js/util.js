@@ -14,7 +14,7 @@ export const LANG = (() => {
 })();
 export const LOCALE = LANG === 'en' ? 'en-US' : 'ru-RU';
 /** Версия приложения — держать в одном месте с tauri.conf.json и Cargo.toml. */
-export const APP_VERSION = '1.30.2';
+export const APP_VERSION = '1.31.0';
 export const invoke = (cmd, args) => (TAURI ? TAURI.core.invoke(cmd, args) : Promise.reject(new Error('Glow запущен не в приложении')));
 // 1.30.2: ссылки из сети (обложки Яндекс Музыки) отдаём как есть — через stream:// они ломались.
 export const fileSrc = (p) => (TAURI && !/^(https?|data|blob):/i.test(String(p)) ? TAURI.core.convertFileSrc(p, 'stream') : p);

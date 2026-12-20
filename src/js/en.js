@@ -1564,4 +1564,9 @@ export const EN = {
  "Яндекс Музыка не ответила": "Yandex Music did not respond",
  "Яндекс Музыка работает только с интернетом. Режим выключается в Настройки → Онлайн.": "Yandex Music needs the internet. Turn offline mode off in Settings → Online.",
  "Яндекс Музыка: вошёл как {0}": "Yandex Music: signed in as {0}",
+ "mpv не открыл файл за 20 с": "mpv couldn't open the file in 20 s",
+ "ошибка mpv": "mpv error",
+ "Этот формат показывает движок mpv (libmpv-2.dll), а его нет рядом с Glow. Переустанови Glow 1.31 или положи libmpv-2.dll в папку «mpv» рядом с Glow.exe.": "This format needs the mpv engine (libmpv-2.dll), which isn't next to Glow. Reinstall Glow 1.31 or put libmpv-2.dll into the “mpv” folder next to Glow.exe.",
+ "формат не поддерживается": "format not supported",
+ "Видео не открылось: {0}": "The video didn't open: {0}",
 };

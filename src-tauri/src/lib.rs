@@ -31,6 +31,7 @@ mod audio;
 mod cue;
 mod desktop;
 mod game;
+mod mpv;
 mod net;
 mod pad;
 mod shelf;
@@ -1695,6 +1696,13 @@ pub fn run() {
             yandex::ym_wave_feedback,
             yandex::ym_cover,
             video::video_scan,
+            mpv::mpv_check,
+            mpv::mpv_open,
+            mpv::mpv_close,
+            mpv::mpv_cmd,
+            mpv::mpv_set,
+            mpv::mpv_shot,
+            mpv::mpv_thumb,
             video::video_info,
             video::video_subs,
             video::video_save_cue,

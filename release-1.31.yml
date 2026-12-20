@@ -1,0 +1,126 @@
+# Сборка релиза Glow для Windows.
+# Запуск: создать тег вида v1.10.0 и отправить его (git tag v1.10.0 && git push origin v1.10.0)
+# или вручную во вкладке Actions → Release → Run workflow.
+# Результат — черновик релиза с установщиком и latest.json для автообновления.
+# Проверь черновик и нажми «Publish release» — после этого у всех Glow предложит обновиться.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # 1.30: маленький ffmpeg.exe (LGPL) для звука AC-3/E-AC-3/DTS/TrueHD/Opus.
+  # Собирается на Linux для Windows (mingw) и кешируется, пока не поменялся скрипт или версия.
+  ffmpeg:
+    runs-on: ubuntu-latest
+    env:
+      FFMPEG_TAG: n7.1
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-out
+          key: ffmpeg-${{ env.FFMPEG_TAG }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
+
+      - name: Сборка FFmpeg
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 nasm
+          git clone --depth 1 -b "$FFMPEG_TAG" https://github.com/FFmpeg/FFmpeg ffsrc
+          bash scripts/build-ffmpeg.sh ffsrc ffmpeg-out win
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ffmpeg
+          path: ffmpeg-out
+
+  windows:
+    needs: ffmpeg
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # ffmpeg.exe попадает в установщик через bundle.resources в tauri.release.conf.json.
+      - uses: actions/download-artifact@v5
+        with:
+          name: ffmpeg
+          path: src-tauri/ffmpeg
+
+      - name: Проверка ffmpeg.exe
+        shell: bash
+        run: src-tauri/ffmpeg/ffmpeg.exe -hide_banner -version | head -1
+
+      # 1.31: libmpv-2.dll для видео, которые WebView2 не открывает (AVI, HEVC, WMV, MPEG…).
+      # Готовая LGPL-сборка github.com/zhongfly/mpv-winbuild (последняя, x86_64 без -v3).
+      # Попадает в установщик через bundle.resources в tauri.release.conf.json (папка mpv).
+      - name: libmpv
+        shell: bash
+        run: |
+          base=https://github.com/zhongfly/mpv-winbuild/releases/latest/download
+          name=$(curl -fsSL "$base/sha256.txt" | awk '{print $NF}' | sed 's/^\*//' | grep '^mpv-dev-lgpl-x86_64-' | grep -v -- '-v3-' | head -1)
+          test -n "$name"
+          echo "libmpv: $name"
+          curl -fsSL -o mpv-dev.7z "$base/$name"
+          7z e -y -osrc-tauri/mpv mpv-dev.7z libmpv-2.dll -r
+          ls -l src-tauri/mpv/libmpv-2.dll
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Зависимости
+        run: npm install
+
+      - name: Тесты
+        run: npm test
+
+      # Описание релиза берётся из раздела «## X.Y.Z» в docs/CHANGELOG.md.
+      # Оно же попадает в latest.json — его Glow показывает в окне обновления.
+      - name: Описание релиза
+        id: notes
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          body=$(awk -v v="$v" '{sub(/\r$/,"")} /^## /{f=($2==v); next} f' docs/CHANGELOG.md)
+          if [ -z "$(printf '%s' "$body" | tr -d '[:space:]')" ]; then
+            echo "::warning::В docs/CHANGELOG.md нет раздела ## $v — допиши «Что нового» на странице релиза"
+            body="-"
+          fi
+          {
+            echo 'body<<GLOW_NOTES_EOF'
+            echo '## Что нового'
+            printf '%s\n\n' "$body"
+            echo 'Установщик — файл `…_x64-setup.exe` ниже. Если Glow уже стоит, он сам предложит обновиться.'
+            echo 'GLOW_NOTES_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Сборка и черновик релиза
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          GLOW_LASTFM_KEY: ${{ secrets.GLOW_LASTFM_KEY }}
+          GLOW_LASTFM_SECRET: ${{ secrets.GLOW_LASTFM_SECRET }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Glow __VERSION__
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: true
+          prerelease: false
+          args: --config src-tauri/tauri.release.conf.json

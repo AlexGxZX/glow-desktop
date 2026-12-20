@@ -2,7 +2,8 @@
   "bundle": {
     "createUpdaterArtifacts": true,
     "resources": {
-      "ffmpeg/*": "ffmpeg/"
+      "ffmpeg/*": "ffmpeg/",
+      "mpv/*": "mpv/"
     }
   }
 }

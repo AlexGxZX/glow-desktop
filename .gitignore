@@ -5,3 +5,4 @@ tests/e2e/shots/
 *.key
 .env
 src-tauri/ffmpeg/
+src-tauri/mpv/
