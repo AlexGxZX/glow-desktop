@@ -1583,4 +1583,10 @@ export const EN = {
  "Поверх окон": "Always on top",
  "Масштаб": "Scale",
  "Ручки крутятся мышью и колесом. ПКМ — другой скин": "Turn the knobs with the mouse or wheel. Right-click for another skin",
+ "Похожие дальше": "Similar next",
+ "После очереди — похожие треки": "After the queue: similar tracks",
+ "После очереди — стоп": "After the queue: stop",
+ "Повтор: нет": "Repeat: off",
+ "Повтор: очередь": "Repeat: queue",
+ "Повтор: трек": "Repeat: track",
 };

@@ -1510,10 +1510,66 @@ fn mini_geom(window: WebviewWindow, w: f64, h: f64, top: bool, skin: bool) {
     } else {
         let _ = window.set_min_size(Some(tauri::LogicalSize::new(340.0, 120.0)));
     }
-    let _ = window.set_resizable(!skin);
+    // 1.32.1: сначала размер, потом запрет растягивания — иначе Windows иногда оставлял старую ширину.
+    let _ = window.set_resizable(true);
     let _ = window.set_shadow(!skin);
     let _ = window.set_size(tauri::LogicalSize::new(w, h));
+    let _ = window.set_resizable(!skin);
     let _ = window.set_always_on_top(top);
+}
+
+/// Части окна скина, где мышь работает (логические px окна). Вне их — клики проходят
+/// к рабочему столу (1.32.1): у прозрачных полей под тени не должно быть «невидимой рамки».
+static MINI_HIT: Mutex<Vec<[f64; 4]>> = Mutex::new(Vec::new());
+static MINI_HIT_RUN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+fn mini_hit(window: WebviewWindow, rects: Vec<[f64; 4]>) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let empty = rects.is_empty();
+    *MINI_HIT.lock().unwrap() = rects;
+    if empty {
+        let _ = window.set_ignore_cursor_events(false);
+        return;
+    }
+    if MINI_HIT_RUN.swap(true, SeqCst) {
+        return;
+    }
+    // Мышь вне окна не видна WebView, поэтому курсор опрашиваем сами, ~30 раз в секунду.
+    std::thread::spawn(move || {
+        let mut ignoring = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(33));
+            let rects = MINI_HIT.lock().unwrap().clone();
+            if rects.is_empty() {
+                if ignoring {
+                    let _ = window.set_ignore_cursor_events(false);
+                }
+                MINI_HIT_RUN.store(false, SeqCst);
+                // Прямоугольники могли прийти заново, пока поток завершался.
+                if !MINI_HIT.lock().unwrap().is_empty() && !MINI_HIT_RUN.swap(true, SeqCst) {
+                    ignoring = false;
+                    continue;
+                }
+                return;
+            }
+            let (Ok(c), Ok(p), Ok(k)) = (
+                window.cursor_position(),
+                window.inner_position(),
+                window.scale_factor(),
+            ) else {
+                continue;
+            };
+            let (x, y) = ((c.x - p.x as f64) / k, (c.y - p.y as f64) / k);
+            let inside = rects
+                .iter()
+                .any(|r| x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3]);
+            if inside == ignoring {
+                ignoring = !inside;
+                let _ = window.set_ignore_cursor_events(ignoring);
+            }
+        }
+    });
 }
 
 /// Мини-плеер: маленькое окно поверх всех. При выходе возвращаем прежний размер.
@@ -1532,6 +1588,8 @@ fn set_mini(window: WebviewWindow, state: tauri::State<'_, MiniState>, mini: boo
     } else {
         let _ = window.set_always_on_top(false);
         // 1.32: скин делал окно прозрачным без тени и без изменения размера — возвращаем.
+        MINI_HIT.lock().unwrap().clear();
+        let _ = window.set_ignore_cursor_events(false);
         let _ = window.set_shadow(true);
         let _ = window.set_resizable(true);
         let _ = window.set_min_size(Some(tauri::LogicalSize::new(960.0, 600.0)));
@@ -1613,6 +1671,7 @@ pub fn run() {
             win_close,
             set_mini,
             mini_geom,
+            mini_hit,
             set_app_icon,
             save_theme,
             pick_theme,

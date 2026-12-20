@@ -41,6 +41,8 @@ font:15px/1.5 "Glow Inter",system-ui,sans-serif;color:#e9ecf2;text-align:left}
 .dev button{all:revert;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;box-sizing:border-box}
 .dev button:focus-visible,.dev .knob:focus-visible,.dev [tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-offset:3px}
 .dev button:focus:not(:focus-visible){outline:none}
+/* 1.32.1: значок в круглой кнопке магнитолы — ровно по центру. */
+.dev .hu-play{display:flex!important;align-items:center;justify-content:center}
 
 
 .dev .screw{position:absolute;width:11px;height:11px;border-radius:50%;

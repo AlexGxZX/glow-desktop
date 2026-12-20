@@ -7,7 +7,7 @@
 import { EQ_PRESETS } from './audio.js';
 import { showMenu } from './dialogs.js';
 import { gainsToBands } from './peq.js';
-import { next as gNext, prev as gPrev, setVolume, togglePlay, updateButtons } from './player.js';
+import { cycleRepeat, next as gNext, prev as gPrev, setVolume, toggleShuffle, togglePlay, updateButtons } from './player.js';
 import { S as GS, curTrack, engine, saveSettings, settings } from './state.js';
 import { applyAudio } from './ui.js';
 import { TAURI, UNKNOWN_ARTIST, fileSrc, invoke, toast } from './util.js';
@@ -608,7 +608,7 @@ act(a){if(a==='eq'){A.preset((S.preset+1)%6);return true}if(a==='haz'){this.hz=!
 frame(t,dt){
   setCls(this.haz,'on',this.hz&&(t*1.6%1)<.5);this.root.style.setProperty('--amb',`hsl(${tk().h} 80% 68%)`);
   rotK(this.k,-135+S.vol*270);this.ring.style.setProperty('--v',S.mute?0:S.vol);setCls(this.mute,'on',S.mute);
-  this.bar.style.width=(clamp(S.pos/dur())*100).toFixed(2)+'%';setText(this.e,fmt(S.pos));setText(this.l,'-'+fmt(dur()-S.pos));setText(this.eq,'EQ '+PRE[S.preset]);
+  this.bar.style.width=(clamp(S.pos/dur())*100).toFixed(2)+'%';setText(this.e,fmt(S.pos));setText(this.l,fmt(dur()));setText(this.eq,'EQ '+PRE[S.preset]);
   const ic=S.playing?IC.pause:IC.play;if(this.pp._ic!==ic){this.pp.innerHTML=ic;this.pp._ic=ic}
   const d=new Date();setText(this.clock,d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'));
   this.cov.style.transform=`scale(${1+AN.kick*.015})`;
@@ -642,7 +642,8 @@ tray(){const T=[['prev',IC.rew,'SEEK−'],['stop',IC.stop,'STOP'],['pause',IC.pa
   this.tr.innerHTML=this.eqMode?PRE.map((p,i)=>`<button class="ndk k-eq" data-a="preset" data-v="${i}" aria-label="Пресет ${p}"><b>${p}</b></button>`).join('')
    :T.map(([a,ic,l])=>`<button class="ndk k-${a}" data-a="${a}" aria-label="${l}">${ic}<small>${l}</small></button>`).join('');
   this.pl=$('.k-play',this.tr);this.pa=$('.k-pause',this.tr);this.eqk=$$('.k-eq',this.tr)},
-mount(r){this.k=$('.knob',r);volKnob(this.k);this.r=r;this.ring=$('.nd-ring',r);this.sp=$('.nd-rspill',r);this.g=cv($('canvas',r),354,118);this.tr=$('.nd-tray',r);this.eqb=$('.nd-eq',r);this.eqShow=0;this.pk=new Float32Array(48);this.tray()},
+mount(r){this.k=$('.knob',r);volKnob(this.k);this.r=r;this.ring=$('.nd-ring',r);this.sp=$('.nd-rspill',r);this.g=cv($('canvas',r),354,118);this.tr=$('.nd-tray',r);
+  { const c=$('canvas',r); c.style.cursor='pointer'; c.addEventListener('pointerdown',e=>{const b=c.getBoundingClientRect(),k=354/b.width,x=(e.clientX-b.left)*k,y=(e.clientY-b.top)*k;if(y>92)A.seek((x-14)/(354-28))}); }this.eqb=$('.nd-eq',r);this.eqShow=0;this.pk=new Float32Array(48);this.tray()},
 act(a){if(a==='eqm'){this.eqMode=!this.eqMode;this.tray();return true}if(a==='preset'){A.preset(arguments[1]);this.eqShow=1.6;return true}},
 frame(t,dt){
   rotK(this.k,-135+S.vol*270);const v=S.mute?0:S.vol;this.ring.style.setProperty('--v',v);this.sp.style.setProperty('--v',v);
@@ -690,7 +691,7 @@ export const SKIN_IDS = Object.keys(SKINS);
 export const SCALES = [0.75, 1, 1.25, 1.5];
 // Прозрачные поля вокруг устройства: под мягкие тени и ручку «Матричного» над корпусом.
 const PAD = { x: 34, top: 22, bottom: 58 }, EXTRA_TOP = { mx: 38 };
-const CLASSIC = { w: 400, h: 140 };
+const CLASSIC = { w: 400, h: 164 }; // 1.32.1: выше на 24 px, чтобы меню по ПКМ влезало целиком
 
 let skin = null, root = null, raf = 0, lt = 0, fontsP = null, gen = 0;
 
@@ -740,16 +741,53 @@ function frame(now) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
 
+/* ---------- окно: клики сквозь прозрачные поля и проверка размера (1.32.1) ---------- */
+let hitT = 0, fixTries = 0, want = null;
+/** Сообщить Rust, где у окна «твёрдое» устройство (и открытое меню); остальное пропускает клики. */
+function sendHit() {
+  clearTimeout(hitT);
+  hitT = setTimeout(() => {
+    if (!skin || !root || !GS.mini) { invoke('mini_hit', { rects: [] }).catch(() => {}); return; }
+    let u = null;
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      u = u ? { l: Math.min(u.l, r.left), t: Math.min(u.t, r.top), r: Math.max(u.r, r.right), b: Math.max(u.b, r.bottom) } : { l: r.left, t: r.top, r: r.right, b: r.bottom };
+    }
+    const rects = [];
+    if (u) rects.push([Math.max(0, u.l), Math.max(0, u.t), Math.min(innerWidth, u.r) - Math.max(0, u.l), Math.min(innerHeight, u.b) - Math.max(0, u.t)]);
+    const m = $('#menu');
+    if (m && !m.classList.contains('hidden')) { const r = m.getBoundingClientRect(); rects.push([r.left - 6, r.top - 6, r.width + 12, r.height + 12]); }
+    const tst = $('#toast');
+    if (tst && tst.classList.contains('show')) { const r = tst.getBoundingClientRect(); if (r.width) rects.push([r.left, r.top, r.width, r.height]); }
+    invoke('mini_hit', { rects }).catch(() => {});
+  }, 40);
+}
+const menuEl = $('#menu');
+if (menuEl) new MutationObserver(() => { if (skin) sendHit(); }).observe(menuEl, { attributes: true, attributeFilter: ['class'] });
+// Если Windows не дал окну нужный размер (так было у тестера с проигрывателем) — просим ещё раз.
+function checkSize() {
+  if (!GS.mini || !want) return;
+  if ((Math.abs(innerWidth - want.w) > 3 || Math.abs(innerHeight - want.h) > 3) && fixTries < 3) {
+    fixTries++;
+    invoke('mini_geom', want).catch(() => {});
+  }
+}
+addEventListener('resize', () => { if (GS.mini && want) { setTimeout(checkSize, 250); if (skin) sendHit(); } });
+
 /** Показать выбранный скин (или классический мини-плеер) и подогнать окно. Вызывать при входе в мини и при смене настроек. */
 export async function applyMiniSkin() {
   const my = ++gen;
   stop();
   const host = $('#mini-skin'), id = miniSkinId(), on = GS.mini && id !== 'classic';
   if (!host) return;
-  if (GS.mini) invoke('mini_geom', miniGeom(id)).catch(() => {});
+  want = GS.mini ? miniGeom(id) : null;
+  fixTries = 0;
+  if (GS.mini) { invoke('mini_geom', want).catch(() => {}); setTimeout(checkSize, 400); setTimeout(checkSize, 1200); }
   if (!on) {
     document.body.classList.remove('mini-skinned');
     host.innerHTML = ''; skin = null; root = null;
+    invoke('mini_hit', { rects: [] }).catch(() => {});
     return;
   }
   await fonts();
@@ -765,11 +803,14 @@ export async function applyMiniSkin() {
   skin = s;
   try { s.mount(root); } catch (e) { console.warn('mini skin mount', e); }
   start();
+  requestAnimationFrame(() => setTimeout(sendHit, 60));
 }
 
 /** Выход из мини-плеера: останавливаем отрисовку и убираем устройство. */
 export function leaveMiniSkin() {
   gen++;
+  want = null;
+  invoke('mini_hit', { rects: [] }).catch(() => {});
   stop();
   skin = null; root = null;
   const host = $('#mini-skin');
@@ -787,6 +828,7 @@ export function miniMenu(e, setMini) {
   const html = `<div class="mm">
     <div class="mm-grid">${NAMES().map(([key, name]) => b(`skin:${key}`, name, key === id)).join('')}</div>
     <div class="mm-row"><span class="mm-l">Масштаб</span>${SCALES.map((v) => b(`scale:${v}`, `${Math.round(v * 100)}%`, v === k)).join('')}</div>
+    <div class="mm-row">${b('shuffle', 'Перемешать', GS.shuffle)}${b('repeat', { off: 'Повтор: нет', all: 'Повтор: очередь', one: 'Повтор: трек' }[GS.repeat] || 'Повтор: нет', GS.repeat !== 'off')}${b('cont', 'Похожие дальше', settings.autoContinue !== false, 'Когда очередь кончилась — тот же исполнитель, жанр и любимые')}</div>
     <div class="mm-row">${b('top', 'Поверх окон', top)}${b('full', 'Обычное окно')}</div></div>`;
   showMenu(html, e.clientX, e.clientY, (cmd) => {
     if (cmd.startsWith('skin:')) {
@@ -795,6 +837,9 @@ export function miniMenu(e, setMini) {
     } else if (cmd.startsWith('scale:')) settings.miniScale = +cmd.slice(6);
     else if (cmd === 'top') settings.miniTop = !top;
     else if (cmd === 'full') { setMini(false); return; }
+    else if (cmd === 'shuffle') { toggleShuffle(); return; }
+    else if (cmd === 'repeat') { cycleRepeat(); return; }
+    else if (cmd === 'cont') { settings.autoContinue = settings.autoContinue === false; saveSettings(); toast(settings.autoContinue ? 'После очереди — похожие треки' : 'После очереди — стоп', 1400); return; }
     saveSettings();
     applyMiniSkin();
   });
