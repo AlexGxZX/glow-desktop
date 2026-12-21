@@ -22,6 +22,7 @@ import { smtcReset } from './game.js';
 import { padEnable } from './pad.js';
 import { renderSidebar } from './sidebar.js';
 import { ymAccountText, ymSignedIn } from './yandex.js';
+import { applyTips } from './tips.js';
 
 // ================= Настройки =================
 
@@ -121,7 +122,7 @@ const SET_TABS = [
   ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
   ['online', 'Онлайн', 'globe', ['Интернет', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
-  ['system', 'Система', 'settings', ['Игровой режим', 'Трей и панель задач', 'Горячие клавиши', 'Обмен с Android', 'Данные и резервные копии']],
+  ['system', 'Система', 'settings', ['Игровой режим', 'Подсказки', 'Трей и панель задач', 'Горячие клавиши', 'Обмен с Android', 'Данные и резервные копии']],
   ['about', 'О программе', 'info', ['О программе']],
 ];
 const tabOf = (heading) => (SET_TABS.find((t) => t[3].includes(heading)) || SET_TABS[0])[0];
@@ -309,6 +310,13 @@ export function renderSettings(c) {
     ${gameGroup()}
     ${padGroup()}
 
+    <div class="set-group"><div class="heading">Подсказки</div><div class="set-card">
+      ${row('Подсказки при наведении', 'Задержи мышь на кнопке — появится подпись и горячая клавиша', tog('tipsHover', settings.tipsHover !== false))}
+      ${row('Значки «?» у сложных настроек', 'По клику — что это и когда включать', tog('tipsHelp', settings.tipsHelp !== false))}
+      ${row('Отмечать новые функции', 'После обновления точка у нового пункта, пока его не откроешь', tog('tipsNew', settings.tipsNew !== false))}
+      ${row('Тур по Glow', 'Меню, поиск, плеер, мини-плеер и настройки — меньше минуты', `<button class="btn" data-cmd="tips-tour">${I.info}Пройти тур</button>`)}
+    </div></div>
+
     <div class="set-group"><div class="heading">Трей и панель задач</div><div class="set-card">
       ${row('Закрывать в трей', 'Крестик прячет Glow к часам, музыка играет дальше. Выйти — правой кнопкой по значку в трее', tog('closeToTray', settings.closeToTray))}
       ${row('Перехватывать мультимедиа-клавиши', 'Обычно клавиши ⏯ ⏭ ⏮ на клавиатуре и так работают через Windows. Включи, если они не реагируют', tog('mediaKeys', settings.mediaKeys))}
@@ -473,6 +481,7 @@ export function afterSetting(key, rerender = true) {
   if (['discord', 'discordCover', 'offline'].includes(key)) updateDiscord(curTrack());
   if (key === 'offline' && !settings.offline) scheduleFlush(2000);
   if (key === 'gameSmtc') smtcReset();
+  if (['tipsHover', 'tipsHelp', 'tipsNew'].includes(key)) applyTips();
   if (key === 'pad' || key === 'padMod') padEnable();
   if (['closeToTray', 'globalHotkeys', 'mediaKeys', 'hotkeys'].includes(key)) { applyDesktop().then(() => { if (S.view.name === 'settings') render($('#content').scrollTop); }); return; }
   if (['backdrop', 'coverMotion', 'particles', 'partPreset', 'quality', 'partCount', 'beatSens', 'coverStrength', 'ringStrength', 'beatDelay', 'animations', 'scene'].includes(key)) applyVisualSettings();

@@ -24,6 +24,7 @@ import { go, goBack, render } from './views.js';
 import { yandexCmd, ymLogin, ymLogout } from './yandex.js';
 import { openClip, videoKey } from './video.js';
 import { bindMiniSkins, miniMenu } from './miniskins.js';
+import { startTour } from './tips.js';
 
 // ================= Обработчики =================
 
@@ -385,6 +386,7 @@ export async function onContentClick(e) {
           if (await invoke('backup_restore')) { toast('Восстановлено, перезапускаю…'); setTimeout(() => location.reload(), 600); }
         } catch (e2) { toast(`Не удалось восстановить: ${e2}`); }
         break;
+      case 'tips-tour': startTour(); break;
       case 'nav-edit': if (settings.sidebar.mode === 'hidden') settings.sidebar.mode = 'full'; startNavEdit(); break;
       case 'style-new': editor.open({ base: settings.style }); break;
       case 'style-import': importStyle(); break;

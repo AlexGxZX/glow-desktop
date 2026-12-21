@@ -23,6 +23,7 @@ import { initDrop, openFiles } from './collection.js';
 import { initSync } from './sync.js';
 import { initPad } from './pad.js';
 import { applyMiniSkin, leaveMiniSkin } from './miniskins.js';
+import { initTips } from './tips.js';
 
 // Перевод интерфейса включается до первой отрисовки.
 initI18n();
@@ -192,6 +193,7 @@ export async function init() {
   if (TAURI) TAURI.event.listen('open-files', (e) => openFiles(e.payload || []));
   initSync();
   initPad();
+  initTips();
   startTimeStyle();
   if (settings.scanOnStart && settings.folders.length) scan();
   else setTimeout(() => relinkDialog(false), 800);

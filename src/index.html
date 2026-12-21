@@ -38,7 +38,7 @@
     <aside class="sidebar" id="sidebar"></aside>
 
     <div id="main-wrap">
-      <div class="scroll-head" id="scroll-head"><span class="sh-title" id="sh-title"></span><button class="btn" id="sh-play" data-icon="play"></button><button class="btn" id="sh-top">Наверх</button></div>
+      <div class="scroll-head" id="scroll-head"><span class="sh-title" id="sh-title"></span><button class="btn" id="sh-play" data-icon="play" title="Играть всё"></button><button class="btn" id="sh-top">Наверх</button></div>
       <main id="content" tabindex="-1"></main>
     </div>
 
@@ -46,7 +46,7 @@
       <div class="queue-head">
         <div class="heading">Очередь</div>
         <button class="btn-text" id="queue-clear">Очистить</button>
-        <button class="icon-btn" id="queue-close" data-icon="close"></button>
+        <button class="icon-btn" id="queue-close" data-icon="close" title="Закрыть очередь (Q)"></button>
       </div>
       <div id="queue-list" class="queue-list"></div>
     </aside>
@@ -106,7 +106,7 @@
           <div class="now-tech" id="now-tech"></div>
           <div class="now-acts">
             <div class="stars" id="now-stars"></div>
-            <button class="icon-btn" id="now-fav" data-icon="heart"></button>
+            <button class="icon-btn" id="now-fav" data-icon="heart" title="В избранное (L)"></button>
           </div>
         </div>
       </div>
@@ -119,11 +119,11 @@
         <span class="time" id="n-dur">0:00</span>
       </div>
       <div class="controls big">
-        <button class="icon-btn" id="n-shuffle" data-icon="shuffle"></button>
-        <button class="icon-btn" id="n-prev" data-icon="prev"></button>
-        <button class="play-btn" id="n-play" data-icon="play"></button>
-        <button class="icon-btn" id="n-next" data-icon="next"></button>
-        <button class="icon-btn" id="n-repeat" data-icon="repeat"></button>
+        <button class="icon-btn" id="n-shuffle" data-icon="shuffle" title="Перемешать (S)"></button>
+        <button class="icon-btn" id="n-prev" data-icon="prev" title="Назад (Ctrl+←)"></button>
+        <button class="play-btn" id="n-play" data-icon="play" title="Пауза (Пробел)"></button>
+        <button class="icon-btn" id="n-next" data-icon="next" title="Дальше (Ctrl+→)"></button>
+        <button class="icon-btn" id="n-repeat" data-icon="repeat" title="Повтор (R)"></button>
       </div>
       <div class="now-vol"><button class="icon-btn" id="n-mute" data-icon="volume" title="Без звука (M)"></button>
         <div class="slider volume" id="n-volume" title="Громкость"><div class="sl-fill"></div><div class="sl-thumb"></div></div></div>
@@ -137,9 +137,9 @@
       <div class="mini-title body-strong" id="mini-title" data-tauri-drag-region></div>
       <div class="mini-artist" id="mini-artist" data-tauri-drag-region></div>
       <div class="mini-ctrl">
-        <button class="icon-btn" id="m-prev" data-icon="prev"></button>
-        <button class="play-btn small" id="m-play" data-icon="play"></button>
-        <button class="icon-btn" id="m-next" data-icon="next"></button>
+        <button class="icon-btn" id="m-prev" data-icon="prev" title="Назад (Ctrl+←)"></button>
+        <button class="play-btn small" id="m-play" data-icon="play" title="Пауза (Пробел)"></button>
+        <button class="icon-btn" id="m-next" data-icon="next" title="Дальше (Ctrl+→)"></button>
         <div class="mini-fill" data-tauri-drag-region></div>
         <button class="icon-btn" id="m-expand" data-icon="expand" title="Обычное окно"></button>
       </div>

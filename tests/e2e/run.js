@@ -621,6 +621,53 @@ await scenario('видео: раздел, экран, субтитры, A–B, �
   check(await pg.evaluate(() => JSON.parse(localStorage.getItem('glow.settings')).videoSubLang !== 'off'), 'язык субтитров сбился');
 });
 
+await scenario('подсказки: всплывашки, «?», тур, точки «новое»', async (pg) => {
+  await pg.waitForSelector('.tips-offer.on', { timeout: 4000 });
+  check((await pg.textContent('.tips-offer')).includes('подсказки'), 'нет предложения тура');
+  await pg.click('[data-offer="no"]');
+  check(!(await pg.$('.tips-offer')), 'предложение тура не закрылось');
+  check(await pg.$('#btn-mini.has-new'), 'нет точки «новое» у мини-плеера');
+  await pg.hover('#c-shuffle');
+  await pg.waitForSelector('#tip.on', { timeout: 2000 });
+  const tip = await pg.textContent('#tip');
+  check(tip.includes('Перемешать') && (await pg.textContent('#tip kbd')) === 'S', 'всплывашка: ' + tip);
+  check(!(await pg.getAttribute('#c-shuffle', 'title')), 'системный title не убран');
+  await pg.hover('#c-play');
+  await sleep(300);
+  check(/Играть|Пауза/.test(await pg.textContent('#tip')), 'нет живой подсказки у кнопки play');
+  await pg.hover('#btn-mini');
+  await sleep(700);
+  check((await pg.textContent('#tip')).includes('скины'), 'в подсказке нет строки «новое»');
+  await pg.click('#sidebar [data-view="settings"]');
+  check(!(await pg.$('#sidebar .nav[data-view="settings"].has-new')), 'точка у настроек не погасла');
+  await pg.click('[data-settab="player"]');
+  await sleep(200);
+  const q = await pg.$('.set-group:not([hidden]) .help-q[data-help="Звуковое ядро"]');
+  check(q, 'нет значка «?» у звукового ядра');
+  await q.click();
+  await pg.waitForSelector('.help-pop', { timeout: 1500 });
+  check((await pg.textContent('.help-pop')).includes('Glow (Rust)'), 'текст «?» не тот');
+  await pg.keyboard.press('Escape');
+  check(!(await pg.$('.help-pop')), '«?» не закрылся по Esc');
+  await pg.click('[data-settab="system"]');
+  await sleep(150);
+  await pg.click('[data-cmd="tips-tour"]');
+  await pg.waitForSelector('.tour', { timeout: 1500 });
+  const n = await pg.textContent('.tour-n');
+  check(/^1 \/ [5-7]$/.test(n), 'тур: ' + n);
+  await pg.keyboard.press('ArrowRight');
+  check((await pg.textContent('.tour-n')).startsWith('2 /'), 'тур не листается');
+  await pg.click('[data-tour="skip"]');
+  check(!(await pg.$('.tour')), 'тур не закрылся');
+  await pg.click('[data-toggle="tipsHover"]');
+  await pg.hover('#c-next');
+  await sleep(700);
+  check(!(await pg.$('#tip.on')), 'всплывашки не выключились');
+  const st = await pg.evaluate(() => JSON.parse(localStorage.getItem('glow.settings')));
+  check(st.tipsTour === true && st.tipsHover === false && st.tipsSeen.includes('tips'), 'настройки подсказок не сохранились');
+  await pg.screenshot({ path: path.join(shots, 'tips.png') });
+}, { init: `sessionStorage.setItem('tour', '1'); sessionStorage.setItem('mockFiles', JSON.stringify({ settings: JSON.stringify({ folders: ['C:\\\\Music'] }) }));` });
+
 await scenario('английский интерфейс', async (pg) => {
   const leftovers = async () => pg.evaluate(() => {
     const skip = '.row, .r-album, .r-title, .r-sub, .card-title, .lyrics, #pb-title, #pb-artist, .now-title, .now-artist, .sh-title, [data-noi18n], textarea, .nav-pin, .vh-meta, .display, .chip, .card, .rl-path, .dupe-path, .field, .lrow';

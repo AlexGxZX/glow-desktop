@@ -1,5 +1,7 @@
 // Подмена Tauri для автотестов: медиатека из 54 треков, файлы настроек в sessionStorage.
 (() => {
+  // Предложение тура (1.33) не мешает другим тестам; свой тест включает его флагом tour.
+  if (!sessionStorage.getItem('tour')) window.__GLOW_NO_TOUR = true;
   window.__glowListeners = {};
   window.__glowEmit = (name, payload) => (window.__glowListeners[name] || []).forEach((cb) => cb({ payload }));
   window.__glowCalls = [];
