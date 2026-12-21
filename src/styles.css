@@ -2101,3 +2101,20 @@ body.light.glass .tip, body.light.glass .help-pop, body.light.glass .tips-offer 
   transition: opacity .25s var(--ease), transform .25s var(--ease); }
 .tips-offer.on { opacity: 1; transform: none; }
 body.mini .tips-offer, body.mini .tour { display: none; }
+
+/* ===== 1.34: караоке по словам, перевод текста, темп и тональность ===== */
+.lyrics .ly.cur .kw.cur { opacity: 1; background: linear-gradient(90deg, currentColor calc(var(--wp, 0) * 100%), color-mix(in srgb, currentColor 40%, transparent) calc(var(--wp, 0) * 100% + 6%)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.lyrics.nokara .ly .kw.cur { background: none; -webkit-text-fill-color: currentColor; }
+.lyrics .ly-tr { font-size: .58em; line-height: 1.35; font-weight: 500; opacity: .75; margin-top: 2px; color: var(--muted); text-shadow: none; }
+.lyrics .ly.cur .ly-tr { color: var(--text); opacity: .8; }
+.lyrics.plain .ly-tr { font-size: .85em; }
+.lyrics.has-tr .ly { padding: 9px 0; }
+.ly-source .ly-tr-btn { display: inline-flex; align-items: center; gap: 5px; }
+.ly-source .ly-tr-btn svg { width: 14px; height: 14px; }
+.ly-source .ly-tr-btn.on { color: rgb(var(--accent-rgb)); }
+.r-bk { margin-left: 8px; padding: 0 6px; border-radius: 6px; font-size: 11px; line-height: 16px; background: rgb(var(--accent-rgb) / .12); color: var(--text); opacity: .8; font-variant-numeric: tabular-nums; }
+.row.playing .r-bk { opacity: 1; }
+.proxy-in { width: 240px; }
+.ym-search { display: flex; align-items: center; gap: 10px; margin: 4px 0 18px; padding: 0 14px; border-radius: 14px; background: rgb(var(--accent-rgb) / .08); border: 1px solid rgb(var(--accent-rgb) / .18); }
+.ym-search svg { width: 18px; height: 18px; opacity: .7; flex: none; }
+.ym-search .field { flex: 1; background: transparent; border: 0; box-shadow: none; height: 44px; padding: 0; }

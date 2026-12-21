@@ -76,3 +76,48 @@ test('итоги года', () => {
   assert.equal(w.discovery[0], 'X'); // Y слушали ещё в 2025-м
   assert.equal(w.topAlbums[0].album, 'Al');
 });
+
+// ---------- 1.34: темп и тональность, умный микс, «Открытия» ----------
+import { camelot, discoverPicks, keyCompat, normKey, smartOrder, tempoCompat } from '../../src/js/pure.js';
+
+test('тональность из тегов и Camelot (1.34)', () => {
+  assert.equal(normKey('A minor'), 'Am');
+  assert.equal(normKey('8A'), 'Am');
+  assert.equal(normKey('Ebmaj'), 'Eb');
+  assert.equal(normKey('Dbm'), 'C#m');
+  assert.equal(normKey('мусор'), '');
+  assert.equal(camelot('Am'), '8A');
+  assert.equal(camelot('C'), '8B');
+  assert.equal(camelot('E'), '12B');
+  assert.equal(keyCompat('Am', 'C'), 0.85); // параллельные
+  assert.equal(keyCompat('Am', 'Em'), 0.85); // соседи по кругу
+  assert.ok(keyCompat('Am', 'F#') < 0.2);
+  assert.equal(tempoCompat(128, 64), 1); // двойной темп сводится
+  assert.ok(tempoCompat(128, 126) > 0.9 && tempoCompat(128, 100) < 0.1);
+});
+
+test('умный микс: следующий трек ближе по темпу и тональности (1.34)', () => {
+  const info = { a: { b: 120, k: 'Am' }, b: { b: 90, k: 'F#' }, c: { b: 121, k: 'Em' }, d: { b: 140, k: 'Bb' } };
+  let n = 0;
+  const rand = () => ((n = (n * 9301 + 49297) % 233280) / 233280) * 0.01; // почти всегда лучший
+  const order = smartOrder('a', ['b', 'c', 'd'], (p) => info[p], () => 0);
+  assert.equal(order[0], 'c');
+  assert.equal(smartOrder('a', ['b', 'c', 'd'], (p) => info[p], rand).length, 3);
+});
+
+test('«Открытия»: давно не слушанные и новые, не больше 2 треков исполнителя (1.34)', () => {
+  const now = 1_800_000_000;
+  const tracks = [];
+  for (let i = 0; i < 10; i++) tracks.push({ path: `/a${i}`, artist: 'A', album: `Al${i}`, added: now - 400 * 86400 });
+  tracks.push({ path: '/b', artist: 'B', album: 'X', added: now - 400 * 86400 });
+  tracks.push({ path: '/fresh', artist: 'C', album: 'Y', added: now - 86400 });
+  tracks.push({ path: '/recent', artist: 'D', album: 'Z', added: now - 400 * 86400 });
+  const last = { '/recent': now - 5 * 86400, '/b': now - 200 * 86400 };
+  const plays = { '/recent': 3, '/b': 2 };
+  const picks = discoverPicks(tracks, { plays, last }, { seed: 7, n: 30, now });
+  const paths = picks.map((p) => p.path);
+  assert.ok(!paths.includes('/fresh') && !paths.includes('/recent'));
+  assert.equal(paths.filter((p) => p.startsWith('/a')).length, 2);
+  assert.equal(picks.find((p) => p.path === '/b').why, 'forgot');
+  assert.deepEqual(discoverPicks(tracks, { plays, last }, { seed: 7, n: 30, now }), picks); // тот же день — та же подборка
+});

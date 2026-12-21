@@ -13,12 +13,13 @@ import { renderLab } from './lab.js';
 import { renderFlow } from './flow.js';
 import { renderVideos } from './video.js';
 import { renderYandex } from './yandex.js';
+import { renderDiscover } from './discover.js';
 
 // ================= Навигация =================
 
 export const VIEW_TITLES = {
   tracks: 'Треки', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
-  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка',
+  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка', discover: 'Открытия',
 };
 export const SMART = {
   recent: 'Недавно добавленные', most: 'Часто слушаю', rated: 'Лучшие по оценкам', forgotten: 'Давно не слушал',
@@ -71,6 +72,7 @@ export const VIEWS = {
   flow(c) { renderFlow(c); },
   video(c) { renderVideos(c); },
   yandex(c, p) { renderYandex(c, p); },
+  discover(c) { renderDiscover(c); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);
     c.innerHTML = viewHead({

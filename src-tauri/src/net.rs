@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Mutex, OnceLock};
+use std::sync::{mpsc, Mutex};
 use std::time::Duration;
 use tauri::AppHandle;
 
@@ -33,16 +33,14 @@ const LASTFM_SECRET: Option<&str> = option_env!("GLOW_LASTFM_SECRET");
 const DISCORD_APP_ID: &str = "1573998800916324383";
 
 fn agent() -> ureq::Agent {
-    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
-    AGENT
-        .get_or_init(|| {
-            ureq::AgentBuilder::new()
-                .timeout_connect(Duration::from_secs(8))
-                .timeout(Duration::from_secs(20))
-                .user_agent(UA)
-                .build()
-        })
-        .clone()
+    // 1.34: через «Прокси для онлайн-функций», если он задан.
+    static AGENT: crate::proxy::Cached = crate::proxy::Cached::new();
+    AGENT.get(|b| {
+        b.timeout_connect(Duration::from_secs(8))
+            .timeout(Duration::from_secs(20))
+            .user_agent(UA)
+            .build()
+    })
 }
 
 fn get_json(url: &str, query: &[(&str, &str)]) -> Result<Value, String> {
@@ -71,6 +69,174 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| e.to_string())
+}
+
+// =============== Перевод текстов песен (1.34): Google, запасной — MyMemory ===============
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Translation {
+    /// Перевод по строкам (пустая строка — переводить нечего).
+    lines: Vec<String>,
+    /// Язык оригинала (как его определил сервис), например «en».
+    from: String,
+    /// Кто перевёл: Google или MyMemory.
+    source: String,
+}
+
+/// Язык по буквам: для MyMemory (он сам язык не определяет).
+fn guess_lang(text: &str) -> &'static str {
+    let mut counts = [0usize; 6]; // кириллица, латиница, хангыль, кана, ханьцзы, прочее
+    for c in text.chars() {
+        let i = match c as u32 {
+            0x0400..=0x04FF => 0,
+            0x41..=0x5A | 0x61..=0x7A | 0xC0..=0x24F => 1,
+            0xAC00..=0xD7AF | 0x1100..=0x11FF => 2,
+            0x3040..=0x30FF => 3,
+            0x4E00..=0x9FFF => 4,
+            _ => 5,
+        };
+        counts[i] += 1;
+    }
+    if counts[3] > 0 {
+        return "ja";
+    }
+    let best = (0..5).max_by_key(|i| counts[*i]).unwrap_or(1);
+    ["ru", "en", "ko", "ja", "zh-CN"][best]
+}
+
+/// Строки кусками не длиннее `max` байт (запросы идут в адресе).
+fn chunks_of(lines: &[String], max: usize) -> Vec<Vec<usize>> {
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    let mut cur: Vec<usize> = Vec::new();
+    let mut len = 0;
+    for (i, l) in lines.iter().enumerate() {
+        if l.trim().is_empty() {
+            continue;
+        }
+        if !cur.is_empty() && len + l.len() + 1 > max {
+            out.push(std::mem::take(&mut cur));
+            len = 0;
+        }
+        len += l.len() + 1;
+        cur.push(i);
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+fn google_chunk(text: &str, to: &str) -> Result<(Vec<String>, String), String> {
+    let v = get_json(
+        "https://translate.googleapis.com/translate_a/single",
+        &[
+            ("client", "gtx"),
+            ("sl", "auto"),
+            ("tl", to),
+            ("dt", "t"),
+            ("q", text),
+        ],
+    )?;
+    let mut out = String::new();
+    for seg in v[0].as_array().ok_or("Google: пустой ответ")? {
+        out.push_str(seg[0].as_str().unwrap_or(""));
+    }
+    let from = v[2].as_str().unwrap_or("").to_string();
+    Ok((
+        out.split('\n').map(|x| x.trim().to_string()).collect(),
+        from,
+    ))
+}
+
+fn mymemory_chunk(text: &str, from: &str, to: &str) -> Result<Vec<String>, String> {
+    let pair = format!("{from}|{to}");
+    let v = get_json(
+        "https://api.mymemory.translated.net/get",
+        &[("q", text), ("langpair", pair.as_str())],
+    )?;
+    if v["responseStatus"].as_u64().unwrap_or(200) != 200 {
+        return Err(format!(
+            "MyMemory: {}",
+            v["responseDetails"].as_str().unwrap_or("ошибка")
+        ));
+    }
+    let t = v["responseData"]["translatedText"]
+        .as_str()
+        .ok_or("MyMemory: пустой ответ")?;
+    Ok(t.split('\n').map(|x| x.trim().to_string()).collect())
+}
+
+fn translate_with(lines: &[String], to: &str, google: bool) -> Result<Translation, String> {
+    let mut res = vec![String::new(); lines.len()];
+    let from_guess = guess_lang(&lines.join(" "));
+    let mut from = String::new();
+    // MyMemory берёт не больше 500 байт за раз.
+    for idx in chunks_of(lines, if google { 1800 } else { 450 }) {
+        let text = idx
+            .iter()
+            .map(|i| lines[*i].trim())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let got = if google {
+            let (g, f) = google_chunk(&text, to)?;
+            if from.is_empty() {
+                from = f;
+            }
+            g
+        } else {
+            if from_guess == to {
+                return Ok(Translation {
+                    lines: res,
+                    from: to.into(),
+                    source: "MyMemory".into(),
+                });
+            }
+            from = from_guess.to_string();
+            mymemory_chunk(&text, from_guess, to)?
+        };
+        // Сервис мог склеить или разбить строки: тогда раскладываем, сколько совпало.
+        for (k, i) in idx.iter().enumerate() {
+            res[*i] = got.get(k).cloned().unwrap_or_default();
+        }
+    }
+    Ok(Translation {
+        lines: res,
+        from,
+        source: if google { "Google" } else { "MyMemory" }.into(),
+    })
+}
+
+/// Перевод строк текста на язык `to` («ru», «en»…). Переведённое хранится у себя:
+/// второй раз в сеть не ходим.
+#[tauri::command]
+pub async fn lyrics_translate(
+    app: AppHandle,
+    lines: Vec<String>,
+    to: String,
+) -> Result<Translation, String> {
+    if !to.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || to.is_empty() {
+        return Err("Неверный язык".into());
+    }
+    let dir = data_dir(&app).join("translations");
+    let key = format!("{to}\n{}", lines.join("\n"));
+    let file = dir.join(format!("{}.json", hash_bytes(key.as_bytes())));
+    if let Some(t) = fs::read(&file)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Translation>(&b).ok())
+    {
+        return Ok(t);
+    }
+    let t = blocking(move || {
+        translate_with(&lines, &to, true).or_else(|e| {
+            translate_with(&lines, &to, false).map_err(|e2| format!("Перевод не удался: {e}; {e2}"))
+        })
+    })
+    .await??;
+    let _ = fs::create_dir_all(&dir);
+    if let Ok(b) = serde_json::to_vec(&t) {
+        let _ = fs::write(&file, b);
+    }
+    Ok(t)
 }
 
 // =============== Тексты: LRCLIB, NetEase, lyrics.ovh ===============
@@ -1099,6 +1265,18 @@ pub async fn trash_file(path: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translate_helpers() {
+        assert_eq!(guess_lang("Hello my love"), "en");
+        assert_eq!(guess_lang("Привет, как дела"), "ru");
+        assert_eq!(guess_lang("こんにちは"), "ja");
+        let lines: Vec<String> = ["a", "", "bb", "ccc"]
+            .iter()
+            .map(|x| x.to_string())
+            .collect();
+        assert_eq!(chunks_of(&lines, 5), vec![vec![0, 2], vec![3]]);
+    }
 
     #[test]
     fn lastfm_signature_matches_spec() {

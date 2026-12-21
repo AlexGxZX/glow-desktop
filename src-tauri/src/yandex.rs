@@ -81,15 +81,14 @@ fn auth() -> Result<Auth, String> {
 }
 
 fn agent() -> ureq::Agent {
-    static A: OnceLock<ureq::Agent> = OnceLock::new();
-    A.get_or_init(|| {
-        ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(8))
+    // 1.34: через «Прокси для онлайн-функций», если он задан.
+    static A: crate::proxy::Cached = crate::proxy::Cached::new();
+    A.get(|b| {
+        b.timeout_connect(Duration::from_secs(8))
             .timeout_read(Duration::from_secs(20))
             .user_agent("Glow")
             .build()
     })
-    .clone()
 }
 
 /// Запрос к API: ответ — поле `result`. 401 — токен больше не действует.
@@ -370,6 +369,15 @@ fn to_track(t: &Value) -> Option<Value> {
         .as_str()
         .or(album["coverUri"].as_str())
         .map(|c| format!("https://{}", c.replace("%%", "400x400")));
+    // 1.34: id исполнителей — для страниц исполнителя и волны по нему.
+    let artist_ids: Vec<Value> = t["artists"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| Some(json!([num_id(&x["id"])?, x["name"].as_str().unwrap_or("")])))
+                .collect()
+        })
+        .unwrap_or_default();
     let aa: Vec<&str> = album["artists"]
         .as_array()
         .map(|a| a.iter().filter_map(|x| x["name"].as_str()).collect())
@@ -387,6 +395,8 @@ fn to_track(t: &Value) -> Option<Value> {
         "disc_no": album["trackPosition"]["volume"].as_u64().unwrap_or(0),
         "duration": t["durationMs"].as_f64().unwrap_or(0.0) / 1000.0,
         "cover": cover,
+        "ym_album": album_id,
+        "ym_artists": artist_ids,
         "folder": "Яндекс Музыка",
         "format": "Яндекс",
         "added": 0,
@@ -503,6 +513,124 @@ pub async fn ym_like(id: String, on: bool) -> Result<(), String> {
             vec![("track-ids", id)],
         )?;
         Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// ---------- Поиск, альбомы, исполнители (1.34) ----------
+
+fn num_id(v: &Value) -> Option<String> {
+    match v {
+        Value::Number(n) => Some(n.to_string()),
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        _ => None,
+    }
+}
+
+fn cover_of(uri: Option<&str>) -> Option<String> {
+    uri.filter(|c| !c.is_empty())
+        .map(|c| format!("https://{}", c.replace("%%", "400x400")))
+}
+
+fn to_album(a: &Value) -> Option<Value> {
+    let id = num_id(&a["id"])?;
+    let artists: Vec<&str> = a["artists"]
+        .as_array()
+        .map(|x| x.iter().filter_map(|r| r["name"].as_str()).collect())
+        .unwrap_or_default();
+    let mut title = a["title"].as_str().unwrap_or("").to_string();
+    if let Some(ver) = a["version"].as_str().filter(|v| !v.is_empty()) {
+        title = format!("{title} ({ver})");
+    }
+    Some(json!({
+        "id": id,
+        "title": title,
+        "artist": artists.join(", "),
+        "year": a["year"].as_u64().unwrap_or(0),
+        "count": a["trackCount"].as_u64().unwrap_or(0),
+        "type": a["type"].as_str().unwrap_or(""),
+        "cover": cover_of(a["coverUri"].as_str().or(a["ogImage"].as_str())),
+    }))
+}
+
+fn to_artist(a: &Value) -> Option<Value> {
+    let id = num_id(&a["id"])?;
+    Some(json!({
+        "id": id,
+        "name": a["name"].as_str().unwrap_or(""),
+        "genres": a["genres"].as_array().map(|g| g.iter().filter_map(|x| x.as_str()).take(3).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
+        "cover": cover_of(a["cover"]["uri"].as_str().or(a["ogImage"].as_str())),
+    }))
+}
+
+fn list_of(v: &Value, f: fn(&Value) -> Option<Value>) -> Vec<Value> {
+    v.as_array()
+        .map(|a| a.iter().filter_map(f).collect())
+        .unwrap_or_default()
+}
+
+/// Поиск по каталогу Яндекса: лучший результат, треки, альбомы, исполнители.
+#[tauri::command]
+pub async fn ym_search(text: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let v = get(
+            "/search",
+            &[("text", text.as_str()), ("type", "all"), ("page", "0"), ("nocorrect", "false")],
+        )?;
+        let best = &v["best"];
+        let best = match best["type"].as_str().unwrap_or("") {
+            "track" => to_track(&best["result"]).map(|x| json!({ "type": "track", "item": x })),
+            "album" => to_album(&best["result"]).map(|x| json!({ "type": "album", "item": x })),
+            "artist" => to_artist(&best["result"]).map(|x| json!({ "type": "artist", "item": x })),
+            _ => None,
+        };
+        Ok(json!({
+            "best": best,
+            "tracks": list_of(&v["tracks"]["results"], to_track),
+            "albums": list_of(&v["albums"]["results"], to_album),
+            "artists": list_of(&v["artists"]["results"], to_artist),
+            "fixed": v["misspellCorrected"].as_bool().unwrap_or(false).then(|| v["text"].as_str().unwrap_or("").to_string()),
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Альбом с треками.
+#[tauri::command]
+pub async fn ym_album(id: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !id.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("Неверный альбом".to_string());
+        }
+        let v = get(&format!("/albums/{id}/with-tracks"), &[])?;
+        let mut tracks = Vec::new();
+        for vol in v["volumes"].as_array().cloned().unwrap_or_default() {
+            tracks.extend(list_of(&vol, to_track));
+        }
+        Ok(json!({ "info": to_album(&v), "tracks": tracks }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Исполнитель: популярные треки и альбомы.
+#[tauri::command]
+pub async fn ym_artist(id: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !id.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("Неверный исполнитель".to_string());
+        }
+        let v = get(&format!("/artists/{id}/brief-info"), &[])?;
+        let mut albums = list_of(&v["albums"], to_album);
+        // Сборники, где он участвует, — после своих альбомов.
+        albums.extend(list_of(&v["alsoAlbums"], to_album));
+        Ok(json!({
+            "info": to_artist(&v["artist"]),
+            "tracks": list_of(&v["popularTracks"], to_track),
+            "albums": albums,
+        }))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -729,6 +857,10 @@ fn stream_url(id: &str) -> Result<(String, &'static str), String> {
 }
 
 /// Файл, который ещё качается: читатель ждёт нужные байты.
+///
+/// 1.34: перемотка вперёд дальше скачанного не ждёт весь файл. Если размер известен, буфер
+/// сразу на весь файл, а скачанные куски отмечаются отрезками. Перемотали далеко вперёд —
+/// второй запрос с `Range` начинает качать с этого места, основной поток идёт дальше с начала.
 struct Buf {
     st: Mutex<BufState>,
     cv: Condvar,
@@ -736,9 +868,81 @@ struct Buf {
 
 struct BufState {
     data: Vec<u8>,
+    /// Скачанные отрезки [от, до), по возрастанию, без пересечений.
+    have: Vec<(u64, u64)>,
     total: Option<u64>,
+    /// Буфер на весь файл (размер известен): можно качать с середины.
+    sparse: bool,
+    /// Основной поток закончился (весь файл или ошибка).
     done: bool,
     err: Option<String>,
+    url: String,
+    /// Сервер отдаёт куски по Range (до первого отказа считаем, что да).
+    range_ok: bool,
+    /// Запрос «с середины»: поколение, откуда начат, докуда дошёл.
+    jump: Option<(u64, u64, u64)>,
+    gen: u64,
+}
+
+/// Дальше этого от скачанного — качать с нового места, а не ждать.
+const AHEAD: u64 = 768 * 1024;
+/// Больше — не держим буфер на весь файл (качаем по порядку, как раньше).
+const SPARSE_MAX: u64 = 600 << 20;
+
+impl BufState {
+    /// Сколько байт подряд есть с места `pos`.
+    fn avail(&self, pos: u64) -> u64 {
+        self.have
+            .iter()
+            .find(|(a, b)| *a <= pos && pos < *b)
+            .map_or(0, |(_, b)| b - pos)
+    }
+
+    /// Докуда скачано от начала файла.
+    fn front(&self) -> u64 {
+        self.have
+            .first()
+            .filter(|(a, _)| *a == 0)
+            .map_or(0, |(_, b)| *b)
+    }
+
+    fn mark(&mut self, a: u64, b: u64) {
+        if a >= b {
+            return;
+        }
+        self.have.push((a, b));
+        self.have.sort_unstable();
+        let mut out: Vec<(u64, u64)> = Vec::with_capacity(self.have.len());
+        for &(x, y) in &self.have {
+            match out.last_mut() {
+                Some(l) if x <= l.1 => l.1 = l.1.max(y),
+                _ => out.push((x, y)),
+            }
+        }
+        self.have = out;
+    }
+
+    fn write(&mut self, off: u64, bytes: &[u8]) {
+        if self.sparse {
+            let end = (off + bytes.len() as u64).min(self.data.len() as u64);
+            if off >= end {
+                return;
+            }
+            let n = (end - off) as usize;
+            self.data[off as usize..end as usize].copy_from_slice(&bytes[..n]);
+            self.mark(off, end);
+        } else {
+            self.data.extend_from_slice(bytes);
+            let len = self.data.len() as u64;
+            self.mark(0, len);
+        }
+    }
+
+    /// Всё ли уже есть с места `pos` до конца.
+    fn covered_to_end(&self, pos: u64) -> bool {
+        self.total
+            .map_or(false, |t| pos >= t || self.avail(pos) >= t - pos)
+    }
 }
 
 /// Последние треки в памяти: повтор, волна перемотки и следующий трек не качаются заново.
@@ -763,13 +967,25 @@ fn fetch(id: &str) -> Result<(Arc<Buf>, &'static str), String> {
         .map_err(|e| format!("Яндекс не отдал трек: {e}"))?;
     let total = resp
         .header("Content-Length")
-        .and_then(|s| s.parse::<u64>().ok());
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|t| *t > 0);
+    let sparse = total.map_or(false, |t| t <= SPARSE_MAX);
     let buf = Arc::new(Buf {
         st: Mutex::new(BufState {
-            data: Vec::with_capacity(total.unwrap_or(8 << 20).min(200 << 20) as usize),
+            data: if sparse {
+                vec![0u8; total.unwrap_or(0) as usize]
+            } else {
+                Vec::with_capacity(total.unwrap_or(8 << 20).min(200 << 20) as usize)
+            },
+            have: Vec::new(),
             total,
+            sparse,
             done: false,
             err: None,
+            url,
+            range_ok: true,
+            jump: None,
+            gen: 0,
         }),
         cv: Condvar::new(),
     });
@@ -777,14 +993,21 @@ fn fetch(id: &str) -> Result<(Arc<Buf>, &'static str), String> {
     std::thread::spawn(move || {
         let mut r = resp.into_reader();
         let mut chunk = vec![0u8; 64 * 1024];
+        let mut off = 0u64;
         loop {
             match r.read(&mut chunk) {
                 Ok(0) => break,
                 Ok(n) => {
                     let mut s = b2.st.lock().unwrap_or_else(|e| e.into_inner());
-                    s.data.extend_from_slice(&chunk[..n]);
+                    s.write(off, &chunk[..n]);
+                    off += n as u64;
+                    // Дальше всё уже скачал запрос «с середины» — основной поток не нужен.
+                    let stop = s.sparse && s.covered_to_end(off);
                     drop(s);
                     b2.cv.notify_all();
+                    if stop {
+                        break;
+                    }
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 Err(e) => {
@@ -795,7 +1018,9 @@ fn fetch(id: &str) -> Result<(Arc<Buf>, &'static str), String> {
         }
         let mut s = b2.st.lock().unwrap_or_else(|e| e.into_inner());
         s.done = true;
-        s.total = Some(s.data.len() as u64);
+        if !s.sparse {
+            s.total = Some(s.data.len() as u64);
+        }
         drop(s);
         b2.cv.notify_all();
     });
@@ -808,21 +1033,102 @@ fn fetch(id: &str) -> Result<(Arc<Buf>, &'static str), String> {
     Ok((buf, ext))
 }
 
+/// Качать с места `start` (Range), пока не упрёмся в скачанное или не начнут новый прыжок.
+fn jump(buf: Arc<Buf>, start: u64, gen: u64, url: String) {
+    std::thread::spawn(move || {
+        let fail = |buf: &Buf, range: bool| {
+            let mut s = buf.st.lock().unwrap_or_else(|e| e.into_inner());
+            if range {
+                s.range_ok = false;
+            }
+            if s.jump.map_or(false, |j| j.0 == gen) {
+                s.jump = None;
+            }
+            drop(s);
+            buf.cv.notify_all();
+        };
+        let resp = match agent()
+            .get(&url)
+            .set("Range", &format!("bytes={start}-"))
+            .timeout(Duration::from_secs(600))
+            .call()
+        {
+            Ok(r) if r.status() == 206 => r,
+            Ok(_) => return fail(&buf, true),
+            Err(_) => return fail(&buf, false),
+        };
+        let mut r = resp.into_reader();
+        let mut chunk = vec![0u8; 64 * 1024];
+        let mut off = start;
+        loop {
+            match r.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let mut s = buf.st.lock().unwrap_or_else(|e| e.into_inner());
+                    if s.gen != gen {
+                        return; // начали новый прыжок — этот больше не нужен
+                    }
+                    // Упёрлись в уже скачанное (догнал основной поток) — хватит.
+                    let caught = s.avail(off) >= n as u64 && off > start;
+                    s.write(off, &chunk[..n]);
+                    off += n as u64;
+                    if let Some(j) = s.jump.as_mut() {
+                        j.2 = off;
+                    }
+                    drop(s);
+                    buf.cv.notify_all();
+                    if caught {
+                        break;
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
+        fail(&buf, false);
+    });
+}
+
 pub struct Stream {
     buf: Arc<Buf>,
     pos: u64,
 }
 
 impl Stream {
-    /// Ждать, пока скачано хотя бы `need` байт (или файл кончился).
-    fn wait(&self, need: u64) -> io::Result<()> {
+    /// Ждать, пока на месте `pos` появятся байты (или это конец файла).
+    fn wait_at(&self, pos: u64) -> io::Result<()> {
         let mut s = self.buf.st.lock().unwrap_or_else(|e| e.into_inner());
         loop {
-            if s.data.len() as u64 >= need || s.done {
-                return match (&s.err, s.data.len() as u64 >= need) {
-                    (Some(e), false) => Err(io::Error::new(io::ErrorKind::Other, e.clone())),
+            if s.avail(pos) > 0 || s.total.map_or(false, |t| pos >= t) {
+                return Ok(());
+            }
+            if !s.sparse && s.done {
+                return match &s.err {
+                    Some(e) if (s.data.len() as u64) <= pos => {
+                        Err(io::Error::new(io::ErrorKind::Other, e.clone()))
+                    }
                     _ => Ok(()),
                 };
+            }
+            if s.sparse {
+                // Далеко впереди скачанного (или основной поток уже встал) — качать отсюда.
+                let far = pos > s.front() + AHEAD || s.done;
+                let served = s
+                    .jump
+                    .map_or(false, |(_, a, b)| pos >= a && pos <= b + AHEAD);
+                if far && !served {
+                    if !s.range_ok {
+                        if s.done {
+                            let e = s.err.clone().unwrap_or_else(|| "поток прервался".into());
+                            return Err(io::Error::new(io::ErrorKind::Other, e));
+                        }
+                    } else {
+                        s.gen += 1;
+                        let start = pos & !0xFFFF;
+                        s.jump = Some((s.gen, start, start));
+                        jump(self.buf.clone(), start, s.gen, s.url.clone());
+                    }
+                }
             }
             let (g, t) = self
                 .buf
@@ -830,12 +1136,31 @@ impl Stream {
                 .wait_timeout(s, Duration::from_secs(30))
                 .unwrap_or_else(|e| e.into_inner());
             s = g;
-            if t.timed_out() && (s.data.len() as u64) < need && !s.done {
+            if t.timed_out() && s.avail(pos) == 0 && !s.total.map_or(false, |t| pos >= t) {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
                     "Яндекс Музыка: поток остановился",
                 ));
             }
+        }
+    }
+
+    /// Размер файла: если сервер его не сказал — ждать конца загрузки.
+    fn total(&self) -> io::Result<u64> {
+        let mut s = self.buf.st.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if let Some(t) = s.total {
+                return Ok(t);
+            }
+            if s.done {
+                return Ok(s.data.len() as u64);
+            }
+            s = self
+                .buf
+                .cv
+                .wait_timeout(s, Duration::from_secs(30))
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
         }
     }
 }
@@ -845,13 +1170,12 @@ impl Read for Stream {
         if out.is_empty() {
             return Ok(0);
         }
-        self.wait(self.pos + 1)?;
+        self.wait_at(self.pos)?;
         let s = self.buf.st.lock().unwrap_or_else(|e| e.into_inner());
-        let len = s.data.len() as u64;
-        if self.pos >= len {
+        let n = (s.avail(self.pos) as usize).min(out.len());
+        if n == 0 {
             return Ok(0);
         }
-        let n = ((len - self.pos) as usize).min(out.len());
         let a = self.pos as usize;
         out[..n].copy_from_slice(&s.data[a..a + n]);
         self.pos += n as u64;
@@ -864,22 +1188,7 @@ impl Seek for Stream {
         let p = match to {
             SeekFrom::Start(p) => p as i64,
             SeekFrom::Current(d) => self.pos as i64 + d,
-            SeekFrom::End(d) => {
-                let total = self.buf.st.lock().unwrap_or_else(|e| e.into_inner()).total;
-                let total = match total {
-                    Some(t) => t,
-                    None => {
-                        self.wait(u64::MAX)?;
-                        self.buf
-                            .st
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .data
-                            .len() as u64
-                    }
-                };
-                total as i64 + d
-            }
+            SeekFrom::End(d) => self.total()? as i64 + d,
         };
         if p < 0 {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "seek < 0"));
@@ -917,6 +1226,34 @@ mod tests {
         assert_eq!(track_id("C:/x.mp3"), None);
         assert_eq!(civil(0), (1970, 1, 1));
         assert_eq!(civil(20438), (2025, 12, 16));
+    }
+
+    #[test]
+    fn buffer_pieces() {
+        let mut s = BufState {
+            data: vec![0; 100],
+            have: Vec::new(),
+            total: Some(100),
+            sparse: true,
+            done: false,
+            err: None,
+            url: String::new(),
+            range_ok: true,
+            jump: None,
+            gen: 0,
+        };
+        s.write(0, &[1; 10]);
+        s.write(50, &[2; 10]);
+        assert_eq!(s.avail(5), 5);
+        assert_eq!(s.avail(20), 0);
+        assert_eq!(s.avail(55), 5);
+        assert_eq!(s.front(), 10);
+        s.write(10, &[3; 40]);
+        assert_eq!(s.have, vec![(0, 60)]);
+        assert!(!s.covered_to_end(30));
+        s.write(60, &[4; 50]);
+        assert!(s.covered_to_end(30));
+        assert_eq!(s.data[99], 4);
     }
 
     #[test]

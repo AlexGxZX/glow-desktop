@@ -10,7 +10,7 @@ import { renderSidebar } from './sidebar.js';
 import { LS, S, saveSettings, settings, ymLiked } from './state.js';
 import { coverHtml, emptyHtml, listMeta, mountList, viewHead } from './ui.js';
 import { $, esc, invoke, plural, toast } from './util.js';
-import { render } from './views.js';
+import { go, render } from './views.js';
 
 export const isYmPath = (p) => String(p || '').startsWith('ym:');
 export const isYm = (t) => !!t && isYmPath(t.path);
@@ -22,6 +22,10 @@ const Y = {
   likes: null, // список треков «Мне нравится»
   playlists: null,
   lists: new Map(), // 'uid:kind' → треки
+  // 1.34: поиск, альбомы и исполнители каталога.
+  search: new Map(), // запрос → { best, tracks, albums, artists }
+  albums: new Map(), // id → { info, tracks }
+  artists: new Map(), // id → { info, tracks, albums }
   err: '',
   busy: false,
 };
@@ -136,6 +140,14 @@ async function load(what, key) {
       for (const t of Y.likes) ymLiked.add(t.path);
     } else if (what === 'playlists') Y.playlists = await invoke('ym_playlists');
     else if (what === 'list') { const [uid, kind] = key.split(':').map(Number); Y.lists.set(key, reg(await invoke('ym_playlist', { uid, kind }))); }
+    else if (what === 'search') {
+      const r = await invoke('ym_search', { text: key });
+      reg(r.tracks || []);
+      if (r.best && r.best.type === 'track') reg([r.best.item]);
+      Y.search.set(key, r);
+      if (Y.search.size > 20) Y.search.delete(Y.search.keys().next().value);
+    } else if (what === 'album') { const r = await invoke('ym_album', { id: key }); reg(r.tracks || []); Y.albums.set(key, r); }
+    else if (what === 'artist') { const r = await invoke('ym_artist', { id: key }); reg(r.tracks || []); Y.artists.set(key, r); }
   } catch (e) { Y.err = String(e); }
   Y.busy = false;
   if (S.view.name === 'yandex') render($('#content').scrollTop);
@@ -174,11 +186,15 @@ export function renderYandex(c, param) {
     mountList($('#tl'), list);
     return;
   }
-  // Главная раздела: волна, лайки, плейлисты.
+  if (param && param.startsWith('q:')) { renderSearch(c, param.slice(2)); return; }
+  if (param && param.startsWith('al:')) { renderAlbum(c, param.slice(3)); return; }
+  if (param && param.startsWith('ar:')) { renderArtist(c, param.slice(3)); return; }
+  // Главная раздела: поиск, волна, лайки, плейлисты.
   if (!Y.playlists && !Y.err) load('playlists');
   const s = Y.status;
   const pls = Y.playlists || [];
   c.innerHTML = viewHead({ title: 'Яндекс Музыка', metaText: `${esc(s.name || s.login)}${s.plus ? ' · Плюс' : ''}`, noCover: true, actions: false })
+    + searchBox('')
     + `<div class="ym-wave${S.ymWave ? ' on' : ''}" data-ycmd="wave">
         <div class="ym-wave-rings"><i></i><i></i><i></i></div>
         <div class="ym-wave-text"><div class="display">Моя волна</div><div class="caption">Бесконечный поток под твой вкус. Пропуски и лайки её настраивают</div></div>
@@ -193,7 +209,100 @@ export function renderYandex(c, param) {
     + (!Y.playlists && !Y.err ? '<div class="caption ym-err">Загружаю плейлисты…</div>' : '');
 }
 
+// ---------- Поиск, альбомы, исполнители (1.34) ----------
+
+function searchBox(q) {
+  setTimeout(() => {
+    const inp = $('#ym-q');
+    if (!inp) return;
+    inp.onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      const v = inp.value.trim();
+      if (v) go('yandex', `q:${v}`);
+    };
+    if (!q) return;
+    inp.value = q;
+  }, 0);
+  return `<div class="ym-search">${I.search}<input class="field" id="ym-q" placeholder="Поиск в Яндекс Музыке: трек, альбом, исполнитель" spellcheck="false" data-noi18n></div>`;
+}
+
+const ymAlbumCard = (a) => `<div class="card" data-go="yandex" data-key="al:${esc(a.id)}"><div class="card-art">${coverHtml(a.cover)}</div>
+  <div class="card-title">${esc(a.title)}</div><div class="card-sub">${esc([a.artist, a.year || ''].filter(Boolean).join(' · '))}</div></div>`;
+const ymArtistCard = (r) => `<div class="card round" data-go="yandex" data-key="ar:${esc(r.id)}"><div class="card-art">${coverHtml(r.cover)}</div>
+  <div class="card-title">${esc(r.name)}</div><div class="card-sub">${esc(r.genres || 'Исполнитель')}</div></div>`;
+const grid = (title, items, card) => (items && items.length ? `<div class="section-title heading">${title}</div><div class="grid">${items.map(card).join('')}</div>` : '');
+
+function renderSearch(c, q) {
+  const r = Y.search.get(q);
+  if (!r) { c.innerHTML = searchBox(q) + (Y.err ? errHtml() : loading(`«${q}»`)); if (!Y.err) load('search', q); return; }
+  const tracks = (r.tracks || []).map((t) => S.external.get(t.path) || t);
+  const best = r.best;
+  let bestHtml = '';
+  if (best && best.type === 'artist') bestHtml = grid('Лучший результат', [best.item], ymArtistCard);
+  else if (best && best.type === 'album') bestHtml = grid('Лучший результат', [best.item], ymAlbumCard);
+  const artists = (r.artists || []).filter((a) => !(best && best.type === 'artist' && best.item.id === a.id));
+  const albums = (r.albums || []).filter((a) => !(best && best.type === 'album' && best.item.id === a.id));
+  c.innerHTML = searchBox(q)
+    + viewHead({ title: `«${q}»`, metaText: `Яндекс Музыка${r.fixed ? ` · показаны результаты для «${esc(r.fixed)}»` : ''}`, noCover: true, actions: tracks.length > 0 })
+    + bestHtml + grid('Исполнители', artists.slice(0, 8), ymArtistCard) + grid('Альбомы', albums.slice(0, 8), ymAlbumCard)
+    + (tracks.length ? '<div class="section-title heading">Треки</div><div id="tl"></div>' : '');
+  if (tracks.length) mountList($('#tl'), tracks);
+  else if (!artists.length && !albums.length && !bestHtml) c.insertAdjacentHTML('beforeend', emptyHtml('search', 'Ничего не нашлось', 'Попробуй написать иначе.'));
+}
+
+function renderAlbum(c, id) {
+  const r = Y.albums.get(id);
+  if (!r) { c.innerHTML = Y.err ? errHtml() : loading('Альбом'); if (!Y.err) load('album', id); return; }
+  const a = r.info || {};
+  const tracks = (r.tracks || []).map((t) => S.external.get(t.path) || t);
+  const first = tracks[0];
+  const arId = first && first.ym_artists && first.ym_artists[0] ? first.ym_artists[0][0] : null;
+  const who = arId ? `<a class="pb-artist" data-go="yandex" data-key="ar:${esc(arId)}">${esc(a.artist || '')}</a>` : esc(a.artist || '');
+  c.innerHTML = viewHead({ title: a.title || 'Альбом', cover: a.cover, metaText: `${who}${a.year ? ' · ' + a.year : ''} · Яндекс Музыка · ${listMeta(tracks)}` }) + '<div id="tl"></div>';
+  if (tracks.length) mountList($('#tl'), tracks, { numbers: 'track' });
+  else $('#tl').innerHTML = emptyHtml('album', 'Треки недоступны', 'Яндекс не даёт слушать этот альбом.');
+}
+
+function renderArtist(c, id) {
+  const r = Y.artists.get(id);
+  if (!r) { c.innerHTML = Y.err ? errHtml() : loading('Исполнитель'); if (!Y.err) load('artist', id); return; }
+  const a = r.info || {};
+  const tracks = (r.tracks || []).map((t) => S.external.get(t.path) || t);
+  c.innerHTML = viewHead({ title: a.name || 'Исполнитель', cover: a.cover, round: true, metaText: `${esc(a.genres || '')}${a.genres ? ' · ' : ''}Яндекс Музыка`, actions: tracks.length > 0,
+    extra: `<button class="btn" data-ycmd="wave-artist:${esc(id)}">${I.ymwave}Волна по исполнителю</button>` })
+    + (tracks.length ? '<div class="section-title heading">Популярное</div><div id="tl"></div>' : '')
+    + grid('Альбомы', r.albums, ymAlbumCard);
+  if (tracks.length) mountList($('#tl'), tracks);
+}
+
+/** Меню трека Яндекса (1.34): волна по треку, альбом и исполнитель в каталоге. */
+export function ymTrackMenuItems(t) {
+  const [, album] = ymId(t.path).split(':');
+  const ar = t.ym_artists && t.ym_artists[0];
+  return `<button class="mi" data-m="ym-wave">${I.ymwave}Моя волна по треку</button>
+    ${t.ym_album || album ? `<button class="mi" data-m="ym-album">${I.album}Перейти к альбому</button>` : ''}
+    ${ar ? `<button class="mi" data-m="ym-artist">${I.artist}Перейти к исполнителю</button>` : ''}`;
+}
+
+export function ymTrackMenuCmd(cmd, t) {
+  const [id, album] = ymId(t.path).split(':');
+  if (cmd === 'ym-wave') startWave(`track:${id}`, `Волна по треку «${t.title}»`);
+  else if (cmd === 'ym-album') go('yandex', `al:${t.ym_album || album}`);
+  else if (cmd === 'ym-artist' && t.ym_artists && t.ym_artists[0]) go('yandex', `ar:${t.ym_artists[0][0]}`);
+  else return false;
+  return true;
+}
+
+/** «Найти в Яндекс Музыке» для своего трека. */
+export function ymFind(t) { go('yandex', `q:${[t.artist, t.title].filter(Boolean).join(' ')}`); }
+
 export async function yandexCmd(cmd) {
+  if (cmd.startsWith('wave-artist:')) {
+    const id = cmd.slice(12);
+    const a = Y.artists.get(id);
+    startWave(`artist:${id}`, `Волна по исполнителю ${a && a.info ? a.info.name : ''}`.trim());
+    return;
+  }
   if (cmd === 'enable') { settings.ymOn = true; saveSettings(); renderSidebar(); render(); return; }
   if (cmd === 'login') { ymLogin(); return; }
   if (cmd === 'retry') { Y.err = ''; Y.status = null; render(); return; }
@@ -208,17 +317,17 @@ function fb(kind, t, played) {
   invoke('ym_wave_feedback', { session: w.session, batch: w.batch, kind, track: t ? ymId(t.path) : null, played: played ?? null }).catch(() => {});
 }
 
-export async function startWave() {
+export async function startWave(seed = null, label = '') {
   if (Y.waveBusy) return;
   Y.waveBusy = true;
-  toast('Запускаю «Мою волну»…', 1600);
+  toast(label ? `Запускаю: ${label}…` : 'Запускаю «Мою волну»…', 1600);
   try {
-    const b = await invoke('ym_wave_start', { seed: null });
+    const b = await invoke('ym_wave_start', { seed });
     const list = reg(b.tracks || []);
     if (!list.length) { toast('Волна пока пустая — попробуй позже', 3000); return; }
     playTracks(list, 0);
     // playTracks сбрасывает волну; новая — с этого места.
-    S.ymWave = { session: b.session, batch: b.batch, ids: new Set(list.map((t) => t.path)) };
+    S.ymWave = { session: b.session, batch: b.batch, ids: new Set(list.map((t) => t.path)), seed };
     fb('radioStarted');
     prevWave = null;
     ymTrackChanged(list[0], 0);

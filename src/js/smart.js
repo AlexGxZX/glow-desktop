@@ -6,6 +6,8 @@ import { row } from './settings.js';
 import { saveSidebar } from './sidebar.js';
 import { S, favs, meta, saveMeta, settings } from './state.js';
 import { $, coll, esc, norm, shuffleArr, tracksWord } from './util.js';
+import { bpmOf, keyOf } from './bpmkey.js';
+import { camelot, keyCompat, normKey } from './pure.js';
 import { go } from './views.js';
 
 // ================= Умные подборки по правилам =================
@@ -16,13 +18,16 @@ export const SMART_FIELDS = {
   year: ['Год', 'num'], rating: ['Оценка', 'num'], plays: ['Прослушиваний', 'num'],
   added: ['Добавлен, дней назад', 'num'], last: ['Слушал, дней назад', 'num'], duration: ['Длительность, мин', 'num'],
   favorite: ['В избранном', 'bool'],
+  // 1.34: темп и тональность (тональность: «Am» или «8A»; «сочетается с» — соседние по кругу Camelot).
+  bpm: ['Темп, BPM', 'num'], key: ['Тональность', 'key'],
 };
 export const SMART_OPS = {
   text: { has: 'содержит', eq: 'равно', not: 'не содержит', starts: 'начинается с' },
   num: { gt: 'больше', lt: 'меньше', eq: 'равно' },
   bool: { yes: 'да', no: 'нет' },
+  key: { eq: 'равна', mix: 'сочетается с', minor: 'минор', major: 'мажор' },
 };
-export const SMART_SORT = { random: 'Случайно', added: 'Недавно добавленные', plays: 'По прослушиваниям', rating: 'По оценке', last: 'Давно не слушал', title: 'По названию', artist: 'По исполнителю', year: 'По году' };
+export const SMART_SORT = { random: 'Случайно', bpm: 'По темпу', added: 'Недавно добавленные', plays: 'По прослушиваниям', rating: 'По оценке', last: 'Давно не слушал', title: 'По названию', artist: 'По исполнителю', year: 'По году' };
 
 export function smartValue(t, f) {
   const now = Date.now() / 1000;
@@ -34,6 +39,8 @@ export function smartValue(t, f) {
     case 'last': return meta.last[t.path] ? (now - meta.last[t.path]) / 86400 : 1e9;
     case 'duration': return (t.duration || 0) / 60;
     case 'favorite': return favs.has(t.path);
+    case 'bpm': return bpmOf(t);
+    case 'key': return keyOf(t);
     default: return t[f] || '';
   }
 }
@@ -42,6 +49,13 @@ export function ruleMatch(t, r) {
   const type = (SMART_FIELDS[r.field] || [])[1];
   const v = smartValue(t, r.field);
   if (type === 'bool') return r.op === 'yes' ? !!v : !v;
+  if (type === 'key') {
+    if (r.op === 'minor' || r.op === 'major') return !!v && v.endsWith('m') === (r.op === 'minor');
+    const want = normKey(r.value);
+    if (!want) return true;
+    return !!v && (r.op === 'mix' ? keyCompat(v, want) >= 0.85 : camelot(v) === camelot(want));
+  }
+  if (type === 'num' && r.field === 'bpm' && !v) return false;
   if (type === 'num') { const x = parseFloat(r.value); if (Number.isNaN(x)) return true; return r.op === 'gt' ? v > x : r.op === 'lt' ? v < x : Math.round(v) === Math.round(x); }
   const a = norm(v), b = norm(r.value).trim();
   if (!b) return true;
@@ -60,6 +74,7 @@ export function evalSmart(sl) {
     title: (a, b) => coll.compare(a.title, b.title),
     artist: (a, b) => coll.compare(a.artist, b.artist) || coll.compare(a.album, b.album),
     year: (a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0),
+    bpm: (a, b) => (bpmOf(a) || 1e4) - (bpmOf(b) || 1e4),
   }[sl.sort || 'random'];
   list = by ? list.sort(by) : shuffleArr(list);
   return sl.limit > 0 ? list.slice(0, sl.limit) : list;
@@ -68,7 +83,7 @@ export function evalSmart(sl) {
 export function ruleText(r) {
   const [label, type] = SMART_FIELDS[r.field] || ['?', 'text'];
   const op = SMART_OPS[type][r.op] || '';
-  return type === 'bool' ? `${label}: ${op}` : `${label} ${op} ${r.value}`;
+  return type === 'bool' || r.op === 'minor' || r.op === 'major' ? `${label}: ${op}` : `${label} ${op} ${r.value}`;
 }
 
 export function smartEditor(id = null) {
@@ -92,7 +107,7 @@ export function smartEditor(id = null) {
       return `<div class="sm-rule" data-ri="${i}">
         <select class="select" data-rf>${Object.entries(SMART_FIELDS).map(([k, [n]]) => `<option value="${k}" ${k === r.field ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <select class="select" data-ro>${Object.entries(SMART_OPS[type]).map(([k, n]) => `<option value="${k}" ${k === r.op ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        ${type === 'bool' ? '<span></span>' : `<input class="field" data-rv value="${esc(r.value)}" ${type === 'num' ? 'type="number"' : ''} spellcheck="false">`}
+        ${type === 'bool' || r.op === 'minor' || r.op === 'major' ? '<span></span>' : `<input class="field" data-rv value="${esc(r.value)}" ${type === 'num' ? 'type="number"' : ''}${type === 'key' ? ' placeholder="Am · 8A"' : ''} spellcheck="false">`}
         <button class="icon-btn" data-rx title="Убрать">${I.close}</button></div>`;
     }).join('') || '<div class="muted">Без условий — все треки медиатеки.</div>';
     count();
@@ -106,7 +121,7 @@ export function smartEditor(id = null) {
     else if (row) {
       const r = sl.rules[+row.dataset.ri];
       if (e.target.hasAttribute('data-rf')) { r.field = e.target.value; const type = SMART_FIELDS[r.field][1]; r.op = Object.keys(SMART_OPS[type])[0]; r.value = ''; draw(); return; }
-      if (e.target.hasAttribute('data-ro')) r.op = e.target.value;
+      if (e.target.hasAttribute('data-ro')) { r.op = e.target.value; if (SMART_FIELDS[r.field][1] === 'key') { draw(); return; } }
     }
     count();
   });

@@ -86,6 +86,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const check = (ok, msg) => { if (!ok) throw new Error(msg); };
 
 async function scenario(name, fn, { init } = {}) {
+  // GLOW_ONLY=часть_названия — только эти сценарии (для отладки).
+  if (process.env.GLOW_ONLY && !name.includes(process.env.GLOW_ONLY)) return;
   const t0 = Date.now();
   let pg;
   try {
@@ -667,6 +669,82 @@ await scenario('подсказки: всплывашки, «?», тур, точ�
   check(st.tipsTour === true && st.tipsHover === false && st.tipsSeen.includes('tips'), 'настройки подсказок не сохранились');
   await pg.screenshot({ path: path.join(shots, 'tips.png') });
 }, { init: `sessionStorage.setItem('tour', '1'); sessionStorage.setItem('mockFiles', JSON.stringify({ settings: JSON.stringify({ folders: ['C:\\\\Music'] }) }));` });
+
+await scenario('1.34: открытия, перевод, караоке по словам, темп и тональность, прокси', async (pg) => {
+  await pg.click('#sidebar [data-view="discover"]');
+  await sleep(300);
+  check(await pg.$$eval('.row', (r) => r.length) > 3, 'в «Открытиях» нет треков');
+  check((await pg.textContent('.tl-head')).includes('Почему'), 'нет колонки «Почему»');
+  check((await pg.textContent('#content')).includes('Ещё не слушал'), 'нет причины у трека');
+  await pg.click('[data-cmd="discover-more"]');
+  await sleep(300);
+  check(await pg.$$eval('.row', (r) => r.length) > 3, '«Другие» не дали подборку');
+  // Темп и тональность: «Посчитать все» в настройках → подпись в списке и сортировка.
+  await pg.click('#sidebar [data-view="settings"]');
+  await sleep(200);
+  await pg.click('[data-settab="player"]');
+  await pg.click('[data-cmd="bpm-scan"]');
+  await sleep(9000);
+  await pg.click('#sidebar [data-view="tracks"]');
+  await sleep(300);
+  check(await pg.$$eval('.r-bk', (r) => r.length) > 3, 'нет темпа и тональности в списке');
+  await pg.selectOption('select[data-set="sort"]', 'bpm');
+  await sleep(300);
+  const bpms = await pg.$$eval('.r-bk', (r) => r.map((x) => parseInt(x.textContent, 10)));
+  check(bpms.every((b, i) => !i || b >= bpms[i - 1]), 'сортировка по темпу неверна: ' + bpms.join(','));
+  await pg.selectOption('select[data-set="sort"]', 'title');
+  // Перевод и караоке по словам (текст без меток слов — из «LRCLIB»).
+  await pg.evaluate(() => sessionStorage.setItem('fakeLyrics', '1'));
+  await pg.dblclick('.row[data-i="0"]');
+  await sleep(300);
+  await pg.keyboard.press('n');
+  await sleep(400);
+  if (!(await pg.$('#ly'))) { await pg.click('#now-lyrics'); await sleep(300); }
+  check(await pg.$$eval('#ly .ly .kw', (r) => r.length) >= 4, 'строки не разбиты на слова');
+  await pg.click('[data-ncmd="lyrics-tr"]');
+  await sleep(400);
+  check(await pg.$$eval('#ly .ly-tr', (r) => r.length) >= 2, 'нет перевода под строками');
+  check(await pg.$$eval('#ly .kw.on, #ly .kw.cur', (r) => r.length) > 0, 'слова не подсвечиваются');
+  await pg.screenshot({ path: path.join(shots, 'lyrics-tr.png') });
+  await pg.click('[data-ncmd="lyrics-tr"]');
+  await pg.keyboard.press('Escape');
+  await sleep(300);
+  // Прокси.
+  await pg.click('#sidebar [data-view="settings"]');
+  await sleep(200);
+  await pg.click('[data-settab="online"]');
+  await pg.fill('#proxy-in', '127.0.0.1:8080');
+  await pg.click('[data-cmd="proxy-apply"]');
+  await sleep(200);
+  check(await pg.evaluate(() => window.__glowProxy) === '127.0.0.1:8080', 'прокси не передан ядру');
+});
+
+await scenario('1.34: Яндекс Музыка — поиск, альбом, исполнитель, волна по исполнителю', async (pg) => {
+  await pg.click('#sidebar [data-view="settings"]');
+  await sleep(200);
+  await pg.click('[data-settab="online"]');
+  await pg.click('[data-toggle="ymOn"]');
+  await sleep(300);
+  await pg.click('#sidebar [data-view="yandex"]');
+  await sleep(400);
+  await pg.fill('#ym-q', 'ya');
+  await pg.press('#ym-q', 'Enter');
+  await sleep(400);
+  check((await pg.textContent('#content')).includes('Лучший результат'), 'нет лучшего результата');
+  check(await pg.$$eval('.row', (r) => r.length) === 1, 'нет найденного трека');
+  await pg.click('.card[data-key="al:10"]');
+  await sleep(400);
+  check(await pg.$$eval('.row', (r) => r.length) === 2, 'альбом не открылся');
+  await pg.click('.pb-artist[data-key="ar:77"]');
+  await sleep(400);
+  check((await pg.textContent('h1')).includes('Ya Artist'), 'исполнитель не открылся');
+  await pg.click('[data-ycmd="wave-artist:77"]');
+  await sleep(400);
+  check(await pg.evaluate(() => window.__glowWave) === 'artist:77', 'волна по исполнителю не запущена');
+  await pg.click('.row[data-i="0"]', { button: 'right' });
+  await sleep(150);
+  check(!!(await pg.$('#menu .mi[data-m="ym-wave"]')), 'в меню трека нет «Моя волна по треку»');
+});
 
 await scenario('английский интерфейс', async (pg) => {
   const leftovers = async () => pg.evaluate(() => {

@@ -52,3 +52,32 @@ export function lineAt(lrc, t) {
   }
   return ans;
 }
+
+// 1.34: караоке по словам и без меток на словах. Время строки делится между словами по числу
+// слогов (гласных): длинное слово поётся дольше. Если до следующей строки долгий проигрыш,
+// слова не растягиваются на него.
+const VOWELS = /[aeiouyаеёиоуыэюяáéíóúàèìòùäöüåæøœ\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/gi;
+
+export function estimateWords(line) {
+  if (!line || line.t < 0 || !line.text) return null;
+  const parts = line.text.match(/\S+\s*/g);
+  if (!parts || !parts.length) return null;
+  const w = parts.map((p) => Math.max(1, (p.match(VOWELS) || []).length) + 0.3);
+  const sum = w.reduce((a, b) => a + b, 0);
+  const natural = sum * 0.3 + 0.4;
+  const room = Math.max(0.3, (line.end ?? line.t + 4) - line.t - 0.05);
+  const dur = Math.min(room, Math.max(natural, room * 0.6, 0.3), natural * 2.2);
+  let at = line.t;
+  return parts.map((text, i) => {
+    const d = (dur * w[i]) / sum;
+    const word = { t: at, e: at + d, text };
+    at += d;
+    return word;
+  });
+}
+
+/** Конец каждого слова для меток из .lrc: начало следующего, у последнего — конец строки. */
+export function wordEnds(line) {
+  if (!line || !line.words) return line && line.words;
+  return line.words.map((w, i) => ({ ...w, e: i + 1 < line.words.length ? line.words[i + 1].t : Math.min(line.end ?? w.t + 1, w.t + 2.5) }));
+}

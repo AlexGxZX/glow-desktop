@@ -34,6 +34,7 @@ mod game;
 mod mpv;
 mod net;
 mod pad;
+mod proxy;
 mod shelf;
 mod sync;
 mod video;
@@ -765,11 +766,20 @@ struct UpdateInfo {
     date: String,
 }
 
+/// Проверка обновлений — тоже через «Прокси для онлайн-функций» (1.34, только HTTP-прокси).
+fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let mut b = app.updater_builder();
+    if let Some(u) = proxy::updater_url() {
+        b = b.proxy(u);
+    }
+    b.build().map_err(|e| e.to_string())
+}
+
 /// Есть ли новая версия. None — у тебя последняя.
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
-    use tauri_plugin_updater::UpdaterExt;
-    let updater = app.updater().map_err(|e| e.to_string())?;
+    let updater = updater(&app)?;
     let Some(u) = updater.check().await.map_err(|e| e.to_string())? else {
         return Ok(None);
     };
@@ -791,8 +801,7 @@ async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
 /// Ход загрузки приходит событием "update-progress" (0…1).
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
-    use tauri_plugin_updater::UpdaterExt;
-    let updater = app.updater().map_err(|e| e.to_string())?;
+    let updater = updater(&app)?;
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
         return Err("Обновлений нет".into());
     };
@@ -1774,6 +1783,12 @@ pub fn run() {
             yandex::ym_wave_more,
             yandex::ym_wave_feedback,
             yandex::ym_cover,
+            yandex::ym_search,
+            yandex::ym_album,
+            yandex::ym_artist,
+            proxy::proxy_set,
+            net::lyrics_translate,
+            audio::bpmkey::audio_bpmkey,
             video::video_scan,
             mpv::mpv_check,
             mpv::mpv_open,

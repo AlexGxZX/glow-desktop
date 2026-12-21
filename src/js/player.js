@@ -3,7 +3,9 @@
 import { t as tl } from './i18n.js';
 import { eqActive } from './peq.js';
 import { I } from './icons.js';
-import { parseLrc, lineAt } from './lyrics.js';
+import { parseLrc, lineAt, estimateWords, wordEnds } from './lyrics.js';
+import { BK, analyzeTrack, bkText } from './bpmkey.js';
+import { smartOrder } from './pure.js';
 import { findLrcInFolder, measureTrack } from './features.js';
 import { fetchOnlineLyrics, onlineSeeked, onlineStateChanged, onlineTrackChanged, scrobbleTick } from './online.js';
 import { updateMediaSession } from './main.js';
@@ -12,7 +14,7 @@ import { LS, S, curTrack, engine, favs, isFav, meta, saveMeta, saveSettings, set
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
 import { closeVideo, videoMedia, videoOpen } from './video.js';
 import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from './yandex.js';
-import { $, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
+import { $, LANG, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
 
 // ================= Воспроизведение =================
 
@@ -35,7 +37,8 @@ export function shuffleQueue() {
   const cur = S.queue[S.qi];
   S.orig = S.queue.slice();
   const rest = S.queue.filter((_, i) => i !== S.qi);
-  S.queue = [cur, ...shuffleArr(rest)];
+  // 1.34: «Умный микс» — следующий трек ближе по темпу и тональности.
+  S.queue = [cur, ...(settings.smartMix && !isYmPath(cur) ? smartOrder(cur, rest, (p) => BK.get(p)) : shuffleArr(rest))];
   S.qi = 0;
 }
 
@@ -105,6 +108,8 @@ export function onTrackChanged() {
   sceneTrack();
   // Обложка Яндекса копируется к себе, чтобы свечение взяло из неё цвет.
   if (ct && ct.ym && /^https:/.test(ct.cover || '')) ymLocalCover(ct).then((ok) => { if (ok && curTrack() === ct) { updateNowPlaying(); refreshTheme(); } });
+  // 1.34: темп и тональность играющего трека, если фоновый анализ до него ещё не дошёл.
+  if (ct && !ct.missing && !ct.ym && !BK.has(ct.path)) setTimeout(() => { if (curTrack() === ct) analyzeTrack(ct).then(() => { if (curTrack() === ct) updateNowPlaying(); }); }, 3000);
   if (settings.rgAuto && ct && !ct.missing && !ct.ym && !ct.rg_track && !ct.rg_album && meta.rgCalc[ct.path] === undefined) setTimeout(() => measureTrack(ct), 2500);
   maybeExtend();
   prepareNext();
@@ -174,7 +179,8 @@ export function maybeExtend() {
   const genre = pick(pool.filter((t) => !used.has(t.path) && cur.genre && t.genre === cur.genre), 3);
   genre.forEach((t) => used.add(t.path));
   const rest = pick(pool.filter((t) => !used.has(t.path)), 10 - same.length - genre.length);
-  const add = shuffleArr([...same, ...genre, ...rest]).map((t) => t.path);
+  const mixed = [...same, ...genre, ...rest].map((t) => t.path);
+  const add = settings.smartMix ? smartOrder(cur.path, mixed, (p) => BK.get(p)) : shuffleArr(mixed);
   S.queue.push(...add);
   if (S.orig) S.orig.push(...add);
 }
@@ -312,7 +318,7 @@ export function updateNowPlaying() {
   $('#mini-artist').textContent = artist;
   $('#mini-cover').innerHTML = t ? coverHtml(t.cover, true) : '';
   $('#pb-tech').textContent = techText(t);
-  $('#now-tech').textContent = techText(t);
+  $('#now-tech').textContent = [techText(t), bkText(t)].filter(Boolean).join(' · ');
   if ($('#side-now-art')) {
     $('#side-now-art').innerHTML = t ? coverHtml(t.cover, true) : '';
     $('#side-now-title').textContent = t ? title : '';
@@ -529,8 +535,13 @@ export function renderNowRight() {
   const t = curTrack();
   if (settings.nowSide === 'lyrics') {
     if (S.lyrics && S.lyricsFor === (t && t.path)) {
-      box.innerHTML = `<div class="lyrics${S.lyrics.synced ? '' : ' plain'}" id="ly">${S.lyrics.lines.map((l, i) => `<div class="ly" data-li="${i}" data-t="${l.t}">${l.words ? l.words.map((w) => `<span class="kw">${esc(w.text)}</span>`).join('') : esc(l.text) || '♪'}</div>`).join('')}</div>`
-        + (S.lyricsOnline ? `<div class="ly-source caption">Текст: ${esc(S.lyricsOnline)} · <button class="btn-text" data-ncmd="lyrics-wrong">не тот текст</button></div>` : '');
+      const tr = S.lyTr && S.lyTr.for === t.path && settings.lyrTranslate ? S.lyTr : null;
+      box.innerHTML = `<div class="lyrics${S.lyrics.synced ? '' : ' plain'}${tr && tr.lines ? ' has-tr' : ''}" id="ly">${S.lyrics.lines.map((l, i) => {
+        const ws = lineWords(l);
+        const trl = tr && tr.lines && tr.lines[i] && tr.lines[i] !== l.text ? `<div class="ly-tr">${esc(tr.lines[i])}</div>` : '';
+        return `<div class="ly" data-li="${i}" data-t="${l.t}">${ws ? ws.map((w) => `<span class="kw">${esc(w.text)}</span>`).join('') : esc(l.text) || '♪'}${trl}</div>`;
+      }).join('')}</div>`
+        + `<div class="ly-source caption">${S.lyricsOnline ? `Текст: ${esc(S.lyricsOnline)} · <button class="btn-text" data-ncmd="lyrics-wrong">не тот текст</button> · ` : ''}<button class="btn-text ly-tr-btn${settings.lyrTranslate ? ' on' : ''}" data-ncmd="lyrics-tr">${I.globe}${settings.lyrTranslate ? (tr && tr.busy ? 'Перевожу…' : 'Перевод включён') : 'Перевод'}</button>${tr && tr.source ? ` <span class="muted">· ${esc(tr.source)}</span>` : ''}</div>`;
       S.lyIdx = -1;
       updateLyricsLine(true);
     } else if (S.lyricsSearching) {
@@ -575,7 +586,9 @@ export async function loadLyrics(force = false) {
     if (r) { text = r.text; S.lyricsOnline = r.source || 'LRCLIB'; }
   }
   S.lyrics = parseLrc(text || '');
+  if (S.lyrics && S.lyrics.synced) for (const l of S.lyrics.lines) l.ws = l.words ? wordEnds(l) : estimateWords(l);
   S.lyricsFor = t.path;
+  if (settings.lyrTranslate) translateLyrics();
   $('#b-lyrics').classList.toggle('on', !!S.lyrics);
   if (S.nowOpen && settings.nowSide === 'lyrics') renderNowRight();
 }
@@ -602,19 +615,65 @@ export function updateLyricsLine(force = false) {
   karaoke(box, i, engine.time);
 }
 
-/** Караоке: слова подсвечиваются по меткам, без них строка заполняется по времени до следующей. */
+/** Слова строки для караоке: метки из .lrc или (1.34) оценка по слогам. null — строка целиком. */
+function lineWords(l) {
+  if (l.words) return l.words;
+  return settings.karaokeWords !== false && l.ws ? l.ws : null;
+}
+
+/** Караоке: слова подсвечиваются по меткам (или по оценке), текущее слово заполняется плавно. */
 function karaoke(box, i, t) {
   const l = S.lyrics.lines[i];
   const el = l && box.querySelector(`[data-li="${i}"]`);
   if (!el || settings.karaoke === false) return;
-  if (l.words) {
+  const ws = lineWords(l) ? l.ws : null;
+  if (ws) {
     el.querySelectorAll('.kw').forEach((w, k) => {
-      const on = t >= l.words[k].t - 0.05;
+      const wd = ws[k];
+      if (!wd) return;
+      const on = t >= wd.e - 0.02;
+      const cur = !on && t >= wd.t - 0.05;
       if (on !== w.classList.contains('on')) w.classList.toggle('on', on);
+      if (cur !== w.classList.contains('cur')) w.classList.toggle('cur', cur);
+      if (cur) w.style.setProperty('--wp', Math.min(1, Math.max(0, (t - wd.t) / Math.max(0.05, wd.e - wd.t))).toFixed(3));
     });
   } else {
     el.style.setProperty('--kp', Math.min(1, Math.max(0, (t - l.t) / Math.max(0.1, l.end - l.t))).toFixed(3));
   }
+}
+
+// ================= Перевод текста (1.34) =================
+
+/** Язык перевода: из настройки или язык интерфейса. */
+export const transLang = () => (settings.lyrTransLang && settings.lyrTransLang !== 'auto' ? settings.lyrTransLang : LANG === 'en' ? 'en' : 'ru');
+
+export async function translateLyrics() {
+  const t = curTrack();
+  if (!t || !S.lyrics || S.lyricsFor !== t.path) return;
+  if (S.lyTr && S.lyTr.for === t.path && (S.lyTr.lines || S.lyTr.busy)) return;
+  if (settings.offline) { S.lyTr = { for: t.path, err: true }; return; }
+  const to = transLang();
+  S.lyTr = { for: t.path, busy: true };
+  if (S.nowOpen && settings.nowSide === 'lyrics') renderNowRight();
+  try {
+    const r = await invoke('lyrics_translate', { lines: S.lyrics.lines.map((l) => l.text || ''), to });
+    if (curTrack() !== t) return;
+    const same = r.from && r.from.split('-')[0] === to.split('-')[0];
+    S.lyTr = { for: t.path, lines: same ? null : r.lines, source: same ? '' : r.source, same };
+    if (same) toast('Текст уже на языке перевода', 1800);
+  } catch (e) {
+    S.lyTr = { for: t.path, err: true };
+    if (curTrack() === t) toast(String(e), 4000);
+  }
+  if (S.nowOpen && settings.nowSide === 'lyrics' && curTrack() === t) renderNowRight();
+}
+
+export function toggleTranslate() {
+  if (!settings.lyrTranslate && settings.offline) { toast('Включён режим без интернета — выключи его в Настройки → Онлайн'); return; }
+  settings.lyrTranslate = !settings.lyrTranslate;
+  saveSettings();
+  if (settings.lyrTranslate) translateLyrics();
+  renderNowRight();
 }
 
 // ================= Очередь =================

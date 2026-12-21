@@ -12,6 +12,19 @@ export const online = () => !settings.offline && navigator.onLine !== false;
 // Есть ли в сборке ключ Last.fm (с 2026 года ключи выдают только с подпиской Pro). Нет — кнопку не показываем.
 invoke('lastfm_available').then((v) => { S.lfmAvail = !!v; }).catch(() => {});
 
+// ================= Прокси для онлайн-функций (1.34) =================
+
+/** Передать прокси ядру (при запуске и по кнопке «Применить» в настройках). */
+export async function applyProxy(fromUi = false) {
+  if (fromUi) { const inp = $('#proxy-in'); if (inp) settings.proxy = inp.value.trim(); }
+  try {
+    const p = await invoke('proxy_set', { spec: settings.proxy || '' });
+    if (fromUi) { saveSettings(); toast(p ? `Прокси включён: ${p}` : 'Прокси выключен — Glow ходит в сеть напрямую', 2600); }
+  } catch (e) {
+    if (fromUi) toast(String(e), 4000);
+  }
+}
+
 // ================= Тексты =================
 
 /** Список включённых источников текстов, по порядку опроса. */

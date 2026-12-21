@@ -17,7 +17,8 @@ import { applyAudio, applyVisualSettings, backgroundTheme, refreshTheme } from '
 import { $, LANG, TAURI, esc, fileSrc, invoke, toast } from './util.js';
 import { render } from './views.js';
 import { checkUpdates } from './updates.js';
-import { initOnline } from './online.js';
+import { applyProxy, initOnline } from './online.js';
+import { initBpmKey } from './bpmkey.js';
 import { initYandex } from './yandex.js';
 import { initDrop, openFiles } from './collection.js';
 import { initSync } from './sync.js';
@@ -175,7 +176,9 @@ export async function init() {
 
   let lib = [];
   try { lib = await invoke('load_library'); } catch (e) { console.warn(e); }
+  applyProxy(); // прокси для онлайн-функций (1.34) — до первых запросов в сеть
   initYandex(); // треки Яндекса из очереди и истории (1.29)
+  initBpmKey(); // темп и тональность (1.34)
   setLibrary(lib || []);
   render();
   restoreResume();

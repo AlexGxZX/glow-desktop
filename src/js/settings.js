@@ -23,6 +23,8 @@ import { padEnable } from './pad.js';
 import { renderSidebar } from './sidebar.js';
 import { ymAccountText, ymSignedIn } from './yandex.js';
 import { applyTips } from './tips.js';
+import { BKQ, BK, bkPending, scheduleBk, setBkProgress, stopBk } from './bpmkey.js';
+import { translateLyrics } from './player.js';
 
 // ================= Настройки =================
 
@@ -111,6 +113,14 @@ function deviceSelect() {
   return `<select class="select" data-set="audioDevice" data-noi18n><option value="">${esc(tl('Системное по умолчанию'))}</option>${cur ? `<option selected value="${esc(cur)}">${esc(cur)}</option>` : ''}</select>`;
 }
 
+/** Сколько треков с темпом и тональностью и идёт ли подсчёт (1.34). */
+function bpmStatus() {
+  setBkProgress(() => { if (S.view.name === 'settings') render($('#content').scrollTop); });
+  if (BKQ.running) return `Считаю: ${BKQ.done} из ${BKQ.total}.`;
+  const left = bkPending();
+  return left ? `Посчитано: ${BK.size}, осталось ${left}.` : 'Посчитано для всей медиатеки.';
+}
+
 export const tog = (key, on) => `<button class="toggle${on ? ' on' : ''}" data-toggle="${key}"></button>`;
 export const sel = (key, opts) => `<select class="select" data-set="${key}">${Object.entries(opts).map(([k, n]) => `<option value="${k}" ${String(settings[key]) === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
 export const row = (label, hint, control) => `<div class="set-row"><div class="lbl"><div>${label}</div>${hint ? `<div class="caption">${hint}</div>` : ''}</div>${control}</div>`;
@@ -121,7 +131,7 @@ const SET_TABS = [
   ['look', 'Вид', 'palette', ['Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свечение и анимации', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
   ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
-  ['online', 'Онлайн', 'globe', ['Интернет', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
+  ['online', 'Онлайн', 'globe', ['Интернет', 'Прокси', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
   ['system', 'Система', 'settings', ['Игровой режим', 'Подсказки', 'Трей и панель задач', 'Горячие клавиши', 'Обмен с Android', 'Данные и резервные копии']],
   ['about', 'О программе', 'info', ['О программе']],
 ];
@@ -231,6 +241,8 @@ export function renderSettings(c) {
       ${row('Фон открытой песни', 'Цвет дизайна — цвет стиля, а не обложки. Размытая обложка при этом скрывается', sel('nowBg', { cover: 'Из обложки', design: 'Цвет дизайна' }))}
       ${row('Движение обложки', '«Бит» — обложка и свечение пульсируют на ударах баса', sel('coverMotion', MOTIONS))}
       ${row('Караоке-подсветка', 'Текущая строка заполняется по мере пения; если в .lrc есть метки на словах, подсвечиваются слова', tog('karaoke', settings.karaoke !== false))}
+      ${settings.karaoke !== false ? row('Караоке по словам', 'Подсвечивается каждое слово, даже если в тексте есть только время строк: Glow делит строку по слогам', tog('karaokeWords', settings.karaokeWords !== false)) : ''}
+      ${row('Язык перевода текстов', 'Кнопка «Перевод» под текстом песни показывает перевод под каждой строкой. Перевод сохраняется у себя', sel('lyrTransLang', { auto: 'Как язык интерфейса', ru: 'Русский', en: 'English', uk: 'Українська', de: 'Deutsch', es: 'Español', fr: 'Français', it: 'Italiano', pt: 'Português', pl: 'Polski', tr: 'Türkçe', ja: '日本語', ko: '한국어', 'zh-CN': '中文' }))}
       ${row('Частицы в бит', 'Вылетают из-за обложки на ударах; у каждого стиля свои', tog('particles', settings.particles))}
       ${row('Качество графики', 'Меньше — легче для слабых видеокарт: меньше частиц и детализация жидкого света', sel('quality', QUALITIES))}
       ${row('Форма частиц', 'Как выглядят частицы на ударах и в потоке. «Как в стиле» — прежние формы стиля', sel('partPreset', PART_PRESETS))}
@@ -257,6 +269,9 @@ export function renderSettings(c) {
       ${row('Волна трека в перемотке', 'Полоса перемотки показывает громкость по всему треку. Считается в фоне один раз', tog('waveSeek', settings.waveSeek !== false))}
       ${row('Громкость для файлов без ReplayGain', `Glow сам измерит громкость (как ReplayGain 2, −18 LUFS). Посчитано: ${Object.keys(meta.rgCalc || {}).length}`, `<button class="btn" data-cmd="rg-scan">${I.eq}${S.rgScan ? 'Остановить' : 'Посчитать все'}</button>`)}
       ${row('Считать громкость при проигрывании', 'Для трека без ReplayGain громкость измеряется в фоне при первом запуске и применяется со следующего', tog('rgAuto', settings.rgAuto))}
+      ${row('Умный микс', 'При перемешивании и «Продолжать похожими» следующий трек подбирается по темпу и тональности — переходы ровнее', tog('smartMix', settings.smartMix))}
+      ${row('Темп и тональность', `Glow сам определяет BPM и тональность (или берёт из тегов) — в фоне, по одному треку. ${bpmStatus()}`, `<button class="btn" data-cmd="bpm-scan">${I.eq}${BKQ.running ? 'Остановить' : 'Посчитать все'}</button>`)}
+      ${row('Темп и тональность в списках', 'Рядом с исполнителем: «128 · 8A» (BPM и ключ Camelot)', tog('showBpm', settings.showBpm !== false))}
       ${row('Продолжать похожими', 'Когда очередь кончилась — тот же исполнитель, жанр и любимые', tog('autoContinue', settings.autoContinue))}
       ${row('Продолжать с места', 'После перезапуска очередь и позиция восстанавливаются', tog('resume', settings.resume))}
     </div></div>
@@ -277,6 +292,10 @@ export function renderSettings(c) {
       ${row('NetEase', 'Много синхронных текстов, в том числе русских и азиатских песен', tog('lyrNetease', settings.lyrNetease !== false))}
       ${row('lyrics.ovh', 'Обычный текст без времени строк — если синхронного нигде нет', tog('lyrOvh', settings.lyrOvh !== false))}` : ''}
       ${row('Обложки из интернета', 'Правый клик по альбому или треку → «Изменить название и обложку» → «Найти в интернете». Источники: iTunes, Deezer, MusicBrainz и Last.fm', '')}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Прокси</div><div class="set-card">
+      ${row('Прокси для онлайн-функций', 'Яндекс Музыка, тексты и их перевод, обложки, скробблинг и обновления идут через прокси. Обмен с телефоном — напрямую. Пусто — без прокси', `<input class="field proxy-in" id="proxy-in" value="${esc(settings.proxy || '')}" placeholder="хост:порт или socks5://хост:порт" spellcheck="false"><button class="btn" data-cmd="proxy-apply">${I.check}Применить</button>`)}
     </div></div>
 
     <div class="set-group"><div class="heading">Яндекс Музыка</div><div class="set-card">
@@ -476,6 +495,9 @@ export function afterSetting(key, rerender = true) {
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();
   if (key === 'ymOn') renderSidebar();
+  if (key === 'bpmAuto') { if (settings.bpmAuto) scheduleBk(0); else stopBk(); }
+  if (['showBpm'].includes(key)) S.vl && S.vl.refresh();
+  if (key === 'karaokeWords' || key === 'lyrTransLang') { S.lyTr = null; if (S.nowOpen) renderNowRight(); if (settings.lyrTranslate) translateLyrics(); }
   if (key === 'ymQuality') invoke('ym_config', { quality: settings.ymQuality }).catch(() => {});
   if (key === 'watchFolders') { watchFolders(); if (settings.watchFolders) scan(true); }
   if (['discord', 'discordCover', 'offline'].includes(key)) updateDiscord(curTrack());

@@ -78,7 +78,7 @@ pub async fn asr_download(app: AppHandle, id: String) -> Result<(), String> {
     let res = tauri::async_runtime::spawn_blocking(move || {
         let dir = models_dir(&app);
         let part = dir.join(format!("{file}.part"));
-        let agent = ureq::AgentBuilder::new()
+        let agent = crate::proxy::builder()
             .timeout_connect(Duration::from_secs(15))
             .timeout_read(Duration::from_secs(60))
             .build();

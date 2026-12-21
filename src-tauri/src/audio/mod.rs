@@ -14,6 +14,7 @@
 //! Интерфейс управляет ядром командами `audio_*` и получает события
 //! `audio-time`, `audio-advanced`, `audio-ended`, `audio-device`.
 
+pub mod bpmkey;
 mod decode;
 mod dsd;
 mod dsp;

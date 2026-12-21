@@ -534,3 +534,156 @@ export function mergeCues(old, add, from, to) {
   const keep = (old || []).filter((c) => c.s < from - 0.01 || c.s >= to);
   return keep.concat((add || []).filter((c) => c && c.text && c.e > c.s)).sort((a, b) => a.s - b.s);
 }
+
+// ================= Темп и тональность, умный микс (1.34) =================
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const NOTE_INDEX = { C: 0, 'C#': 1, DB: 1, D: 2, 'D#': 3, EB: 3, E: 4, FB: 4, 'E#': 5, F: 5, 'F#': 6, GB: 6, G: 7, 'G#': 8, AB: 8, A: 9, 'A#': 10, BB: 10, B: 11, CB: 11, 'B#': 0 };
+// Колесо Camelot: номер для минора (A) и мажора (B) по ноте тоники.
+const CAMELOT_MINOR = { 8: 1, 3: 2, 10: 3, 5: 4, 0: 5, 7: 6, 2: 7, 9: 8, 4: 9, 11: 10, 6: 11, 1: 12 };
+const CAMELOT_MAJOR = { 11: 1, 6: 2, 1: 3, 8: 4, 3: 5, 10: 6, 5: 7, 0: 8, 7: 9, 2: 10, 9: 11, 4: 12 };
+
+/** Тональность из тега или анализа → «Am», «C#», «Eb»… («8A», «A minor», «Ebmaj», «F#min» тоже понимаем). Пусто — не разобрали. */
+export function normKey(s) {
+  const v = String(s || '').trim();
+  if (!v) return '';
+  const cam = v.match(/^0?(\d{1,2})\s*([ABab])$/);
+  if (cam) {
+    const n = +cam[1];
+    if (n < 1 || n > 12) return '';
+    const table = /[Aa]/.test(cam[2]) ? CAMELOT_MINOR : CAMELOT_MAJOR;
+    const pc = Object.keys(table).find((k) => table[k] === n);
+    return NOTE_NAMES[+pc] + (/[Aa]/.test(cam[2]) ? 'm' : '');
+  }
+  const m = v.replace(/♯/g, '#').replace(/♭/g, 'b').match(/^([A-Ga-g])\s*([#b]?)\s*(.*)$/);
+  if (!m) return '';
+  const pc = NOTE_INDEX[(m[1] + m[2]).toUpperCase().replace(/^([A-G])B$/, '$1B')] ?? NOTE_INDEX[m[1].toUpperCase() + (m[2] === 'b' ? 'B' : m[2])];
+  if (pc === undefined) return '';
+  const rest = m[3].trim().toLowerCase();
+  const minor = /^(m|min|minor|moll|-)$/.test(rest) || /^m(?!aj)/.test(rest);
+  if (rest && !minor && !/^(maj|major|dur)?$/.test(rest)) return '';
+  return NOTE_NAMES[pc] + (minor ? 'm' : '');
+}
+
+/** «Am» → «8A»; пусто, если тональность неизвестна. */
+export function camelot(key) {
+  const k = normKey(key);
+  if (!k) return '';
+  const minor = k.endsWith('m');
+  const pc = NOTE_NAMES.indexOf(minor ? k.slice(0, -1) : k);
+  return pc < 0 ? '' : `${(minor ? CAMELOT_MINOR : CAMELOT_MAJOR)[pc]}${minor ? 'A' : 'B'}`;
+}
+
+/** Насколько тональности сочетаются при сведении (0…1): та же, соседние по кругу, параллельная. */
+export function keyCompat(a, b) {
+  const x = camelot(a), y = camelot(b);
+  if (!x || !y) return 0.4;
+  const nx = parseInt(x, 10), ny = parseInt(y, 10);
+  const d = Math.min((nx - ny + 12) % 12, (ny - nx + 12) % 12);
+  const same = x.slice(-1) === y.slice(-1);
+  if (d === 0) return same ? 1 : 0.85;
+  if (d === 1 && same) return 0.85;
+  if (d === 2 && same) return 0.45;
+  if (d === 1) return 0.35;
+  return 0.1;
+}
+
+/** Насколько темпы близки (0…1), с учётом половинного и двойного темпа. */
+export function tempoCompat(a, b) {
+  if (!(a > 0) || !(b > 0)) return 0.4;
+  const d = Math.min(Math.abs(Math.log(a / b)), Math.abs(Math.log((2 * a) / b)), Math.abs(Math.log(a / (2 * b))));
+  return Math.exp(-((d / 0.06) ** 2));
+}
+
+/** Оценка перехода от трека a к b: {b: bpm, k: key} — темп важнее. */
+export const mixScore = (a, b) => 0.55 * tempoCompat(a && a.b, b && b.b) + 0.45 * keyCompat(a && a.k, b && b.k);
+
+/**
+ * Умный микс: порядок путей, где каждый следующий трек ближе всего к предыдущему по темпу и
+ * тональности. Чтобы порядок не был одинаковым, берём случайный из трёх лучших.
+ * Первые `limit` подбираются так, остальные идут после в случайном порядке.
+ */
+export function smartOrder(start, paths, info, rand = Math.random, limit = 300) {
+  const left = paths.slice();
+  const out = [];
+  let cur = info(start);
+  while (left.length && out.length < limit) {
+    const best = [];
+    for (let i = 0; i < left.length; i++) {
+      const s = mixScore(cur, info(left[i])) + rand() * 0.02;
+      if (best.length < 3 || s > best[best.length - 1].s) {
+        best.push({ i, s });
+        best.sort((x, y) => y.s - x.s);
+        if (best.length > 3) best.pop();
+      }
+    }
+    const pick = best[Math.floor(rand() * best.length)];
+    const p = left.splice(pick.i, 1)[0];
+    out.push(p);
+    cur = info(p);
+  }
+  for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
+  return out.concat(left);
+}
+
+// ================= Открытия (1.34) =================
+
+/** Генератор случайных чисел от числа: один и тот же день — одни и те же открытия. */
+export function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * «Открытия»: треки медиатеки, которые давно не играли или не играли никогда.
+ * Ответ — [{ path, why: 'never' | 'artist' | 'forgot', days }]. Не больше 2 треков исполнителя
+ * и 1 с альбома, свежие (меньше `fresh` дней) и недавно слушанные не попадают.
+ */
+export function discoverPicks(tracks, { plays = {}, last = {}, ratings = {}, favs = new Set() } = {}, { seed = 1, n = 30, now = Date.now() / 1000, gap = 60, fresh = 7 } = {}) {
+  const rand = seeded(seed);
+  // Любимые исполнители: сумма прослушиваний, оценок и избранного.
+  const love = new Map();
+  for (const t of tracks) {
+    const a = firstArtist(t.artist);
+    if (!a) continue;
+    const v = (plays[t.path] || 0) + (ratings[t.path] || 0) * 2 + (favs.has(t.path) ? 4 : 0);
+    if (v) love.set(a, (love.get(a) || 0) + v);
+  }
+  const top = Math.max(1, ...love.values());
+  const pool = [];
+  for (const t of tracks) {
+    if (t.missing || t.ym || String(t.path).startsWith('ym:')) continue;
+    const p = plays[t.path] || 0;
+    const seen = last[t.path] || 0;
+    const days = seen ? (now - seen) / 86400 : Infinity;
+    if (days < gap) continue;
+    if (!p && t.added && (now - t.added) / 86400 < fresh) continue;
+    const aff = (love.get(firstArtist(t.artist)) || 0) / top;
+    let w, why;
+    if (!p) { why = aff > 0.15 ? 'artist' : 'never'; w = 1 + aff * 2; }
+    else { why = 'forgot'; w = 0.7 + (ratings[t.path] || 0) / 4 + (favs.has(t.path) ? 0.6 : 0) + aff; }
+    pool.push({ t, w, why, days: Number.isFinite(days) ? Math.round(days) : 0 });
+  }
+  const out = [];
+  const perArtist = new Map(), perAlbum = new Set();
+  let total = pool.reduce((s, x) => s + x.w, 0);
+  while (out.length < n && pool.length) {
+    let r = rand() * total, k = 0;
+    for (; k < pool.length - 1; k++) { r -= pool[k].w; if (r <= 0) break; }
+    const x = pool.splice(k, 1)[0];
+    total -= x.w;
+    const a = firstArtist(x.t.artist) || '?';
+    const al = `${a}\u0001${fold(x.t.album)}`;
+    if ((perArtist.get(a) || 0) >= 2 || (x.t.album && perAlbum.has(al))) continue;
+    perArtist.set(a, (perArtist.get(a) || 0) + 1);
+    if (x.t.album) perAlbum.add(al);
+    out.push({ path: x.t.path, why: x.why, days: x.days });
+  }
+  return out;
+}

@@ -1,5 +1,6 @@
 // Glow для ПК — ui.js (часть интерфейса, вынесена из main.js).
 
+import { bkText } from './bpmkey.js';
 import { I } from './icons.js';
 import { STYLES, applyTheme, extractPalette, mix } from './theme.js';
 import { MOTIONS } from './visuals.js';
@@ -145,11 +146,12 @@ export function rowHtml(t, i, ctx) {
     : `<span class="r-n">${ctx.numbers === 'track' && t.track_no ? t.track_no : i + 1}</span><span class="r-playbtn">${I.play}</span>`;
   const r = meta.ratings[t.path] || 0;
   const fav = isFav(t.path);
-  const third = ctx.third === 'played' ? (t._when || '') : esc(t.album);
+  const third = ctx.third === 'played' ? (t._when || '') : ctx.third === 'why' ? esc(t._why || '') : esc(t.album);
+  const bk = settings.showBpm !== false && !t.missing ? bkText(t, true) : '';
   return `<div class="row${playing ? ' playing' : ''}${S.sel === i ? ' sel' : ''}${flashPath === t.path ? ' found' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
     <div class="r-num">${num}</div>
     <div class="r-main"><div class="r-cover">${coverHtml(t.cover)}</div>
-      <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}</div></div></div>
+      <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}${bk ? `<span class="r-bk">${esc(bk)}</span>` : ''}</div></div></div>
     <div class="r-album">${third}</div>
     <div>${t.missing ? '' : isStudio() ? `<span class="r-tech">${esc(techText(t, true))}</span>` : starsHtml(r)}</div>
     <button class="r-fav${fav ? ' on' : ''}" data-act="fav" title="Избранное">${fav ? I.heartFill : I.heart}</button>
@@ -162,7 +164,7 @@ export function mountList(host, items, ctx = {}) {
   S.viewList = items;
   S.viewCtx = ctx;
   S.sel = -1;
-  const third = ctx.third === 'played' ? 'Когда' : 'Альбом';
+  const third = ctx.third === 'played' ? 'Когда' : ctx.third === 'why' ? 'Почему' : 'Альбом';
   host.innerHTML = `<div class="tl-head overline"><div style="text-align:center">#</div><div>Название</div><div>${third}</div><div>${isStudio() ? 'Формат' : 'Оценка'}</div><div></div><div>Время</div></div>
     <div class="vlist" style="height:${items.length * ROW}px"></div>`;
   const box = host.querySelector('.vlist');

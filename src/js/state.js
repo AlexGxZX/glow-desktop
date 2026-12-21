@@ -7,6 +7,8 @@ import { migrateEq } from './peq.js';
 import { Visuals } from './visuals.js';
 import { Ambient } from './ambient.js';
 import { rememberKnown } from './features.js';
+import { bpmOf, keyOf } from './bpmkey.js';
+import { camelot } from './pure.js';
 import { watchFolders } from './library.js';
 import { saveResume } from './player.js';
 import { sel } from './settings.js';
@@ -47,6 +49,8 @@ export const DEFAULTS = {
   flow: null,
   // Яндекс Музыка (1.29): онлайн-дополнение выключено, пока его не включат.
   ymOn: false, ymQuality: 'lossless',
+  // 1.34: прокси для онлайн-функций; темп и тональность; умный микс; караоке по словам; перевод текстов.
+  proxy: '', bpmAuto: true, showBpm: true, smartMix: false, karaokeWords: true, lyrTranslate: false, lyrTransLang: 'auto',
   // Видео (1.26): свечение вокруг кадра, запомненные языки звука и субтитров, размер субтитров.
   videoGlow: 'strong', videoAudioLang: '', videoSubLang: '', videoSubSize: 'm', videoSub2Lang: '', videoDialog: false, videoFit: 'contain', videoUpscale: 'auto', videoAutoSubs: false, videoAutoLang: '', asrModel: '',
 };
@@ -174,8 +178,9 @@ export function setLibrary(tracks) {
 
 export const SORTS = {
   title: 'По названию', artist: 'По исполнителю', album: 'По альбому', added: 'Недавно добавленные',
-  duration: 'По длительности', plays: 'По прослушиваниям', rating: 'По оценке',
+  duration: 'По длительности', plays: 'По прослушиваниям', rating: 'По оценке', bpm: 'По темпу (BPM)', key: 'По тональности',
 };
+const camKey = (t) => { const c = camelot(keyOf(t)); return c ? parseInt(c, 10) * 2 + (c.endsWith('B') ? 1 : 0) : 1e3; };
 export function sortTracks(list, key) {
   const a = list.slice();
   const by = {
@@ -186,6 +191,9 @@ export function sortTracks(list, key) {
     duration: (x, y) => (y.duration || 0) - (x.duration || 0),
     plays: (x, y) => (meta.plays[y.path] || 0) - (meta.plays[x.path] || 0),
     rating: (x, y) => (meta.ratings[y.path] || 0) - (meta.ratings[x.path] || 0) || coll.compare(x.title, y.title),
+    // 1.34: без темпа — в конце; тональность — по кругу Camelot (соседние сводятся).
+    bpm: (x, y) => (bpmOf(x) || 1e4) - (bpmOf(y) || 1e4) || coll.compare(x.title, y.title),
+    key: (x, y) => camKey(x) - camKey(y) || (bpmOf(x) || 1e4) - (bpmOf(y) || 1e4),
   }[key] || ((x, y) => coll.compare(x.title, y.title));
   return a.sort(by);
 }

@@ -1,6 +1,6 @@
 [package]
 name = "glow"
-version = "1.33.0"
+version = "1.34.0"
 description = "Glow — музыкальный плеер для ПК"
 edition = "2021"
 
@@ -18,7 +18,7 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 notify-debouncer-mini = "0.4"
 tauri-plugin-updater = "2"
-ureq = { version = "2", features = ["json"] }
+ureq = { version = "2", features = ["json", "socks-proxy"] }
 md5 = "0.7"
 imagesize = "0.13"
 trash = "5"
@@ -32,6 +32,8 @@ symphonia = { version = "0.5", default-features = false, features = ["mp3", "fla
 ape-decoder = "0.3"
 cpal = "0.15"
 rubato = "0.15"
+# Темп и тональность (1.34): БПФ, тот же realfft, что у rubato.
+realfft = "3"
 # Автосубтитры (1.28): whisper.cpp, собирается cmake; флаги CPU — в .cargo/config.toml.
 whisper-rs = "0.16"
 ebur128 = "0.1"

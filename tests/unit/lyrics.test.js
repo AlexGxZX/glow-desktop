@@ -42,3 +42,17 @@ test('lineAt находит текущую строку', () => {
   assert.equal(lineAt(l, 4.8), 1);
   assert.equal(lineAt(l, 100), 2);
 });
+
+import { estimateWords } from '../../src/js/lyrics.js';
+
+test('караоке по словам без меток: время строки делится по слогам (1.34)', () => {
+  const l = parseLrc('[00:10.00]Hello beautiful world\n[00:14.00]next').lines[0];
+  const w = estimateWords(l);
+  assert.equal(w.length, 3);
+  assert.equal(w[0].t, 10);
+  assert.ok(w[1].e - w[1].t > w[0].e - w[0].t); // длинное слово дольше
+  assert.ok(w[2].e <= 14);
+  // Долгий проигрыш после строки: слова не растягиваются на него.
+  const l2 = parseLrc('[00:10.00]Hi there\n[01:10.00]next').lines[0];
+  assert.ok(estimateWords(l2).at(-1).e < 16);
+});
