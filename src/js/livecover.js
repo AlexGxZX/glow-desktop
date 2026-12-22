@@ -1,44 +1,28 @@
-// Glow для ПК — livecover.js (1.36): живая обложка. Картинка разложена по глубине (depth.js):
-// передний план ходит за мышью и подаётся вперёд на басе, фон отстаёт, на него падает тень.
+// Glow для ПК — livecover.js (1.36): живая обложка. У картинки мягкий объём (depth.js):
+// ближняя часть чуть ходит за мышью и подаётся вперёд на басе.
 
-import { depthMap } from './depth.js';
+import { depthMap, softRelief } from './depth.js';
 import { loadImg, makeGl, program, square, texture } from './glu.js';
 import { dustBusy } from './dust.js';
 import { motionShown } from './motion.js';
 import { S, curTrack, settings, vis } from './state.js';
-import { $, fileSrc } from './util.js';
+import { $, bigPic, picSrc } from './util.js';
 import { hexToRgb } from './theme.js';
 
 const VS = 'in vec2 p; out vec2 v; void main(){ v = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }';
 const FS = `
 in vec2 v; out vec4 o;
 uniform sampler2D img, dep; uniform vec2 tilt; uniform float amp, kick, flash, t; uniform vec3 acc;
-float D(vec2 u){ return texture(dep, u).r; }
-vec2 at(vec2 u, float d){ return u - tilt*(d-.35)*amp - (u-.5)*kick*(d*.9-.15); }
+// a gentle relief instead of layers: nothing tears, nothing hides
 void main(){
-  vec2 u = .5 + (v-.5)*(1. - amp*1.1);
-  const int N = 20;
-  float d = 1., pd = 1., ph = -1.;
-  vec2 q = at(u, 1.);
-  for (int i=0;i<N;i++){
-    d = 1. - float(i)/float(N-1);
-    q = at(u, d);
-    float h = D(q) - d;
-    if (h >= 0.) { float k = clamp(h/max(1e-4,h-ph),0.,1.); d = mix(d, pd, k); q = at(u, d); break; }
-    ph = h; pd = d;
-  }
+  vec2 u = .5 + (v-.5)*(1. - amp*1.3);
+  float d = texture(dep, u).r - .5;
+  vec2 q = u - tilt*d*amp - (u-.5)*kick*(.3 + d*.25);
   vec3 c = texture(img, q).rgb;
-  // foreground casts a shadow on what is behind
-  vec2 L = normalize(vec2(-.6,-.8) - tilt*.5);
-  float sh = 0.;
-  for (int i=1;i<=4;i++) sh += smoothstep(.10,.42, D(q + L*float(i)*.011*(1.+kick*4.)) - d);
-  c *= 1. - sh*.085;
-  // rim light on beats, soft highlight follows the tilt
-  vec2 e = vec2(.008,0.);
-  vec2 g = vec2(D(q+e.xy)-D(q-e.xy), D(q+e.yx)-D(q-e.yx));
-  c += acc * smoothstep(.06,.34,length(g)) * (.07 + flash*.6);
+  // soft highlight follows the tilt, the near part gets a bit brighter on beats
   float s = dot(v-.5, normalize(vec2(1.,.6))) - tilt.x*.7 - tilt.y*.35;
-  c += (.035 + .05*d) * exp(-s*s*22.);
+  c += (.05 + .05*d) * exp(-s*s*22.);
+  c += acc * flash * .12 * (.5 + d);
   o = vec4(c,1.);
 }`;
 
@@ -65,14 +49,17 @@ export function liveWanted() {
 export function turnFrame(dt) {
   const box = $('#now-cover'), now = $('#now');
   const flat = settings.animations === false || now.classList.contains('has-scene') || dustBusy();
-  const live = liveWanted() ? 4 + (settings.livePower ?? 0.6) * 6 : 0;
-  const max = flat ? 0 : vis().motion === 'parallax' ? Math.max(11, live) : live;
+  // 1.39.1: углы небольшие, иначе квадрат превращается в трапецию. Силу меняет «Глубина обложки».
+  const power = settings.livePower ?? 0.6, live = liveWanted() ? 2 + power * 2.5 : 0;
+  const max = flat ? 0 : vis().motion === 'parallax' ? 3 + power * 4 : live;
+  // В углу экрана оси не складываются: общий наклон не больше, чем у края.
+  const far = Math.max(1, Math.hypot(tilt.mx, tilt.my));
   // После полёта обложки наклон набирается плавно, а не рывком.
   const step = Math.min(0.1, dt || 0.016);
   turn.soft = now.classList.contains('morph') ? 0 : Math.min(1, turn.soft + step / 0.9); // в полёте наклон замирает
   const k = 1 - Math.pow(0.0015, step * turn.soft * turn.soft);
-  turn.x += (Math.max(-1, Math.min(1, tilt.mx)) * max - turn.x) * k;
-  turn.y += (Math.max(-1, Math.min(1, tilt.my)) * -max - turn.y) * k;
+  turn.x += ((tilt.mx / far) * max - turn.x) * k;
+  turn.y += ((tilt.my / far) * -max - turn.y) * k;
   const v = `${turn.x.toFixed(2)}deg`, w = `${turn.y.toFixed(2)}deg`;
   if (turn.was === v + w) return;
   turn.was = v + w;
@@ -105,7 +92,7 @@ async function load(url) {
   if (my !== req || !im || !gl) return;
   try {
     const px = square(im, DN).getContext('2d').getImageData(0, 0, DN, DN).data;
-    const d = Uint8Array.from(depthMap(px, DN), (x) => x * 255);
+    const d = Uint8Array.from(softRelief(depthMap(px, DN), DN), (x) => Math.round(Math.max(0, Math.min(1, x)) * 255));
     if (tImg) { gl.deleteTexture(tImg); gl.deleteTexture(tDep); }
     tImg = texture(gl, square(im, Math.min(1024, Math.max(256, im.naturalWidth || 512))), { mip: true });
     tDep = texture(gl, d, { w: DN, h: DN });
@@ -117,7 +104,7 @@ async function load(url) {
 export function liveFrame(fx, lv, dt) {
   const box = $('#now-cover');
   const t = curTrack();
-  const url = t && t.cover ? fileSrc(t.cover) : '';
+  const url = t && t.cover ? picSrc(t.cover, bigPic()) : '';
   if (!url || !liveWanted() || dustBusy() || motionShown()) { liveOff(); return; }
   if ($('#now').classList.contains('morph')) return; // сначала обложка долетает, потом оживает
   if (!cv && !setup()) return;
@@ -148,7 +135,7 @@ export function liveFrame(fx, lv, dt) {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tDep); gl.uniform1i(prog.u('dep'), 1);
   gl.uniform2f(prog.u('tilt'), tilt.x, tilt.y);
   // Обложка поворачивается целиком, поэтому слои внутри сдвигаются меньше: иначе картинка «отклеивается» от рамки.
-  gl.uniform1f(prog.u('amp'), (0.012 + power * 0.045) * g);
+  gl.uniform1f(prog.u('amp'), (0.008 + power * 0.022) * g);
   gl.uniform1f(prog.u('kick'), Math.max(-0.05, Math.min(0.22, fx.kick * 1.5)) * (0.4 + power) * g);
   gl.uniform1f(prog.u('flash'), fx.flash);
   const a = hexToRgb((S.theme && S.theme.accent) || '#7c5cff');

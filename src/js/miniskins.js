@@ -10,7 +10,7 @@ import { gainsToBands } from './peq.js';
 import { cycleRepeat, next as gNext, prev as gPrev, setVolume, toggleShuffle, togglePlay, updateButtons } from './player.js';
 import { S as GS, curTrack, engine, saveSettings, settings } from './state.js';
 import { applyAudio } from './ui.js';
-import { TAURI, UNKNOWN_ARTIST, fileSrc, invoke, toast } from './util.js';
+import { TAURI, UNKNOWN_ARTIST, invoke, toast, picSrc } from './util.js';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -110,7 +110,7 @@ function syncTrack(force) {
   };
   cover(T);
   if (cur && cur.cover) {
-    const src = fileSrc(cur.cover), im = new Image();
+    const src = picSrc(cur.cover, 512), im = new Image();
     im.decoding = 'async';
     im.onload = () => { if (T.key !== key) return; T.img = im; T.url = src; if (skin) try { skin.onTrack?.(); } catch (e) { console.warn('mini skin', e); } };
     im.src = src;

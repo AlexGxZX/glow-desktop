@@ -3,7 +3,7 @@
 import { t } from './i18n.js';
 import { comboFromEvent, hotkeyMap } from './pure.js';
 import { S, curTrack, engine, settings } from './state.js';
-import { TAURI, UNKNOWN_ARTIST, fileSrc, invoke } from './util.js';
+import { TAURI, UNKNOWN_ARTIST, invoke, picSrc } from './util.js';
 
 const accent = () => getComputedStyle(document.body).getPropertyValue('--accent-rgb').trim() || '140 120 255';
 
@@ -21,7 +21,7 @@ export function gameNotify(kind, test = false) {
     kind,
     title: tr ? tr.title : 'Glow',
     sub: tr ? (tr.artist || UNKNOWN_ARTIST) : '',
-    cover: tr && tr.cover ? fileSrc(tr.cover) : '',
+    cover: tr && tr.cover ? picSrc(tr.cover, 512) : '',
     accent: accent(),
     volume: settings.muted ? 0 : settings.volume,
     label: {

@@ -1201,10 +1201,21 @@ await scenario('наклон за мышью: поворачивается вс�
   await pg.keyboard.press('n');
   await sleep(1500);
   const turned = async (x, min) => { await pg.mouse.move(x, 400); return pg.waitForFunction((m) => { const v = parseFloat(document.querySelector('#now-cover').style.getPropertyValue('--tx')); return m < 0 ? v < m : v > m; }, min, { timeout: 12000 }).then(() => true, () => false); };
-  for (const [m, min] of [['beat', 4], ['parallax', 8], ['breathe', 4]]) {
+  for (const [m, min] of [['beat', 2.5], ['parallax', 4], ['breathe', 2.5]]) {
     await pg.evaluate(async (v) => { (await import('./js/state.js')).settings.coverMotion = v; (await import('./js/settings.js')).afterSetting('coverMotion'); }, m);
     check(await turned(40, -min) && await turned(1240, min), `${m}: обложка не поворачивается целиком`);
     check((await pg.$eval('#now-cover', (e) => getComputedStyle(e).transform)).startsWith('matrix3d'), `${m}: нет поворота в объёме`);
+    // 1.39.1: квадрат остаётся квадратом — даже в углу экрана стороны отличаются не больше чем на 5 %.
+    await pg.mouse.move(1279, 2);
+    await sleep(1500);
+    const skew = await pg.$eval('#now-cover', (e) => {
+      const m = new DOMMatrix(getComputedStyle(e).transform), w = e.offsetWidth / 2, h = e.offsetHeight / 2;
+      const q = (x, y) => { const p = m.transformPoint(new DOMPoint(x, y)); return [p.x / p.w, p.y / p.w]; };
+      const [a, b, c, d] = [q(-w, -h), q(w, -h), q(w, h), q(-w, h)], l = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]);
+      const s = [l(a, b), l(b, c), l(c, d), l(d, a)];
+      return Math.max(...s) / Math.min(...s);
+    });
+    check(skew < 1.05, `${m}: обложку перекосило в ${skew.toFixed(3)} раза`);
   }
 });
 
@@ -1609,11 +1620,18 @@ await scenario('режиссёр: свет гаснет перед дропом 
 }, { init: MUSIC });
 
 await scenario('почерк трека: в списке, на полосе времени, выключается (1.39)', async (pg) => {
+  // 1.39.1: на полосе сначала волна, почерк ставят сами.
+  check(await pg.evaluate(async () => (await import('./js/state.js')).settings.seekLook) === 'wave', 'почерк на полосе включён сам');
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.seekLook = 'print'; });
   await pg.dblclick('.row[data-i="1"]');
   await pg.waitForFunction(() => document.querySelector('.row[data-i="1"] .r-print path'), null, { timeout: 6000 });
   await pg.keyboard.press('n');
   await pg.waitForFunction(() => /svg/.test(getComputedStyle(document.querySelector('#n-progress .sl-wave')).maskImage + document.querySelector('#n-progress .sl-wave').style.cssText), null, { timeout: 6000 });
   check(await pg.$('#n-progress .sl-marks i'), 'нет точки дропа на полосе');
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.seekLook = 'wave'; (await import('./js/settings.js')).afterSetting('seekLook'); });
+  check(!(await pg.$('#n-progress.print, #n-progress .sl-marks i')), 'выбрали волну, а почерк остался');
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.seekLook = 'line'; (await import('./js/settings.js')).afterSetting('seekLook'); });
+  check(!(await pg.$('#n-progress.wave')), 'выбрали простую линию, а волна осталась');
   await sleep(600);
   await pg.keyboard.press('Escape');
   await pg.evaluate(async () => { const s = await import('./js/state.js'); s.settings.trackPrint = false; (await import('./js/settings.js')).afterSetting('trackPrint'); });

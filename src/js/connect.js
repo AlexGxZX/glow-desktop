@@ -273,7 +273,7 @@ function partyHtml() {
   if (!C.party.length) return '<div class="caption">Гости ещё ничего не добавили.</div>';
   return `<div class="con-party">${C.party.map((x) => {
     const t = S.byPath.get(x.path) || { title: '…' };
-    return `<div class="con-pi"><div class="r-cover">${coverHtml(t.cover)}</div><div class="grow"><div class="body-strong" data-noi18n>${esc(t.title)}</div><div class="caption" data-noi18n>${esc([t.artist, x.name].filter(Boolean).join(' · '))}</div></div>
+    return `<div class="con-pi"><div class="r-cover">${coverHtml(t.cover, false, 128)}</div><div class="grow"><div class="body-strong" data-noi18n>${esc(t.title)}</div><div class="caption" data-noi18n>${esc([t.artist, x.name].filter(Boolean).join(' · '))}</div></div>
       <span class="con-votes" title="Голосов">${I.up}${x.votes.length}</span><button class="icon-btn" data-con="party-del" data-key="${esc(x.path)}" title="Убрать">${I.close}</button></div>`;
   }).join('')}</div>`;
 }

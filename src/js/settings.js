@@ -282,8 +282,8 @@ export function renderSettings(c) {
       ${row('Фон', '', sel('backdrop', BACKDROPS))}
       ${row('Фон открытой песни', 'Цвет дизайна — цвет стиля, а не обложки. Размытая обложка при этом скрывается', sel('nowBg', { cover: 'Из обложки', design: 'Цвет дизайна' }))}
       ${row('Движение обложки', '«Бит» — обложка и свечение пульсируют на ударах баса', sel('coverMotion', MOTIONS))}
-      ${row('Живая обложка', 'Обложка делится на слои по глубине: вся обложка поворачивается за мышью, а передний план выступает и подаётся вперёд на басе. Не работает с «Ken Burns» и при низком качестве графики', tog('liveCover', settings.liveCover !== false))}
-      ${settings.liveCover !== false ? row('Глубина обложки', '', range('livePower', 0.1, 1, 0.05, settings.livePower, Math.round(settings.livePower * 100) + '%')) : ''}
+      ${row('Живая обложка', 'Обложка чуть поворачивается за мышью, у картинки мягкий объём и блик, на басе она подаётся вперёд. Не работает с «Ken Burns» и при низком качестве графики', tog('liveCover', settings.liveCover !== false))}
+      ${settings.liveCover !== false || settings.coverMotion === 'parallax' ? row('Наклон и глубина обложки', '', range('livePower', 0.1, 1, 0.05, settings.livePower, Math.round(settings.livePower * 100) + '%')) : ''}
       ${row('Караоке-подсветка', 'Текущая строка заполняется по мере пения; если в .lrc есть метки на словах, подсвечиваются слова', tog('karaoke', settings.karaoke !== false))}
       ${settings.karaoke !== false ? row('Караоке по словам', 'Подсвечивается каждое слово, даже если в тексте есть только время строк: Glow делит строку по слогам', tog('karaokeWords', settings.karaokeWords !== false)) : ''}
       ${row('Язык перевода текстов', 'Кнопка «Перевод» под текстом песни показывает перевод под каждой строкой. Перевод сохраняется у себя', sel('lyrTransLang', { auto: 'Как язык интерфейса', ru: 'Русский', en: 'English', uk: 'Українська', de: 'Deutsch', es: 'Español', fr: 'Français', it: 'Italiano', pt: 'Português', pl: 'Polski', tr: 'Türkçe', ja: '日本語', ko: '한국어', 'zh-CN': '中文' }))}
@@ -316,8 +316,8 @@ export function renderSettings(c) {
       ${row('Моно', 'Оба канала смешиваются в один — удобно с одним наушником', tog('mono', settings.mono))}
       ${row('Кроссфид для наушников', 'Немного низов из одного канала подмешивается в другой — звук не «сидит в голове», как в колонках', sel('crossfeed', { 0: 'Выкл', 1: 'Мягкий', 2: 'Средний', 3: 'Сильный' }))}
       ${row('Ночной режим', 'Сжимает громкость: тихое громче, громкое тише. Для фильмов и музыки на ночь', tog('nightMode', settings.nightMode))}
-      ${row('Волна трека в перемотке', 'Полоса перемотки показывает громкость по всему треку. Считается в фоне один раз', tog('waveSeek', settings.waveSeek !== false))}
-      ${row('Почерк трека', 'У каждой песни свой узор из её звука: на полосе перемотки, в списках и на альбомах. Точки на полосе — дропы', tog('trackPrint', settings.trackPrint !== false))}
+      ${row('Полоса перемотки', '«Волна» показывает громкость по всему треку, «Почерк» — рукописный узор песни и точки на дропах', sel('seekLook', { wave: 'Волна', print: 'Почерк', line: 'Простая линия' }))}
+      ${row('Почерк трека в списках', 'У каждой песни свой узор из её звука: в строках, на альбоме под мышкой и на карточке для сторис', tog('trackPrint', settings.trackPrint !== false))}
       ${row('Разбирать медиатеку в фоне', `Glow слушает треки заранее и запоминает доли, куплеты и дропы. Без этого трек разбирается, когда включишь. ${mapsStatus()}`, tog('mapAuto', settings.mapAuto !== false))}
       ${row('Громкость для файлов без ReplayGain', `Glow сам измерит громкость (как ReplayGain 2, −18 LUFS). Посчитано: ${Object.keys(meta.rgCalc || {}).length}`, `<button class="btn" data-cmd="rg-scan">${I.eq}${S.rgScan ? 'Остановить' : 'Посчитать все'}</button>`)}
       ${row('Считать громкость при проигрывании', 'Для трека без ReplayGain громкость измеряется в фоне при первом запуске и применяется со следующего', tog('rgAuto', settings.rgAuto))}
@@ -560,7 +560,7 @@ export function afterSetting(key, rerender = true) {
   if (['unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'quality'].includes(key)) placeStage();
   if (key === 'holiday' || key === 'animations') applyHoliday();
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
-  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'waveSeek', 'dj', 'djBars'].includes(key)) { applyAudio(); prepareNext(); if (key === 'waveSeek') renderWave(); }
+  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'seekLook', 'dj', 'djBars'].includes(key)) { applyAudio(); prepareNext(); if (key === 'seekLook') renderWave(true); }
   if (key === 'karCompute' || key === 'karCacheGb') applyKaraoke();
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();

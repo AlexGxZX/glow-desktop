@@ -14,10 +14,14 @@ export const LANG = (() => {
 })();
 export const LOCALE = LANG === 'en' ? 'en-US' : 'ru-RU';
 /** Версия приложения — держать в одном месте с tauri.conf.json и Cargo.toml. */
-export const APP_VERSION = '1.39.0';
+export const APP_VERSION = '1.39.1';
 export const invoke = (cmd, args) => (TAURI ? TAURI.core.invoke(cmd, args) : Promise.reject(new Error('Glow запущен не в приложении')));
 // 1.30.2: ссылки из сети (обложки Яндекс Музыки) отдаём как есть — через stream:// они ломались.
 export const fileSrc = (p) => (TAURI && !/^(https?|data|blob):/i.test(String(p)) ? TAURI.core.convertFileSrc(p, 'stream') : p);
+/** Обложка нужного размера (1.39.1): 128 — строка, 512 — плитка, bigPic() — экран плеера. Меньшую копию делает ядро. */
+export const picSrc = (p, size) => { const u = fileSrc(p); return /^(stream:|https?:\/\/stream\.)/.test(u) ? `${u}?s=${size}` : u; };
+/** Обложка на экране плеера не больше 440 точек: 768 хватает с запасом. Больше берём для 4K, масштаба Windows и своей раскладки. */
+export const bigPic = () => (440 * 1.15 * (devicePixelRatio || 1) <= 768 && !document.body.classList.contains('pl-on') ? 768 : 1280);
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

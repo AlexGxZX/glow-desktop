@@ -14,7 +14,7 @@ import { startTimeStyle } from './timestyle.js';
 import { normalizeSidebar, renderSidebar } from './sidebar.js';
 import { S, ambient, curTrack, editor, engine, saveSettings, setLibrary, settings, visuals, setEditor } from './state.js';
 import { applyAudio, applyVisualSettings, backgroundTheme, refreshTheme } from './ui.js';
-import { $, LANG, TAURI, esc, fileSrc, invoke, toast } from './util.js';
+import { $, LANG, TAURI, esc, invoke, toast, picSrc } from './util.js';
 import { render } from './views.js';
 import { checkUpdates } from './updates.js';
 import { applyProxy, initOnline } from './online.js';
@@ -139,7 +139,7 @@ export function updateMediaSession() {
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: t.title, artist: t.artist || '', album: t.album || '',
-      artwork: t.cover ? [{ src: fileSrc(t.cover), sizes: '512x512' }] : [],
+      artwork: t.cover ? [{ src: picSrc(t.cover, 512), sizes: '512x512' }] : [],
     });
   } catch { /* ignore */ }
 }

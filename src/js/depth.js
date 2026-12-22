@@ -88,6 +88,24 @@ export function depthMap(px, N, K = 6) {
   return d;
 }
 
+/**
+ * 1.39.1: мягкий объём. Чёткая карта глубины рвала картинку по контуру фигур, поэтому глубина
+ * размывается до пологого холма, а его крутизна ограничена: линии рисунка почти не гнутся.
+ * Возвращает 0…1, середина — 0,5; на ширину обложки высота меняется не быстрее `steep`.
+ */
+export function softRelief(d, N, steep = 2.4) {
+  let b = d;
+  for (let k = 0; k < 3; k++) b = box(b, N, Math.max(2, Math.round(N * 0.09)));
+  let lo = Infinity, hi = -Infinity, g = 1e-6;
+  for (const v of b) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  for (let y = 0; y < N - 1; y++) for (let x = 0; x < N - 1; x++) {
+    const i = y * N + x;
+    g = Math.max(g, Math.hypot(b[i + 1] - b[i], b[i + N] - b[i]) * N);
+  }
+  const k = Math.min(steep / g, 1 / Math.max(1e-6, hi - lo)), mid = (lo + hi) / 2;
+  return b.map((v) => 0.5 + (v - mid) * k);
+}
+
 function box(a, N, r) {
   const t = new Float32Array(N * N), o = new Float32Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

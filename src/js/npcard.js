@@ -7,7 +7,7 @@ import { I } from './icons.js';
 import { S, curTrack, engine, saveSettings, settings } from './state.js';
 import { drawPrint, printsOn } from './print.js';
 import { mapNow, printOf } from './songmap.js';
-import { $, $$, UNKNOWN_ARTIST, fileSrc, fmt, invoke, toast } from './util.js';
+import { $, $$, UNKNOWN_ARTIST, fmt, invoke, toast, picSrc } from './util.js';
 
 const LOOKS = { glow: 'Свечение', vinyl: 'Винил', poster: 'Постер' };
 const SIZES = { story: ['Сторис 9:16', 1080, 1920], square: ['Квадрат', 1080, 1080], wide: ['Широкая 16:9', 1920, 1080] };
@@ -191,7 +191,7 @@ export async function openCard(t) {
       ${line ? '<div class="npc-row"><span class="caption">Строка песни</span><button class="toggle" id="npc-line"></button></div>' : ''}
       <div class="npc-row npc-btns"><button class="btn primary" id="npc-save">${I.down}Сохранить PNG</button><button class="btn" id="npc-copy">${I.copy}Скопировать</button></div></div></div>`, { wide: true });
   const cv = $('#npc', m.el);
-  const img = await loadImg(t.cover ? fileSrc(t.cover) : '');
+  const img = await loadImg(t.cover ? picSrc(t.cover, 1280) : '');
   const paint = () => {
     if (!LOOKS[settings.cardLook]) settings.cardLook = 'glow';
     if (!SIZES[settings.cardSize]) settings.cardSize = 'story';

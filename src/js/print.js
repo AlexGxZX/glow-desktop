@@ -31,7 +31,7 @@ export const askRows = (list) => { if (printsOn()) wantPrints(list.map((t) => t.
 
 /** Маска полосы перемотки. null — карты ещё нет, остаётся волна. */
 export function seekPrint() {
-  const m = printsOn() ? mapNow() : null;
+  const m = settings.seekLook === 'print' ? mapNow() : null;
   if (!m || !m.print || m.print.length < 600) return null;
   const d = printPath(m.print, 1000, 44);
   return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 44" preserveAspectRatio="none"><path d="${d}"/></svg>`)}")`;
@@ -40,7 +40,7 @@ export function seekPrint() {
 /** Дропы на полосе перемотки. */
 export function seekMarks(el) {
   let box = el.querySelector('.sl-marks');
-  const m = printsOn() ? mapNow() : null, d = engine.duration;
+  const m = settings.seekLook === 'print' ? mapNow() : null, d = engine.duration;
   const list = m && d ? (m.drops || []).filter((x) => x.p >= 0.22) : [];
   if (!list.length) { if (box) box.innerHTML = ''; return; }
   if (!box) { box = document.createElement('div'); box.className = 'sl-marks'; el.append(box); }

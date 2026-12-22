@@ -9,7 +9,7 @@ import { onMedia } from './library.js';
 import { closeNow, openNow, playTracks } from './player.js';
 import { padAction, spatialPick } from './pure.js';
 import { S, curTrack, favs, meta, settings } from './state.js';
-import { $, $$, ROW, TAURI, UNKNOWN_ARTIST, fileSrc, invoke } from './util.js';
+import { $, $$, ROW, TAURI, UNKNOWN_ARTIST, invoke, picSrc } from './util.js';
 import { goBack } from './views.js';
 
 const FOCUSABLE = 'button, a[href], input, select, textarea, [data-cmd], [data-go], [data-view], [data-toggle], .nav, .row, [tabindex]:not([tabindex="-1"])';
@@ -188,7 +188,7 @@ function menuItems(tab) {
   const list = tab === 1
     ? tracksOf([...favs].reverse())
     : tracksOf([...new Set((meta.history || []).slice(-400).reverse().map((h) => h.p))].slice(0, 60));
-  return list.map((tr, i) => ({ title: tr.title, sub: tr.artist || UNKNOWN_ARTIST, cover: tr.cover ? fileSrc(tr.cover) : '', play: () => playTracks(list, i) }));
+  return list.map((tr, i) => ({ title: tr.title, sub: tr.artist || UNKNOWN_ARTIST, cover: tr.cover ? picSrc(tr.cover, 128) : '', play: () => playTracks(list, i) }));
 }
 
 function drawMenu() {

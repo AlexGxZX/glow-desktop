@@ -4,7 +4,7 @@
 import { S, curTrack, settings } from './state.js';
 import { loadImg, square } from './glu.js';
 import { hexToRgb, mix } from './theme.js';
-import { fileSrc } from './util.js';
+import { picSrc } from './util.js';
 
 const N = 32;
 const mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; };
@@ -34,7 +34,7 @@ function put(src) {
 
 export async function refreshArt() {
   const t = curTrack(), th = S.theme || {};
-  const url = t && t.cover && settings.nowBg !== 'design' ? fileSrc(t.cover) : '';
+  const url = t && t.cover && settings.nowBg !== 'design' ? picSrc(t.cover, 128) : '';
   const k = `${url}|${url ? !!th.mono + (th.soften || '') : th.accent + th.second}`;
   if (k === key) return;
   key = k;

@@ -17,7 +17,7 @@ import { BUILTIN_NAV, toggleNav } from './sidebar.js';
 import { LS, S, curTrack, engine, isFav, meta, saveSettings, settings } from './state.js';
 import { startTour } from './tips.js';
 import { checkUpdates } from './updates.js';
-import { $, $$, esc, fmt, invoke, norm, toast } from './util.js';
+import { $, $$, esc, fmt, invoke, norm, picSrc, toast } from './util.js';
 import { go } from './views.js';
 
 const GROUPS = { top: 'Лучшее совпадение', recent: 'Недавнее', a: 'Действия', t: 'Треки', al: 'Альбомы', ar: 'Исполнители', p: 'Плейлисты', v: 'Разделы', s: 'Настройки', st: 'Стили' };
@@ -236,7 +236,7 @@ export function togglePalette() {
     <div class="pal-list" id="pal-list" role="listbox" data-noi18n></div><div class="pal-foot caption" data-noi18n></div>`, { onClose: () => { P = null; } });
   m.el.classList.add('pal');
   m.el.parentElement.classList.add('pal-back');
-  P = { m, el: m.el, list: $('.pal-list', m.el), items: [], i: 0, src: (p) => (window.__TAURI__ ? window.__TAURI__.core.convertFileSrc(p, 'stream') : p) };
+  P = { m, el: m.el, list: $('.pal-list', m.el), items: [], i: 0, src: (p) => picSrc(p, 128) };
   P.base = base();
   const inp = $('#pal-in', m.el);
   draw('');

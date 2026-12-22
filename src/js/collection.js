@@ -80,7 +80,7 @@ export async function handleDrop(paths) {
   const inLib = (f) => settings.folders.some((d) => f.toLowerCase() === d.toLowerCase() || f.toLowerCase().startsWith(d.toLowerCase().replace(/[\\/]$/, '') + '\\'));
   const newFolders = folders.filter((f) => !inLib(f));
   const m = openModal(`<div class="modal-head"><div class="heading">${tracksWord(tracks.length)}</div><button class="icon-btn" data-close>${I.close}</button></div>
-    <div class="drop-list">${tracks.slice(0, 6).map((t) => `<div class="drop-row"><div class="r-cover">${coverHtml(t.cover)}</div><div class="grow"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}</div></div><span class="time">${fmt(t.duration)}</span></div>`).join('')}
+    <div class="drop-list">${tracks.slice(0, 6).map((t) => `<div class="drop-row"><div class="r-cover">${coverHtml(t.cover, false, 128)}</div><div class="grow"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}</div></div><span class="time">${fmt(t.duration)}</span></div>`).join('')}
       ${tracks.length > 6 ? `<div class="caption" style="padding:6px 4px">и ещё ${tracks.length - 6}</div>` : ''}</div>
     <div class="modal-foot">
       ${newFolders.length ? `<button class="btn" id="dr-add">${I.folder}Добавить ${newFolders.length > 1 ? 'папки' : 'папку'} в медиатеку</button>` : ''}
@@ -164,7 +164,7 @@ export function renderDupes(c) {
   }) + (groups.length ? `<div class="caption dupe-hint">Одинаковыми считаются треки с тем же названием, первым исполнителем и длительностью ±3 с. Сверху — копия лучшего качества. При удалении копии её прослушивания, оценки и места в плейлистах переходят к лучшей. Файлы уходят в корзину Windows.</div>
     <div class="dupes">${groups.map((g, gi) => `<div class="dupe-group">
       ${g.map((t, i) => `<div class="dupe-row${i === 0 ? ' best' : ''}">
-        <div class="r-cover">${coverHtml(t.cover)}</div>
+        <div class="r-cover">${coverHtml(t.cover, false, 128)}</div>
         <div class="grow"><div class="r-title">${esc(t.title)} <span class="muted">— ${esc(t.artist || UNKNOWN_ARTIST)}</span>${i === 0 ? ' <span class="dupe-badge">лучшее качество</span>' : ''}</div>
           <div class="r-sub">${esc(qualityText(t))} · ${fmt(t.duration)}</div><div class="caption dupe-path">${esc(t.path)}</div></div>
         <button class="icon-btn" data-dupe="play" data-g="${gi}" data-i="${i}" title="Слушать">${I.play}</button>
@@ -226,7 +226,7 @@ export function renderWrapped(c, yearParam) {
       </div>
       <div class="wr-cols">
         <div><div class="section-title heading">Треки года</div>
-          ${w.topTracks.map(([p, n], i) => { const t = trackOf(p); return t ? `<div class="wr-row" data-wr-play="${esc(p)}"><span class="wr-n">${i + 1}</span><div class="r-cover">${coverHtml(t.cover)}</div><div class="grow"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}</div></div><span class="caption">${n}</span></div>` : ''; }).join('')}</div>
+          ${w.topTracks.map(([p, n], i) => { const t = trackOf(p); return t ? `<div class="wr-row" data-wr-play="${esc(p)}"><span class="wr-n">${i + 1}</span><div class="r-cover">${coverHtml(t.cover, false, 128)}</div><div class="grow"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}</div></div><span class="caption">${n}</span></div>` : ''; }).join('')}</div>
         <div><div class="section-title heading">Исполнители года</div>
           ${w.topArtists.map(([a, n], i) => `<div class="wr-row" data-go="artist" data-key="${esc(a)}"><span class="wr-n">${i + 1}</span><div class="grow"><div class="r-title">${esc(a || UNKNOWN_ARTIST)}</div></div><span class="caption">${n}</span></div>`).join('')}</div>
       </div>

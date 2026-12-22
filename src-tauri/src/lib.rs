@@ -42,6 +42,8 @@ mod pad;
 mod proxy;
 mod shelf;
 mod sync;
+mod memory;
+mod thumbs;
 mod video;
 mod weather;
 mod web;
@@ -1647,6 +1649,7 @@ pub fn run() {
             desktop::setup(app.handle());
             audio::init(app.handle());
             game::init(app.handle());
+            memory::init(app.handle());
             pad::start(app.handle());
             yandex::init(app.handle());
             mxm::init(app.handle());
@@ -1672,9 +1675,12 @@ pub fn run() {
                 }
             }
         })
-        .register_asynchronous_uri_scheme_protocol("stream", |_ctx, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("stream", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
             std::thread::spawn(move || {
-                responder.respond(stream_response(&request));
+                responder.respond(
+                    thumbs::response(&app, &request).unwrap_or_else(|| stream_response(&request)),
+                );
             });
         })
         .invoke_handler(tauri::generate_handler![

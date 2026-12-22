@@ -12,7 +12,7 @@ import { QUALITY_PARTS } from './visuals.js';
 import { setLavaQuality } from './scenes.js';
 import { eqChain } from './peq.js';
 import { S, isFav, ambient, curTrack, engine, favs, meta, saveMeta, settings, track, vis, visuals } from './state.js';
-import { $, ROW, UNKNOWN_ARTIST, esc, fileSrc, fmt, fmtLong, invoke, toast, tracksWord } from './util.js';
+import { $, ROW, UNKNOWN_ARTIST, bigPic, esc, fmt, fmtLong, invoke, toast, tracksWord, picSrc } from './util.js';
 import { go, render } from './views.js';
 import { applyWeather } from './weather.js';
 import { askRows, rowPrint } from './print.js';
@@ -25,7 +25,7 @@ import { applyPlayerLook, normalizePlayer } from './playerlook.js';
 export let themeReq = 0;
 export async function refreshTheme() {
   const t = curTrack();
-  const url = t && t.cover ? fileSrc(t.cover) : null;
+  const url = t && t.cover ? picSrc(t.cover, 512) : null;
   const req = ++themeReq;
   syncScene();
   const pal = url ? await extractPalette(url) : null;
@@ -60,7 +60,7 @@ export function sceneTrack() {
   const t = curTrack();
   if (!visuals.scenes.active) return;
   const al = t && t._album ? S.albumByKey.get(t._album) : null;
-  visuals.scenes.setTrack(t, t && t.cover ? fileSrc(t.cover) : null, al ? al.tracks : []);
+  visuals.scenes.setTrack(t, t && t.cover ? picSrc(t.cover, bigPic()) : null, al ? al.tracks : []);
 }
 
 /** Сцена: своя у стиля (у своего стиля — у его основы) или выбранная в настройках. */
@@ -116,7 +116,7 @@ export function applyAudio() {
   engine.setCrossfeed(+settings.crossfeed || 0);
   engine.setNight(settings.nightMode);
   engine.setSmartCrossfade(settings.smartCrossfade !== false);
-  engine.setWantWave(settings.waveSeek !== false);
+  engine.setWantWave(settings.seekLook !== 'line');
   engine.setDj && engine.setDj(settings.dj === true, +settings.djBars || 8);
   engine.setExclusive(settings.audioExclusive).catch((e) => console.warn('exclusive', e));
   engine.setSecond(settings.audioDevice2 || '', settings.audioVol2 ?? 1, Math.round(settings.audioShift2 || 0));
@@ -126,9 +126,9 @@ export function applyAudio() {
 
 // ================= Разметка общих элементов =================
 
-export function coverHtml(path, eager = false) {
+export function coverHtml(path, eager = false, size = 512) {
   return path
-    ? `<img src="${esc(fileSrc(path))}" ${eager ? '' : 'loading="lazy"'} decoding="async" alt="" draggable="false">`
+    ? `<img src="${esc(picSrc(path, size))}" ${eager ? '' : 'loading="lazy"'} decoding="async" alt="" draggable="false">`
     : `<div class="ph">${I.music}</div>`;
 }
 
@@ -158,7 +158,7 @@ export function rowHtml(t, i, ctx) {
   const bk = settings.showBpm !== false && !t.missing ? bkText(t, true) : '';
   return `<div class="row${playing ? ' playing' : ''}${S.sel === i ? ' sel' : ''}${flashPath === t.path ? ' found' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
     <div class="r-num">${num}</div>
-    <div class="r-main"><div class="r-cover">${coverHtml(t.cover)}</div>
+    <div class="r-main"><div class="r-cover">${coverHtml(t.cover, false, 128)}</div>
       <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}${bk ? `<span class="r-bk">${esc(bk)}</span>` : ''}</div></div>${t.missing ? '' : rowPrint(t)}</div>
     <div class="r-album">${third}</div>
     <div>${t.missing ? '' : isStudio() ? `<span class="r-tech">${esc(techText(t, true))}</span>` : starsHtml(r)}</div>

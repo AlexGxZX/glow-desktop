@@ -6,7 +6,7 @@ import { loadImg, makeGl, program, texture } from './glu.js';
 import { hexToRgb, mix, rgba } from './theme.js';
 import { seasonKind, weatherKind } from './pure.js';
 import { S, curTrack, engine, saveSettings, settings } from './state.js';
-import { $, LANG, clamp, esc, fileSrc, invoke, toast } from './util.js';
+import { $, LANG, clamp, esc, invoke, toast, picSrc } from './util.js';
 import { t as tl } from './i18n.js';
 import { showMenu } from './dialogs.js';
 
@@ -175,7 +175,7 @@ void main(){
 
 async function rainTex() {
   const t = curTrack(), th = theme();
-  const url = t && t.cover ? fileSrc(t.cover) : '';
+  const url = t && t.cover ? picSrc(t.cover, 512) : '';
   const key = `${url}|${th.accent}|${th.bg}`;
   if (key === X.texKey) return;
   X.texKey = key;

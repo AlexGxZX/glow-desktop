@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { composeRows, seasonKind, wallIndex, weatherKind } from '../../src/js/pure.js';
-import { depthMap } from '../../src/js/depth.js';
+import { depthMap, softRelief } from '../../src/js/depth.js';
 
 test('стена обложек: каждый альбом есть в каждом блоке, рядом нет одинаковых', () => {
   for (const n of [6, 7, 40, 233]) {
@@ -54,4 +54,15 @@ test('живая обложка: предмет в середине ближе �
   assert.equal(d.length, N * N);
   assert.ok(d.every((v) => v >= 0 && v <= 1));
   assert.ok(d[24 * N + 24] > d[2 * N + 2] + 0.3, `${d[24 * N + 24]} и ${d[2 * N + 2]}`);
+});
+
+test('живая обложка: рельеф пологий, контуры не рвутся (1.39.1)', () => {
+  const N = 96, d = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) d[y * N + x] = Math.hypot(x - 48, y - 50) < 26 ? 1 : 0;
+  const r = softRelief(d, N);
+  let g = 0;
+  for (let y = 0; y < N - 1; y++) for (let x = 0; x < N - 1; x++) { const i = y * N + x; g = Math.max(g, Math.hypot(r[i + 1] - r[i], r[i + N] - r[i]) * N); }
+  assert.ok(g < 2.41, `крутизна ${g}`);
+  assert.ok(r[50 * N + 48] > r[0] + 0.3, 'середина не ближе края');
+  assert.ok(softRelief(new Float32Array(N * N).fill(0.5), N).every((v) => Math.abs(v - 0.5) < 1e-3));
 });

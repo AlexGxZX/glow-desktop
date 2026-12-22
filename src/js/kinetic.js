@@ -7,7 +7,7 @@ import { STYLES } from './theme.js';
 import { composeRows } from './pure.js';
 import { moodOf } from './mood.js';
 import { songTime as clock } from './songmap.js';
-import { $, TAURI, UNKNOWN_ARTIST, clamp, esc, fileSrc, invoke } from './util.js';
+import { $, TAURI, UNKNOWN_ARTIST, clamp, esc, invoke, picSrc } from './util.js';
 import { setIcon } from './player.js';
 
 /**
@@ -116,7 +116,7 @@ function nowTag(t, show) {
   const key = t ? `${t.path}|${t.title}|${t.artist}|${t.cover}` : '';
   if (!t || key === K.track) return;
   const put = () => {
-    el.querySelector('.k-art').style.backgroundImage = t.cover ? `url("${fileSrc(t.cover)}")` : 'none';
+    el.querySelector('.k-art').style.backgroundImage = t.cover ? `url("${picSrc(t.cover, 128)}")` : 'none';
     el.querySelector('b').textContent = t.title;
     el.querySelector('b + span').textContent = t.artist || UNKNOWN_ARTIST;
   };

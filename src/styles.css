@@ -345,7 +345,9 @@ body.light .now-blur { filter: blur(90px) saturate(1.3) brightness(1.15); }
 .now-cover {
   --pulse: 0; --tx: 0deg; --ty: 0deg;
   width: min(380px, 42vh, 34vw); aspect-ratio: 1; border-radius: var(--cover-radius); overflow: hidden; background: var(--surface);
-  transform: perspective(900px) rotateX(var(--ty)) rotateY(var(--tx)) scale(calc(1 + var(--pulse) * .045 + var(--kick, 0)));
+  /* «Камера» далеко и отходит вместе с размером обложки: наклон виден, а квадрат остаётся квадратом. */
+  --pp: max(1600px, 210vh);
+  transform: perspective(var(--pp)) rotateX(var(--ty)) rotateY(var(--tx)) scale(calc(1 + var(--pulse) * .045 + var(--kick, 0)));
   box-shadow: 0 40px 110px -24px rgb(var(--accent-rgb) / calc(.85 * var(--glow))), 0 10px 30px rgba(0,0,0,.25);
   transition: border-radius .4s, box-shadow .6s;
 }
@@ -1410,11 +1412,11 @@ body[data-layout="deck"] .now-right .ly { font-size: 18px; line-height: 26px; }
 
 /* ---------- Форма обложек ---------- */
 .now-cover {
-  transform: perspective(900px) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(calc(var(--rz, 0deg) + var(--jr, 0deg))) scale(calc((1 + var(--pulse) * .045 + var(--kick, 0)) * var(--cam, 1)));
+  transform: perspective(var(--pp)) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(calc(var(--rz, 0deg) + var(--jr, 0deg))) scale(calc((1 + var(--pulse) * .045 + var(--kick, 0)) * var(--cam, 1)));
   filter: brightness(calc(1 + var(--flash, 0) * .22));
   outline: calc(var(--flash, 0) * 3px) solid rgb(var(--accent-rgb) / calc(var(--flash, 0) * .9));
 }
-@keyframes breathe { 0%,100% { transform: perspective(900px) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(var(--rz, 0deg)) scale(1); } 50% { transform: perspective(900px) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(var(--rz, 0deg)) scale(1.035); } }
+@keyframes breathe { 0%,100% { transform: perspective(var(--pp)) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(var(--rz, 0deg)) scale(1); } 50% { transform: perspective(var(--pp)) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(var(--rz, 0deg)) scale(1.035); } }
 .now.has-scene .now-cover { -webkit-box-reflect: none !important; }
 
 /* Круг */
@@ -1423,7 +1425,7 @@ body[data-cover="circle"] .now-cover { outline: 1px solid rgb(var(--accent-rgb) 
 body[data-cover="circle"] .card:not(.round) .card-title, body[data-cover="circle"] .card:not(.round) .card-sub { text-align: center; }
 
 /* Наклон в перспективе */
-body[data-cover="tilt"] .now-cover { --tilt: -14deg; --tiltx: 5deg;
+body[data-cover="tilt"] .now-cover { --pp: 900px; --tilt: -14deg; --tiltx: 5deg;
   box-shadow: 30px 40px 90px -30px rgb(var(--accent-rgb) / calc(.9 * var(--glow) + .1)), 14px 18px 40px rgba(0,0,0,.35); }
 body[data-cover="tilt"] .card:hover .card-art { transform: perspective(700px) rotateY(-12deg) rotateX(4deg) translateY(-4px); }
 body[data-cover="tilt"] .vh-cover { transform: perspective(700px) rotateY(-10deg); }

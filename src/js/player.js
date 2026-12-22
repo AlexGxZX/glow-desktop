@@ -24,7 +24,7 @@ import { placeStage } from './stage.js';
 import { syncMotion } from './motion.js';
 import { closeVideo, videoMedia, videoOpen } from './video.js';
 import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from './yandex.js';
-import { $, LANG, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
+import { $, LANG, UNKNOWN_ARTIST, bigPic, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
 
 // ================= Воспроизведение =================
 
@@ -323,7 +323,7 @@ export function updateNowPlaying() {
   swapCover($('#pb-cover'), t ? coverHtml(t.cover, true) : '');
   if ($('#now-title').textContent !== title || !$('#now-title').classList.contains('dance')) { $('#now-title').textContent = title; dressTitle(); }
   $('#now-artist').textContent = t ? [artist, t.album].filter(Boolean).join(' — ') : '';
-  swapCover($('#now-cover'), t ? coverHtml(t.cover, true) : '');
+  swapCover($('#now-cover'), t ? coverHtml(t.cover, true, bigPic()) : '');
   $('#now-src').textContent = t && t.album ? `Из альбома «${t.album}»` : 'Сейчас играет';
   $('#mini-title').textContent = title;
   $('#mini-artist').textContent = artist;
@@ -403,15 +403,16 @@ function showWave(w) {
 /** Показать волну текущего трека (из кэша ядра или после расчёта в фоне). */
 export function renderWave(force = false) {
   const t = curTrack();
-  if (force) waveKey = '';
-  const key = settings.waveSeek !== false && t ? t.path : '';
+  if (force) waveKey = null;
+  const key = settings.seekLook !== 'line' && t ? t.path : '';
   if (key === waveKey) return;
   waveKey = key;
   // 1.39: карта трека готова — вместо волны его почерк и отметки дропов.
   const mask = key ? seekPrint() : null;
+  const was = seekEls().some((el) => el.classList.contains('print'));
   seekEls().forEach((el) => { el.classList.toggle('print', !!mask); seekMarks(el); });
   if (mask) { showWave({ mask }); return; }
-  if (!force) showWave(null);
+  if (!force || was) showWave(null);
   if (!key || !engine.wave) { showWave(null); return; }
   engine.wave(key).then((w) => { if (waveKey === key && w && w.peaks && w.peaks.length) showWave(w); });
 }
@@ -597,7 +598,7 @@ export function renderNowRight() {
     let html = '<div class="upnext"><div class="overline q-label">Далее в очереди</div>';
     for (let i = S.qi + 1; i < Math.min(S.queue.length, S.qi + 8); i++) {
       const q = track(i);
-      html += `<div class="q-item" data-qi="${i}"><div class="r-cover">${coverHtml(q.cover)}</div><div class="q-text"><div class="r-title">${esc(q.title)}</div><div class="r-sub">${esc(q.artist || UNKNOWN_ARTIST)}</div></div><span class="time">${fmt(q.duration)}</span></div>`;
+      html += `<div class="q-item" data-qi="${i}"><div class="r-cover">${coverHtml(q.cover, false, 128)}</div><div class="q-text"><div class="r-title">${esc(q.title)}</div><div class="r-sub">${esc(q.artist || UNKNOWN_ARTIST)}</div></div><span class="time">${fmt(q.duration)}</span></div>`;
     }
     if (S.qi + 1 >= S.queue.length) html += '<div class="muted" style="padding:8px">Очередь закончится на этом треке.</div>';
     box.innerHTML = html + '</div>';
@@ -739,7 +740,7 @@ export function qItem(i, cls = '') {
   const q = track(i);
   return `<div class="q-item ${cls}" data-qi="${i}" draggable="${cls ? 'false' : 'true'}">
     ${cls ? '' : `<span class="grip">${I.grip}</span>`}
-    <div class="r-cover">${coverHtml(q.cover)}</div>
+    <div class="r-cover">${coverHtml(q.cover, false, 128)}</div>
     <div class="q-text"><div class="r-title">${esc(q.title)}</div><div class="r-sub">${esc(q.artist || UNKNOWN_ARTIST)}</div></div>
     ${cls ? '' : `<button class="icon-btn q-x" data-qx="${i}" title="Убрать">${I.close}</button>`}
   </div>`;

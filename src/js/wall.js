@@ -8,7 +8,7 @@ import { setOrigin } from './morph.js';
 import { loadImg, makeGl, program, square, texture } from './glu.js';
 import { openNow, playTracks } from './player.js';
 import { LS, S, curTrack, engine, saveSettings, settings } from './state.js';
-import { $, clamp, coll, esc, fileSrc, toast, tracksWord } from './util.js';
+import { $, clamp, coll, esc, toast, tracksWord, picSrc } from './util.js';
 import { go } from './views.js';
 import { wallIndex } from './pure.js';
 
@@ -110,7 +110,7 @@ function pump() {
     const e = queue.pop();
     if (e.used < tick - 30) { tex.delete(`${e.a.key}|${e.size}`); continue; }
     busy++;
-    (e.a.cover ? thumb(fileSrc(e.a.cover), e.size) : Promise.resolve(null)).then((c) => {
+    (e.a.cover ? thumb(picSrc(e.a.cover, 512), e.size) : Promise.resolve(null)).then((c) => {
       if (!gl) return;
       e.t = texture(gl, c || phCanvas(e.a), { mip: true });
       e.born = performance.now();
@@ -148,7 +148,7 @@ async function countHues() {
   let done = 0;
   const one = async () => {
     for (let a; (a = todo.pop());) {
-      const c = await thumb(fileSrc(a.cover), 24);
+      const c = await thumb(picSrc(a.cover, 128), 24);
       hues[a.cover] = c ? hueKey(c.getContext('2d').getImageData(0, 0, 24, 24).data) : 1999;
       if (++done % 25 === 0) status(`${tl('Раскладываю по цвету')}: ${done}`);
       if (!cv || !cv.isConnected) return;

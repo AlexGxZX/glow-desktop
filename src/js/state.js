@@ -34,7 +34,7 @@ export const DEFAULTS = {
   // 1.38: эксклюзивный режим, второе устройство, караоке (голос, только голос, чем считать, место под готовые голоса).
   audioExclusive: false, audioDevice2: '', audioVol2: 1, audioShift2: 0,
   karVoice: 0, karSolo: false, karCompute: 'auto', karCacheGb: '10', asrCompute: 'auto',
-  mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true,
+  mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true, seekLook: '',
   autoContinue: true, gapless: true, replayGain: 'track', rgPreamp: 0, resume: true,
   volume: 0.8, muted: false, sort: 'title',
   // Мини-плеер (1.32): скин (classic — прежний вид), масштаб, поверх окон, экран DISP.
@@ -70,6 +70,8 @@ export const settings = Object.assign({}, DEFAULTS, LS.get('settings', {}));
 settings.eq = Object.assign({}, DEFAULTS.eq, settings.eq || {});
 // 1.23: 10 полос → параметрический эквалайзер, свои пресеты — тоже.
 migrateEq(settings);
+// 1.39.1: вид полосы перемотки выбирают; раньше был только выключатель волны.
+if (!settings.seekLook) settings.seekLook = settings.waveSeek === false ? 'line' : 'wave';
 
 export const meta = Object.assign(
   { favorites: [], ratings: {}, plays: {}, last: {}, history: [], playlists: [], lyrics: {}, lrcFiles: {}, listenSec: 0, folderCovers: {}, known: {}, rgCalc: {}, smartLists: [] },
