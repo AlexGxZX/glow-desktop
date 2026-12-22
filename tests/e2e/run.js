@@ -1289,6 +1289,28 @@ await scenario('живая краска: в окне, на экране плее
   check(!(await pg.$('#ink')), 'краска осталась в окне');
 });
 
+await scenario('свет и краска не оставляют следов: меню, закрытый плеер (1.37.1)', async (pg) => {
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.style = 'noir'; (await import('./js/settings.js')).afterSetting('style'); });
+  await sleep(1500);
+  await pg.dblclick('.row[data-i="0"]');
+  await sleep(800);
+  for (const v of ['albums', 'folders', 'stats', 'settings', 'tracks']) { await pg.click(`#sidebar [data-view="${v}"]`); await sleep(250); }
+  await sleep(900);
+  const lit = await pg.$$eval('#sidebar .nav', (els) => els.filter((e) => e.classList.contains('lt') || (!e.classList.contains('active') && !e.matches(':hover') && getComputedStyle(e).boxShadow !== 'none')).map((e) => e.dataset.view));
+  check(lit.join() === 'tracks', `рамки остались у пунктов: ${lit}`);
+  // Краска экрана плеера не переезжает в окно: сразу после закрытия вода чистая.
+  const dye = await pg.evaluate(async () => {
+    const { I, step } = (await import('./js/ink.js')).inkState(), p = await import('./js/player.js');
+    const sum = () => { const gl = I.gl, d = new Float32Array(I.dye.a.w * I.dye.a.h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, I.dye.a.fb); gl.readPixels(0, 0, I.dye.a.w, I.dye.a.h, gl.RGBA, gl.FLOAT, d); return d.reduce((a, b) => a + b, 0); };
+    p.openNow(); await new Promise((r) => setTimeout(r, 900));
+    for (let i = 0; i < 40; i++) step(0.033, { level: 0.4 }, true);
+    const was = sum(); p.closeNow();
+    const { place } = await import('./js/ink.js'); place();
+    return [was, sum()];
+  });
+  check(dye[0] > 100 && dye[1] < dye[0] * 0.2, `силуэт обложки остался в окне: ${dye}`);
+});
+
 await scenario('обложка из частиц: рассыпается и собирается, следов не остаётся (1.37)', async (pg) => {
   await pg.dblclick('.row[data-i="0"]');
   await pg.keyboard.press('n');

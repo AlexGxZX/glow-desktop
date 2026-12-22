@@ -90,7 +90,7 @@ void main(){
 };
 
 const I = { cv: null, gl: null, prog: {}, vel: null, dye: null, prs: null, cur: null, dvg: null, slot: {}, dead: false, raf: 0, last: 0, t: 0, on: false, idle: 0, fade: 0,
-  m: { x: 0.5, y: 0.5, vx: 0, vy: 0, k: 0 }, rip: [], ring: [9, 0], drop: null, nextDrop: 4, slow: 0, lvl: 0, weak: false, box: [0.5, 0.5, 0.1, 0.1], frames: 0 };
+  m: { x: 0.5, y: 0.5, vx: 0, vy: 0, k: 0 }, rip: [], ring: [9, 0], drop: null, nextDrop: 4, slow: 0, lvl: 0, weak: false, born: 9, home: '', box: [0.5, 0.5, 0.1, 0.1], frames: 0 };
 
 /** Сколько краски подходит стилю в окне: у строгих её нет, у Aurora и Deep Space свой живой фон. */
 const STYLE = { swiss: 0, studio: 0, aurora: 0.45, space: 0.5, ambient: 0.8, holo: 0.6, glass: 1.15, mglass: 1, aura: 0.85, dynamic: 0.8, mono: 0.7, noir: 0.6, fluent: 0.6, light: 0.8, soft: 0.7, nordic: 0.55, paper: 0.8, graphite: 0.5, obsidian: 0.5, softdark: 0.5 };
@@ -175,6 +175,15 @@ function pass(name, out, u) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
+/** Чистая вода: ни краски, ни течений, ни волн. */
+function clear() {
+  const gl = I.gl;
+  gl.clearColor(0, 0, 0, 0);
+  for (const x of [I.vel, I.prs, I.dye]) if (x) for (const f of [x.a, x.b]) { gl.bindFramebuffer(gl.FRAMEBUFFER, f.fb); gl.clear(gl.COLOR_BUFFER_BIT); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clear(gl.COLOR_BUFFER_BIT);
+  I.rip = []; I.fade = 0; I.born = 0; I.calm = null;
+}
+
 /** Откуда сочится краска: большая обложка, а в окне — обложка нижней панели. */
 function anchor() {
   const el = $(S.nowOpen ? '#now-cover' : '#pb-cover');
@@ -215,6 +224,8 @@ function loop(now) {
 function step(dt, lv, play) {
   const pw = inkPower();
   if (!pw) { place(); return; }
+  const flow = play || I.born < 1.6; // свежая вода быстро наполняется даже на паузе
+  I.born += dt;
   I.idle = play || I.m.k > 0.01 ? 0 : I.idle + dt;
   I.fade += ((play ? 1 : 0.62) - I.fade) * Math.min(1, dt * 1.5);
   const bb = lv.bandBeat || {}, bass = Math.max(bb.bass || 0, (lv.beat || 0) * 0.7);
@@ -232,7 +243,7 @@ function step(dt, lv, play) {
   const mcol = lift(artAt(m.x, 1 - m.y), 200).map((x) => x / 255);
   const V = I.vel;
   pass('advect', V.b, { vel: V.a, src: V.a, dt, keep: 1 }); V.swap();
-  pass('force', V.b, { vel: V.a, box, mouse: [m.x, m.y, m.vx * 0.22, m.vy * 0.22], ring: [top ? top.x * 0.5 : 9, top ? top.k * dt * 5.5 : 0, 0, 0], drop, t: I.t, dt, rise: (0.45 + (lv.level || 0) * 1.6) * big * (play ? 1 : 0.25) }); V.swap();
+  pass('force', V.b, { vel: V.a, box, mouse: [m.x, m.y, m.vx * 0.22, m.vy * 0.22], ring: [top ? top.x * 0.5 : 9, top ? top.k * dt * 5.5 : 0, 0, 0], drop, t: I.t, dt, rise: (0.45 + (lv.level || 0) * 1.6) * big * (flow ? 1 : 0.25) }); V.swap();
   pass('curl', I.cur, { vel: V.a });
   pass('vort', V.b, { vel: V.a, cur: I.cur, dt, k: 11 }); V.swap();
   pass('div', I.dvg, { vel: V.a });
@@ -241,7 +252,7 @@ function step(dt, lv, play) {
   const D = I.dye;
   pass('advect', D.b, { vel: V.a, src: D.a, dt, keep: Math.exp(-dt * (play ? 0.16 : 0.07)) }); D.swap();
   artTexture(I.gl, I.slot);
-  pass('pour', D.b, { dye: D.a, art: I.slot, box, mouse: [m.x, m.y, m.k * dt * 2.2, 0], drop, mcol, dcol, t: I.t, dt, flow: play ? 4.2 + (lv.level || 0) * 5 : 0.5 }); D.swap();
+  pass('pour', D.b, { dye: D.a, art: I.slot, box, mouse: [m.x, m.y, m.k * dt * 2.2, 0], drop, mcol, dcol, t: I.t, dt, flow: flow ? 4.2 + (lv.level || 0) * 5 : 0.5 }); D.swap();
   m.k *= Math.exp(-dt * 7); m.vx *= Math.exp(-dt * 9); m.vy *= Math.exp(-dt * 9);
   const rip = Array.from({ length: 4 }, (_, i) => { const r = I.rip[i]; return r ? [r.x, r.k * (S.nowOpen ? 1 : 0.6), 17 / (1 + r.x * 1.2), 0] : [0, 0, 1, 0]; });
   const light = !!(S.theme && S.theme.light);
@@ -269,6 +280,9 @@ export function place() {
   if (!I.cv) return;
   I.on = on;
   if (!on) { I.cv.remove(); return; }
+  // У окна и у экрана плеера своя вода: иначе в списке остаётся силуэт большой обложки.
+  const home = S.nowOpen ? 'now' : 'win';
+  if (I.home !== home) { I.home = home; clear(); }
   if (S.nowOpen) { if (I.cv.parentNode !== $('#now')) $('#now-blur').after(I.cv); }
   else if (I.cv.parentNode !== document.body) $('#bg-fx').after(I.cv);
   size();

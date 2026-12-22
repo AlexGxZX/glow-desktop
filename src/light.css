@@ -25,6 +25,8 @@ body.light.lit .lt:not(:hover) {
     calc(var(--lx) * 14px * var(--li)) calc(var(--ly) * 14px * var(--li)) 20px -5px rgb(40 30 20 / calc(var(--li) * .3)),
     var(--lb) !important;
 }
+/* Класс элемента уже сменился, а грань ещё не пересчитана: чужую тень не показываем ни на миг. */
+body.lit :is(.nav:not(.active), .row:not(.playing, .sel), .q-item:not(.current), .tb-btn:not(.on)).lt { box-shadow: none !important; }
 /* На картинке внутренняя тень не видна — грань рисуется поверх неё. */
 body.lit .card-art.lt::after, body.lit .vh-cover.lt::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;

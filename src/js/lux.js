@@ -54,7 +54,7 @@ void main(){
   else { float sh = I*(1.-V)*outside*power*.5; o = vec4(max(vec3(0.),col*amt*.62+dn*step(.004,amt)), sh); }
 }`;
 
-const L = { cv: null, gl: null, prog: null, slot: {}, dead: false, raf: 0, last: 0, on: false, k: 0, beat: 0, ver: -1, still: 0, src: null, boxes: [], boxAt: 0, scanT: 0, frames: 0, open: 0 };
+const L = { cv: null, gl: null, prog: null, slot: {}, dead: false, raf: 0, last: 0, on: false, k: 0, beat: 0, ver: -1, still: 0, src: null, boxes: [], boxAt: 0, scanT: 0, frames: 0, open: 0, until: 0 };
 
 export const luxOn = () => settings.unilight !== false && !S.mini && !!S.theme && !document.body.classList.contains('vid-open') && document.body.classList.contains('has-track');
 const strength = () => (settings.luxPower ?? 0.7) * 1.35 * (settings.style === 'swiss' ? 0.55 : 1);
@@ -104,7 +104,7 @@ function loop(now) {
   const goal = play ? 0.82 + (lv.level || 0) * 0.35 : 0.45, was = L.k;
   L.k += (goal - L.k) * Math.min(1, dt * 4);
   // Пауза и ничего не меняется — не рисуем.
-  if (!play && Math.abs(L.k - was) < 0.002 && L.ver === art.ver && !S.nowOpen) { if (++L.still > 12) { cancelAnimationFrame(L.raf); L.raf = 0; } return; }
+  if (!play && now > L.until && Math.abs(L.k - was) < 0.002 && L.ver === art.ver && !S.nowOpen) { if (++L.still > 12) { cancelAnimationFrame(L.raf); L.raf = 0; } return; }
   L.still = 0;
   draw(now);
 }
@@ -112,12 +112,14 @@ function loop(now) {
 function draw(now) {
   const gl = L.gl, host = L.cv.parentNode, cover = $(S.nowOpen ? '#now-cover' : '#pb-cover');
   if (!host || !cover || !cover.offsetWidth) return;
-  if (!L.src || now - L.boxAt > 400 || S.nowOpen) {
+  // Экран плеера открывается или закрывается: кнопки едут, тени идут за ними, а не остаются на старом месте.
+  const every = now < L.until ? 0 : 400;
+  if (!L.src || now - L.boxAt > every || S.nowOpen) {
     // У плавающей панели есть отступы: холст растягиваем до краёв окна, чтобы свет не обрывался.
     const hr = S.nowOpen ? null : rect(host), pad = hr ? `0 ${Math.round(hr.x + hr.w - innerWidth)}px ${Math.round(hr.y + hr.h - innerHeight)}px ${Math.round(-hr.x)}px` : '';
     if (L.pad !== pad) { L.pad = pad; L.cv.style.inset = pad && `auto ${pad.slice(2)}`; L.cv.style.width = pad && `${innerWidth}px`; L.cv.style.height = pad && `${Math.round(innerHeight - hr.y + 300)}px`; }
     const r0 = rect(L.cv), r = rect(cover);
-    if (!L.src || now - L.boxAt > 400) { L.boxes = occluders(host, r0); L.boxAt = now; }
+    if (!L.src || now - L.boxAt > every) { L.boxes = occluders(host, r0); L.boxAt = now; }
     const cr = getComputedStyle(cover).borderTopLeftRadius, half = Math.min(r.w, r.h) / 2;
     L.src = { r: Math.min(half, cr.endsWith('%') ? parseFloat(cr) / 50 * half : parseFloat(cr) || 0), x: r.x + r.w / 2 - r0.x, y: r.y + r.h / 2 - r0.y, w: r.w / 2, h: r.h / 2, W: r0.w, H: r0.h };
     const k = settings.quality === 'low' ? 0.25 : settings.quality === 'high' ? 0.6 : 0.4;
@@ -150,12 +152,15 @@ function draw(now) {
 // ---------- Грани и тени у кнопок и карточек ----------
 
 const LIT = '.btn, .chip, .card-art, .set-card, .stat, .nav.active, .play-btn, .search input, .select, .style-card, .row.playing, .row.sel, .queue .q-item.current, .vh-cover, .tb-btn.on, .brand-dot';
+const LIT_VARS = ['--lx', '--ly', '--li', '--lc', '--la', '--lb'];
 const base = new Map(); // собственная тень элемента: её сохраняем под светом
 let mo = null;
 
 function baseShadow(el) {
   const key = `${settings.style}|${el.className.replace(/\s*\blt\b/, '')}|${el.tagName}|${el.closest('.now') ? 1 : 0}`;
   if (!base.has(key)) {
+    // Под мышью у элемента чужая, «наведённая» тень: запоминать её нельзя, спросим позже.
+    if (el.matches(':hover')) { litSoon(500); return '0 0 0 transparent'; }
     const had = el.classList.contains('lt');
     el.classList.remove('lt');
     const s = getComputedStyle(el).boxShadow;
@@ -166,11 +171,19 @@ function baseShadow(el) {
   return base.get(key);
 }
 
+/** Элемент больше не из тех, кого освещаем (пункт меню перестал быть активным): грань гаснет. */
+function unlight(el) {
+  el.classList.remove('lt');
+  for (const v of LIT_VARS) el.style.removeProperty(v);
+  el._lit = el._lb = null;
+}
+
 /** Раздать свет элементам, которые сейчас видны. */
 export function litScan() {
   clearTimeout(L.scanT); L.scanT = 0;
   const on = luxOn(), root = S.nowOpen ? $('#now') : $('#app');
   document.body.classList.toggle('lit', on);
+  for (const el of document.querySelectorAll('.lt')) if (!on || !el.matches(LIT)) unlight(el);
   if (!on || !root) return;
   const cover = $(S.nowOpen ? '#now-cover' : '#pb-cover');
   if (!cover || !cover.offsetWidth) return;
@@ -201,7 +214,7 @@ export const litSoon = (ms = 90) => { if (!L.scanT) L.scanT = setTimeout(litScan
 
 export function initLux() {
   mo = new MutationObserver(() => litSoon(40));
-  for (const q of ['#content', '#sidebar', '#queue', '#now-right']) { const el = $(q); if (el) mo.observe(el, { childList: true, subtree: true }); }
+  for (const q of ['#content', '#sidebar', '#queue', '#now-right']) { const el = $(q); if (el) mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); }
   $('#content').addEventListener('scroll', () => litSoon(110), { passive: true });
   window.addEventListener('resize', () => { L.src = null; litSoon(); kick(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
@@ -219,7 +232,7 @@ export function placeLux() {
   if (L.on) {
     const host = $(S.nowOpen ? '#now' : '#playerbar');
     if (L.cv.parentNode !== host) { if (S.nowOpen) $('#fx').after(L.cv); else host.prepend(L.cv); }
-    L.src = null;
+    L.src = null; L.until = performance.now() + 1200;
     kick();
   }
   // Цвета доезжают плавно: пересчитываем грани в начале и в конце.
