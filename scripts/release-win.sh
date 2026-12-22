@@ -9,6 +9,12 @@ get() { # адрес, файл, sha256
   curl -fsSL --retry 3 -o "$2" "$1"
   echo "$3  $2" | sha256sum -c -
 }
+# Распаковка — только 7-Zip: unzip из образа Windows на GitHub убрали в декабре 2026.
+# Он молчит, если файла в архиве нет, поэтому наличие проверяется отдельно.
+pick() { # архив, путь внутри, куда
+  7z e -y -o"$3" "$1" "$2" > /dev/null
+  test -s "$3/${2##*/}" || { echo "::error::В $1 нет $2"; exit 1; }
+}
 mkdir -p src-tauri/onnx src-tauri/vulkan prep
 cd prep
 
@@ -16,8 +22,8 @@ cd prep
 nuget=https://api.nuget.org/v3-flatcontainer
 get $nuget/microsoft.ml.onnxruntime.directml/1.24.4/microsoft.ml.onnxruntime.directml.1.24.4.nupkg ort.zip 57e9f11b73437bef7a309496135d4c1f96b1a8e9ddba60013fa27bfc1d788681
 get $nuget/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg dml.zip 4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9
-unzip -o -q -j ort.zip runtimes/win-x64/native/onnxruntime.dll -d ../src-tauri/onnx
-unzip -o -q -j dml.zip bin/x64-win/DirectML.dll -d ../src-tauri/onnx
+pick ort.zip runtimes/win-x64/native/onnxruntime.dll ../src-tauri/onnx
+pick dml.zip bin/x64-win/DirectML.dll ../src-tauri/onnx
 # Библиотеки Visual C++, без которых onnxruntime.dll не загрузится: на чистой Windows их нет.
 shopt -s nullglob
 crt=("/c/Program Files"*/"Microsoft Visual Studio"/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT)
@@ -33,13 +39,9 @@ fi
 conda=https://conda.anaconda.org/conda-forge/win-64
 pkg() { # имя пакета, sha256
   get "$conda/$1.conda" "$1.zip" "$2"
-  unzip -o -q "$1.zip" -d "$1"
-  local t
-  t=$(ls "$1"/pkg-*.tar.zst)
-  if ! tar --zstd -xf "$t" -C vk 2>/dev/null; then
-    7z x -y -o"$1" "$t" > /dev/null
-    tar -xf "${t%.zst}" -C vk
-  fi
+  7z x -y -o"$1" "$1.zip" > /dev/null
+  7z x -y -o"$1" "$1/pkg-$1.tar.zst" > /dev/null
+  tar -xf "$1/pkg-$1.tar" -C vk
 }
 mkdir -p vk
 pkg libvulkan-headers-1.4.370.0-h18f690b_0 4ebc6adfe2b00c611128b06569e4414e1ef97da3e9eb79d80d02916029b787ce
