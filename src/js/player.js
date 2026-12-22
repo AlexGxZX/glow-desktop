@@ -502,11 +502,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) star
 
 // ================= Экран воспроизведения =================
 
+let leaveTimer = 0;
 export function openNow(side) {
   if (side) { settings.nowSide = side; saveSettings(); }
   const opened = !S.nowOpen;
   if (opened) {
     S.nowOpen = true;
+    S.nowLeaving = false;
+    clearTimeout(leaveTimer);
     const n = $('#now');
     n.classList.remove('hidden', 'closing');
     document.body.classList.add('now-open');
@@ -523,12 +526,18 @@ export function closeNow() {
   document.getElementById('lab-dock')?.remove(); // панель Design Lab живёт только поверх плеера
   toggleKino(false);
   S.nowOpen = false;
+  S.nowLeaving = true;
   const n = $('#now');
   const morph = shrinkNow();
   if (!morph) n.classList.add('closing');
   // Интерфейс под экраном плеера возвращаем сразу, чтобы он проступал во время закрытия.
   document.body.classList.remove('now-open');
-  setTimeout(() => { if (!S.nowOpen) { n.classList.add('hidden'); endShrink(); visuals.stop(); liveOff(); placeWeather(); placeStage(); } }, morph || 240);
+  clearTimeout(leaveTimer);
+  leaveTimer = setTimeout(() => {
+    S.nowLeaving = false;
+    n.classList.add('hidden');
+    endShrink(); visuals.stop(); liveOff(); placeWeather(); placeStage();
+  }, morph || 240);
 }
 
 visuals.anchor = () => {
@@ -538,6 +547,7 @@ visuals.anchor = () => {
   return { x: c.left - n.left + c.width / 2, y: c.top - n.top + c.height / 2, r: c.width / 2 };
 };
 visuals.onPulse = (p, lv) => {
+  if (!S.nowOpen) return; // обложка улетает: ни ударов, ни наклона
   if (kinoOn()) liveOff(); else liveFrame(visuals.coverFx, lv, visuals.dt);
   turnFrame(visuals.dt);
   if (vis().motion !== 'beat') return;

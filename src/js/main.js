@@ -24,6 +24,8 @@ import { initDrop, openFiles } from './collection.js';
 import { initSync } from './sync.js';
 import { initConnect } from './connect.js';
 import { initHearing } from './hearing.js';
+import { initKaraoke } from './karaoke.js';
+import { initOut } from './output.js';
 import { initPad } from './pad.js';
 import { applyMiniSkin, leaveMiniSkin } from './miniskins.js';
 import { initTips } from './tips.js';
@@ -203,6 +205,8 @@ export async function init() {
   initSync();
   initConnect();
   initHearing();
+  initKaraoke(); // голос отдельно от музыки (1.38)
+  initOut(); // эксклюзивный режим и второе устройство (1.38)
   initPad();
   initTips();
   initWeather();

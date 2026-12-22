@@ -3,7 +3,9 @@
     "createUpdaterArtifacts": true,
     "resources": {
       "ffmpeg/*": "ffmpeg/",
-      "mpv/*": "mpv/"
+      "mpv/*": "mpv/",
+      "onnx/*": "onnx/",
+      "vulkan/vulkan-1.dll": "vulkan-1.dll"
     }
   }
 }

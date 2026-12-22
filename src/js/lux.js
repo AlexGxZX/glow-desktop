@@ -2,7 +2,7 @@
 // цветом на панель и экран плеера, кнопки отбрасывают от неё длинные мягкие тени. Соседние карточки и
 // кнопки получают цветную грань со стороны обложки и тень с другой стороны (класс .lt и переменные).
 
-import { S, engine, settings, visuals } from './state.js';
+import { S, engine, nowShown, settings, visuals } from './state.js';
 import { makeGl, program } from './glu.js';
 import { art, artAt, artTexture, lift } from './art.js';
 import { lightOn } from './pure.js';
@@ -22,7 +22,7 @@ void main(){
   // the cover itself is cut out by its real rounded corners; while it flies as particles, light fills the hole
   // light goes a little under the edge: the cover turns with the mouse, and its corners must not leave a dark frame behind
   vec2 qr = q+rad+min(h.x,h.y)*.13; float dr = length(max(qr,0.))+min(max(qr.x,qr.y),0.)-rad;
-  float outside = max(smoothstep(-3.,1.,dr), open*.55);
+  float outside = max(smoothstep(-3.,1.,dr), min(1.,open*.55));
   // colour of the nearest edge, mixed with the whole cover further away
   vec2 uv = clamp(e/(h+max(d,0.)*.75)*.5+.5,.06,.94);
   float far = clamp(d/reach*2.2,0.,1.);
@@ -97,7 +97,7 @@ function loop(now) {
   L.raf = 0;
   if (!L.on || document.hidden || !L.cv) return;
   L.raf = requestAnimationFrame(loop);
-  if (now - L.last < 30) return;
+  if (now - L.last < 30 && !S.nowLeaving) return; // за улетающей обложкой свет идёт каждый кадр
   const dt = Math.min(0.06, (now - L.last) / 1000);
   L.last = now;
   const lv = engine.levels(), play = engine.playing;
@@ -105,19 +105,19 @@ function loop(now) {
   const goal = play ? 0.82 + (lv.level || 0) * 0.35 : 0.45, was = L.k;
   L.k += (goal - L.k) * Math.min(1, dt * 4);
   // Пауза и ничего не меняется — не рисуем.
-  if (!play && now > L.until && Math.abs(L.k - was) < 0.002 && L.ver === art.ver && !S.nowOpen) { if (++L.still > 12) { cancelAnimationFrame(L.raf); L.raf = 0; } return; }
+  if (!play && now > L.until && Math.abs(L.k - was) < 0.002 && L.ver === art.ver && !nowShown()) { if (++L.still > 12) { cancelAnimationFrame(L.raf); L.raf = 0; } return; }
   L.still = 0;
   draw(now);
 }
 
 function draw(now) {
-  const gl = L.gl, host = L.cv.parentNode, cover = $(S.nowOpen ? '#now-cover' : '#pb-cover');
+  const gl = L.gl, host = L.cv.parentNode, cover = $(nowShown() ? '#now-cover' : '#pb-cover');
   if (!host || !cover || !cover.offsetWidth) return;
   // Экран плеера открывается или закрывается: кнопки едут, тени идут за ними, а не остаются на старом месте.
   const every = now < L.until ? 0 : 400;
-  if (!L.src || now - L.boxAt > every || S.nowOpen) {
+  if (!L.src || now - L.boxAt > every || nowShown()) {
     // У плавающей панели есть отступы: холст растягиваем до краёв окна, чтобы свет не обрывался.
-    const hr = S.nowOpen ? null : rect(host), pad = hr ? `0 ${Math.round(hr.x + hr.w - innerWidth)}px ${Math.round(hr.y + hr.h - innerHeight)}px ${Math.round(-hr.x)}px` : '';
+    const hr = nowShown() ? null : rect(host), pad = hr ? `0 ${Math.round(hr.x + hr.w - innerWidth)}px ${Math.round(hr.y + hr.h - innerHeight)}px ${Math.round(-hr.x)}px` : '';
     if (L.pad !== pad) { L.pad = pad; L.cv.style.inset = pad && `auto ${pad.slice(2)}`; L.cv.style.width = pad && `${innerWidth}px`; L.cv.style.height = pad && `${Math.round(innerHeight - hr.y + 300)}px`; }
     const r0 = rect(L.cv), r = rect(cover);
     if (!L.src || now - L.boxAt > every) { L.boxes = occluders(host, r0); L.boxAt = now; }
@@ -134,14 +134,14 @@ function draw(now) {
   gl.activeTexture(gl.TEXTURE0); artTexture(gl, L.slot); gl.uniform1i(P.u('art'), 0);
   gl.uniform2f(P.u('size'), s.W, s.H);
   gl.uniform4f(P.u('src'), s.x, s.y, s.w, s.h);
-  gl.uniform1f(P.u('reach'), S.nowOpen ? Math.max(s.W * 0.62, 620) : Math.min(760, s.W * 0.6));
-  gl.uniform1f(P.u('power'), strength() * L.k * (1 + L.beat * 0.45) * (S.nowOpen ? 0.62 : 0.55));
+  gl.uniform1f(P.u('reach'), nowShown() ? Math.max(s.W * 0.62, 620) : Math.min(760, s.W * 0.6));
+  gl.uniform1f(P.u('power'), strength() * L.k * (1 + L.beat * 0.45) * (nowShown() ? 0.62 : 0.55));
   gl.uniform1f(P.u('light'), S.theme.light ? 1 : 0);
   gl.uniform1f(P.u('seed'), (L.frames++ % 16) / 16);
-  gl.uniform1f(P.u('top'), S.nowOpen ? 0 : 1);
+  gl.uniform1f(P.u('top'), nowShown() ? 0 : 1);
   L.open += ((cover.querySelector('.cv-wait') ? 1 : 0) - L.open) * 0.2;
   gl.uniform1f(P.u('rad'), s.r);
-  gl.uniform1f(P.u('open'), L.open);
+  gl.uniform1f(P.u('open'), S.nowLeaving ? 2 : L.open); // обложка улетает: вырез под неё закрыт светом
   gl.uniform1i(P.u('n'), n);
   if (n) {
     gl.uniform4fv(P.u('box'), L.boxes.flatMap((b) => b.slice(0, 4)));
@@ -231,8 +231,14 @@ export function placeLux() {
   visuals.lux = L.on;
   if (L.cv && !L.on) L.cv.remove();
   if (L.on) {
-    const host = $(S.nowOpen ? '#now' : '#playerbar');
-    if (L.cv.parentNode !== host) { if (S.nowOpen) $('#fx').after(L.cv); else host.prepend(L.cv); }
+    const host = $(nowShown() ? '#now' : '#playerbar');
+    if (L.cv.parentNode !== host) {
+      if (nowShown()) $('#fx').after(L.cv); else host.prepend(L.cv);
+      // На новом месте свет загорается заново: старый кадр с вырезом под обложку остался бы тёмным пятном.
+      L.cv.width = L.cv.width;
+      L.last = 0;
+      if (settings.animations !== false) L.cv.animate({ opacity: [0, 1] }, { duration: 420, easing: 'ease-out' });
+    }
     L.src = null; L.until = performance.now() + 1200;
     kick();
   }

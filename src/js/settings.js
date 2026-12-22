@@ -28,6 +28,8 @@ import { hearingGroup } from './hearing.js';
 import { BKQ, BK, bkPending, scheduleBk, setBkProgress, stopBk } from './bpmkey.js';
 import { translateLyrics } from './player.js';
 import { styleMorph } from './morph.js';
+import { applyKaraoke, karaokeGroup } from './karaoke.js';
+import { outText } from './output.js';
 import { placeStage } from './stage.js';
 import { applyHoliday } from './newyear.js';
 import { WEATHER, applyWeather, fetchWeather, weatherText } from './weather.js';
@@ -107,16 +109,16 @@ export async function setAppIcon(name, shortcuts) {
 }
 
 /** Список устройств вывода: сначала текущее, остальные подгружаются из ядра. */
-function deviceSelect() {
-  const cur = settings.audioDevice || '';
+function deviceSelect(key = 'audioDevice', none = 'Системное по умолчанию') {
+  const cur = settings[key] || '';
   setTimeout(async () => {
-    const box = $('select[data-set="audioDevice"]');
+    const box = $(`select[data-set="${key}"]`);
     if (!box) return;
     const { list = [] } = await engine.devices();
-    const names = [...new Set([...(cur ? [cur] : []), ...list])];
-    box.innerHTML = `<option value="">${esc(tl('Системное по умолчанию'))}</option>` + names.map((n) => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    const names = [...new Set([...(cur ? [cur] : []), ...list])].filter((n) => key === 'audioDevice' || n !== settings.audioDevice);
+    box.innerHTML = `<option value="">${esc(tl(none))}</option>` + names.map((n) => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
   }, 0);
-  return `<select class="select" data-set="audioDevice" data-noi18n><option value="">${esc(tl('Системное по умолчанию'))}</option>${cur ? `<option selected value="${esc(cur)}">${esc(cur)}</option>` : ''}</select>`;
+  return `<select class="select" data-set="${key}" data-noi18n><option value="">${esc(tl(none))}</option>${cur ? `<option selected value="${esc(cur)}">${esc(cur)}</option>` : ''}</select>`;
 }
 
 /** Состояние Musixmatch подставляется после отрисовки (1.34.1). */
@@ -141,7 +143,7 @@ export const range = (key, min, max, step, val, label) => `<input type="range" d
 // Вкладки настроек: какая группа где. Группы без записи попадают во «Вид».
 const SET_TABS = [
   ['look', 'Вид', 'palette', ['Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свет и материал', 'Свечение и анимации', 'Погода и сезон', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
-  ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение', 'Защита слуха']],
+  ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение', 'Караоке', 'Защита слуха']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
   ['online', 'Онлайн', 'globe', ['Интернет', 'Прокси', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
   ['system', 'Система', 'settings', ['Игровой режим', 'Подсказки', 'Трей и панель задач', 'Горячие клавиши', 'Обмен с Android', 'Данные и резервные копии']],
@@ -291,6 +293,10 @@ export function renderSettings(c) {
       ${row('ReplayGain', 'Выравнивание громкости по тегам', sel('replayGain', { off: 'Выкл', track: 'По треку', album: 'По альбому' }))}
       ${row('Звуковое ядро', 'Glow — своё ядро на Rust: все форматы (ALAC, APE, AIFF, WMA, DSD), переход без пауз до сэмпла. Браузер — прежний движок', sel('audioCore', { rust: 'Glow (Rust)', web: 'Браузер' }))}
       ${row('Устройство вывода', 'Колонки, наушники или ЦАП. Работает с ядром Glow', deviceSelect())}
+      ${row('Эксклюзивный режим', `<span id="out-st">${outText()}</span>`, tog('audioExclusive', settings.audioExclusive))}
+      ${row('Второе устройство', 'Музыка играет сразу на двух: например, колонки и наушники. Эквалайзер и громкость Glow действуют на оба', deviceSelect('audioDevice2', 'Нет'))}
+      ${settings.audioDevice2 ? `${row('Громкость второго устройства', '', range('audioVol2', 0, 1, 0.01, settings.audioVol2, `${Math.round(settings.audioVol2 * 100)}%`))}
+      ${row('Сдвиг второго устройства', 'Слышно эхо — подвинь, пока звук не сойдётся. У Bluetooth своя задержка: второе отстаёт — веди влево', range('audioShift2', -500, 500, 5, settings.audioShift2, `${settings.audioShift2 > 0 ? '+' : ''}${settings.audioShift2} мс`))}` : ''}
       ${row('Пропускать тишину', 'Тишина в начале и в конце трека не играет. Файлы не меняются', tog('trimSilence', settings.trimSilence))}
       ${row('Без пауз между треками', 'Следующий трек загружается заранее', tog('gapless', settings.gapless))}
       ${row('Плавный переход между треками', 'Кроссфейд: конец трека плавно перетекает в начало следующего. 0 — выключен', range('crossfade', 0, 12, 1, settings.crossfade, settings.crossfade ? settings.crossfade + ' с' : 'выкл'))}
@@ -354,6 +360,7 @@ export function renderSettings(c) {
       ${row('Обложка в статусе', 'Glow ищет обложку альбома в iTunes, чтобы Discord её показал. Без этого — значок Glow', tog('discordCover', settings.discordCover))}
     </div></div>
 
+    ${karaokeGroup()}
     ${hearingGroup()}
 
     <div class="set-group"><div class="heading">Обмен с Android</div><div class="set-card">
@@ -387,6 +394,8 @@ export function renderSettings(c) {
       <div><span class="kbd">Ctrl</span><span class="kbd">←</span><span class="kbd">→</span></div><div>Предыдущий / следующий трек</div>
       <div><span class="kbd">↑</span><span class="kbd">↓</span></div><div>Громкость</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">F</span></div><div>Поиск</div>
+      <div><span class="kbd">Ctrl</span><span class="kbd">K</span></div><div>Быстрый поиск: треки, настройки и действия</div>
+      <div><span class="kbd">K</span></div><div>Караоке</div>
       <div><span class="kbd">T</span></div><div>Кинотекст (F — во весь экран)</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">B</span></div><div>Показать / скрыть боковое меню</div>
       <div><span class="kbd">N</span></div><div>Экран воспроизведения</div>
@@ -537,7 +546,8 @@ export function afterSetting(key, rerender = true) {
   if (['unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'quality'].includes(key)) placeStage();
   if (key === 'holiday' || key === 'animations') applyHoliday();
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
-  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'waveSeek'].includes(key)) { applyAudio(); prepareNext(); if (key === 'waveSeek') renderWave(); }
+  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'waveSeek'].includes(key)) { applyAudio(); prepareNext(); if (key === 'waveSeek') renderWave(); }
+  if (key === 'karCompute' || key === 'karCacheGb') applyKaraoke();
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();
   if (key === 'ymOn') renderSidebar();

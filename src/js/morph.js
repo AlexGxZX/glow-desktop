@@ -31,20 +31,40 @@ function stopAll() {
   $('#now').classList.remove('morph');
 }
 
-/** Элемент летит из места `from` в своё собственное (или обратно, если back). */
-function fly(el, from, dur, back = false, extra = {}) {
+/** Элемент летит из места `from` в своё собственное. */
+function fly(el, from, dur, extra = {}) {
   const r = el.getBoundingClientRect();
   const w = el.offsetWidth || r.width;
   if (!w || !from) return null;
   const s = Math.max(0.02, from.w / w);
   const far = { scale: String(s), borderRadius: `${from.radius / s}px`, ...extra.far };
   const own = { scale: '1', borderRadius: getComputedStyle(el).borderRadius, ...extra.own };
-  const how = { duration: dur, easing: EASE, fill: back ? 'forwards' : 'none' };
-  const run = (a, b, o) => el.animate(back ? [b, a] : [a, b], o);
+  const how = { duration: dur, easing: EASE };
   // Сдвиг прибавляется к собственному (обложка «Космоса» парит), иначе в конце полёта она прыгала бы на своё место.
-  const move = run({ translate: `${from.x - r.left - r.width / 2}px ${from.y - r.top - r.height / 2}px` }, { translate: '0px 0px' }, { ...how, composite: 'add' });
-  const main = run(far, own, how);
+  const move = el.animate([{ translate: `${from.x - r.left - r.width / 2}px ${from.y - r.top - r.height / 2}px` }, { translate: '0px 0px' }], { ...how, composite: 'add' });
+  const main = el.animate([far, own], how);
   return { cancel() { move.cancel(); main.cancel(); } };
+}
+
+/**
+ * Обложка садится ровно на место `to`. Наклон за мышью, толчок от баса и парение по дороге сходят
+ * на нет, своя тень гаснет: иначе при подмене на маленькую обложку был бы виден скачок.
+ */
+function land(el, to, dur, far = {}, own = {}) {
+  const now = getComputedStyle(el);
+  const from = { scale: '1', translate: now.translate, transform: now.transform, filter: now.filter, borderRadius: now.borderRadius, boxShadow: now.boxShadow, ...own };
+  const was = { animation: el.style.animation, transform: el.style.transform, translate: el.style.translate };
+  Object.assign(el.style, { animation: 'none', transform: 'none', translate: 'none' });
+  const r = el.getBoundingClientRect();
+  // Дыхание и парение остаются выключенными до конца: начатые заново, они перебили бы полёт.
+  Object.assign(el.style, was, { animation: 'none' });
+  if (!r.width) { el.style.animation = was.animation; return null; }
+  const s = to.w / r.width;
+  const a = el.animate([from, {
+    scale: String(s), translate: `${to.x - r.left - r.width / 2}px ${to.y - r.top - r.height / 2}px`,
+    transform: 'none', filter: 'brightness(1)', borderRadius: `${to.radius / s}px`, boxShadow: 'none', ...far,
+  }], { duration: dur, easing: EASE, fill: 'forwards' });
+  return { cancel() { a.cancel(); el.style.animation = was.animation; } };
 }
 
 const parts = () => ['.now-top', '#now-title', '#now-artist', '#now-tech', '.now-acts', '#now-right', '.now-bottom', '#fx', '#now-blur', '#wx'].map((q) => $(q, $('#now'))).filter(Boolean);
@@ -62,7 +82,7 @@ export function growNow() {
   const scene = n.classList.contains('has-scene');
   const D = 520;
   // Со сценой (винил, кассета) обложка долетает и растворяется в ней.
-  const main = fly(cover, from, D, false, scene ? { far: { opacity: 1 }, own: { opacity: 0 } } : {});
+  const main = fly(cover, from, D, scene ? { far: { opacity: 1 }, own: { opacity: 0 } } : {});
   if (!main) { n.classList.remove('morph', 'grown'); return; }
   live.push(main);
   live.push(n.animate({ backgroundColor: ['transparent', getComputedStyle(n).backgroundColor] }, { duration: 300, easing: 'ease-out' }));
@@ -84,12 +104,14 @@ export function shrinkNow() {
   if (!motionOn() || !to || !cover.offsetWidth) return 0;
   n.classList.add('morph');
   const scene = n.classList.contains('has-scene');
-  const main = fly(cover, to, 360, true, scene ? { own: { opacity: 0 }, far: { opacity: 1 } } : {});
+  const main = land(cover, to, 360, ...(scene ? [{ opacity: 1 }, { opacity: 0 }] : []));
   if (!main) { n.classList.remove('morph'); return 0; }
   live.push(main);
   live.push(n.animate({ backgroundColor: [getComputedStyle(n).backgroundColor, 'transparent'] }, { duration: 300, fill: 'forwards' }));
   live.push($('#app').animate({ opacity: [0, 1] }, { duration: 260 }));
-  for (const el of parts()) live.push(el.animate([{}, { opacity: 0 }], { duration: 170, fill: 'forwards' }));
+  // Живая обложка чуть крупнее картинки под ней, а свет и краска вырезаны по форме обложки: гаснут вместе с экраном.
+  const glow = ['#lux', '#ink', '.cv-live'].map((q) => $(q, n)).filter(Boolean);
+  for (const el of [...parts(), ...glow]) live.push(el.animate([{}, { opacity: 0 }], { duration: 170, fill: 'forwards' }));
   return 360;
 }
 export const endShrink = stopAll;
@@ -120,7 +142,7 @@ export function afterView(m) {
   if (c.classList.contains('wall-on')) return;
   const el = m.fwd ? $('.vh-cover', c) : m.back ? cardArt(m.from, c) : null;
   const at = m.fwd || m.back;
-  if (el && spot(el)) fly(el, at, 420, false, { far: { zIndex: 5 }, own: { zIndex: 5 } });
+  if (el && spot(el)) fly(el, at, 420, { far: { zIndex: 5 }, own: { zIndex: 5 } });
   for (const ch of c.children) {
     if (el && ch.contains(el)) {
       const txt = ch.querySelector('.vh-text');

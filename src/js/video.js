@@ -926,7 +926,8 @@ function bindScreen() {
     const al = settings.videoAutoLang || '';
     const auto = `<button class="mi" data-m="auto">${V.auto ? I.check : '<span class="mi-ico"></span>'}<span class="grow">Автосубтитры — распознать речь</span></button>`
       + `<div class="mi-row">Язык речи ${[['', 'Авто'], ['ru', 'RU'], ['en', 'EN']].map(([k, n]) => `<button class="chip${al === k ? ' on' : ''}" data-m="alang:${k}">${n}</button>`).join('')}</div>`
-      + `<div class="mi-row">Модель ${['lite', 'fast', 'best'].map((k) => `<button class="chip${(settings.asrModel || 'fast') === k ? ' on' : ''}" data-m="amodel:${k}">${MODEL_NAMES[k]}</button>`).join('')}</div><div class="mi-sep"></div>`;
+      + `<div class="mi-row">Модель ${['lite', 'fast', 'best'].map((k) => `<button class="chip${(settings.asrModel || 'fast') === k ? ' on' : ''}" data-m="amodel:${k}">${MODEL_NAMES[k]}</button>`).join('')}</div>`
+      + (asrGpu ? `<div class="mi-row">Считать ${[['auto', 'Видеокарта'], ['cpu', 'Процессор']].map(([k, n]) => `<button class="chip${settings.asrCompute === k ? ' on' : ''}" data-m="acomp:${k}">${n}</button>`).join('')}</div>` : '') + '<div class="mi-sep"></div>';
     showMenu(`<button class="mi" data-m="off">${V.sub || V.auto ? '<span class="mi-ico"></span>' : I.check}Выключены</button>` + auto
       + list.map((s, i) => `<button class="mi" data-m="${i}">${s === V.sub ? I.check : '<span class="mi-ico"></span>'}<span class="grow">${esc([langName(s.lang) || (s.src.startsWith('file:') ? s.name : `Субтитры ${i + 1}`), s.forced ? 'только надписи' : '', s.src.startsWith('file:') ? '' : s.name].filter(Boolean).join(' — '))}</span><span class="caption">${esc(s.codec)}</span></button>`).join('')
       + (list.length > 1 ? `<div class="mi-sep"></div><div class="mi-row caption">Вторая строка — перевод</div>`
@@ -935,6 +936,7 @@ function bindScreen() {
       + size, r.left, r.top - 174 - (list.length + 1) * 34 - (list.length > 1 ? (list.length + 2) * 34 : 0), (m) => {
       if (m === 'auto') { if (V.auto) { setSub(null); } else startAuto(vtime(), true); }
       else if (m.startsWith('amodel:')) chooseModel(m.slice(7));
+      else if (m.startsWith('acomp:')) { settings.asrCompute = m.slice(6); saveSettings(); if (V.auto) { V.auto.rtf = 0; runAuto(Math.max(0, vtime() - 1)); } }
       else if (m.startsWith('alang:')) { settings.videoAutoLang = m.slice(6); saveSettings(); if (V.auto) { autoCache.delete(V.item.path); V.auto.cues = []; V.cues = []; runAuto(Math.max(0, vtime() - 1)); } }
       else if (m === 'tr:off') setSub2(null);
       else if (m.startsWith('tr:')) setSub2(list[+m.slice(3)]);
@@ -1073,6 +1075,8 @@ if (TAURI && TAURI.event) {
     V.auto.busy = !!p.busy;
     if (!p.busy) V.auto.step = null;
     asrBar();
+    // 1.38: видеокарта не справилась — с того же места продолжает процессор.
+    if (p.error === 'gpu') { asrGpu = ''; V.auto.rtf = 0; toast('Автосубтитры: видеокарта не справилась, считает процессор', 4000); runAuto(V.auto.to); return; }
     // 1.28.2: прогон закончился, а распознанное не продвинулось — не перезапускаем по кругу (грело процессор).
     if (!p.busy && (p.error || V.auto.to <= V.auto.from + 1)) V.auto.fails = (V.auto.fails || 0) + 1;
     if (p.error) toast(p.error === 'unsupported' ? 'Автосубтитры: эту звуковую дорожку Glow пока не читает' : `Автосубтитры: ${p.error}`, 4000);
@@ -1501,9 +1505,10 @@ async function runAuto(at) {
   const a = V.auto;
   a.from = at; a.to = at; a.busy = true; a.at = performance.now();
   const start = at;
+  asrGpu = (await invoke('asr_gpu').catch(() => '')) || '';
   await invoke('asr_pos', { t: vtime() }).catch(() => {});
   try {
-    a.gen = await invoke('asr_start', { path: corePath(), start, model: settings.asrModel || 'fast', lang: settings.videoAutoLang || '' });
+    a.gen = await invoke('asr_start', { path: corePath(), start, model: settings.asrModel || 'fast', lang: settings.videoAutoLang || '', cpu: settings.asrCompute === 'cpu' });
   } catch (e) { toast(`Автосубтитры: ${e}`, 4000); stopAuto(); }
   badge('');
 }
@@ -1511,6 +1516,7 @@ async function runAuto(at) {
 // 1.30.1: полоска «Субтитры: распознаю…» — пока для текущего места фраз ещё нет.
 // whisper не сообщает проценты внутри куска: оцениваем по скорости прошлого куска.
 const RTF_GUESS = { lite: 0.35, fast: 0.9, best: 2.2 };
+let asrGpu = ''; // видеокарта для распознавания (1.38), '' — нет или не подошла
 let asrTimer = 0;
 function asrBar() {
   const box = $('#vid-asr');
@@ -1531,7 +1537,7 @@ function asrBar() {
     return;
   }
   box.classList.remove('wait');
-  const rtf = a.rtf || RTF_GUESS[settings.asrModel || 'fast'] || 1;
+  const rtf = a.rtf || (RTF_GUESS[settings.asrModel || 'fast'] || 1) * (asrGpu && settings.asrCompute !== 'cpu' ? 0.2 : 1);
   const need = Math.max(1, (st.to - st.from) * rtf);
   const pct = Math.min(97, Math.round((performance.now() - st.t0) / 10 / need));
   bar.style.width = `${pct}%`;

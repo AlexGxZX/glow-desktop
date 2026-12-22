@@ -5,6 +5,8 @@ const f = (body) =>
   `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">${body}</svg>`;
 
 export const I = {
+  // Караоке (1.38)
+  mic: s('<rect x="9" y="3" width="6" height="11.500" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0"/><path d="M12 18v3"/><path d="M9 21h6"/>'),
   // Визуал (1.36)
   wall: s('<rect x="3.500" y="3.500" width="7" height="7" rx="1.200"/><rect x="13.500" y="3.500" width="7" height="7" rx="1.200"/><rect x="3.500" y="13.500" width="7" height="7" rx="1.200"/><rect x="13.500" y="13.500" width="7" height="7" rx="1.200"/>'),
   kino: s('<path d="M4 6.500V4.500h11v2"/><path d="M9.500 4.500v11"/><path d="M7.500 15.500h4"/><path d="M15 12.500v-1.500h6v1.500"/><path d="M18 11v8.500"/><path d="M16.500 19.500h3"/>'),

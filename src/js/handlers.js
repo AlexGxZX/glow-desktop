@@ -32,6 +32,11 @@ import { startTour } from './tips.js';
 import { setOrigin } from './morph.js';
 import { initKino, kinoFs, kinoOn, toggleKino } from './kinetic.js';
 import { pickCity } from './weather.js';
+import { closeKaraoke, karaokeCmd, karaokeOn, karaokeOpen, prepareKaraoke, setKaraoke } from './karaoke.js';
+import { togglePalette } from './palette.js';
+
+/** Мини-плеер из быстрого поиска (1.38). */
+export const openMiniPlayer = () => setMini(true);
 
 // ================= Обработчики =================
 
@@ -55,6 +60,7 @@ export function bindUi() {
   $('#btn-nav').onclick = toggleNav;
 
   // Поиск
+  $('#btn-pal').onclick = togglePalette;
   let st;
   $('#search').addEventListener('input', (e) => {
     clearTimeout(st);
@@ -122,10 +128,11 @@ export function bindUi() {
       const pls = meta.playlists.map((p) => `<button class="mi" data-m="pl:${esc(p.id)}">${I.playlist}<span class="grow">${esc(p.name)}</span></button>`).join('');
       showMenu(`<button class="mi" data-m="play">${I.play}Слушать альбом</button><button class="mi" data-m="next">${I.next}Играть следующим</button><button class="mi" data-m="queue">${I.queue}Добавить в очередь</button>
         <div class="submenu"><button class="mi">${I.playlist}<span class="grow">В плейлист</span>${I.right}</button><div class="menu"><button class="mi" data-m="pl-new">${I.plus}Новый плейлист</button>${pls}</div></div>
-        <div class="mi-sep"></div><button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="tags">${I.edit}Изменить альбом и обложку…</button>${a.tracks[0].ym ? '' : motionMenu(a.tracks[0], true)}`,
+        <div class="mi-sep"></div><button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="tags">${I.edit}Изменить альбом и обложку…</button>${a.tracks[0].ym ? '' : `${motionMenu(a.tracks[0], true)}<button class="mi" data-m="kar-prep">${I.mic}Подготовить для караоке</button>`}`,
       e.clientX, e.clientY, (cmd) => {
         if (cmd === 'pin') pinToSidebar('album', a.key, a.name);
         else if (cmd === 'tags') tagEditor(a.tracks, true);
+        else if (cmd === 'kar-prep') prepareKaraoke(a.tracks);
         else if (cmd.startsWith('mo-')) motionCmd(cmd, a.tracks[0]);
         else if (cmd === 'play') playTracks(a.tracks, 0);
         else if (cmd === 'next') playNext(paths);
@@ -155,7 +162,7 @@ export function bindUi() {
     const key = r.dataset.range;
     settings[key] = parseFloat(r.value);
     const lbl = $(`[data-range-v="${key}"]`, content);
-    const fmtR = { luxPower: (v) => Math.round(v * 100) + '%', inkPower: (v) => Math.round(v * 100) + '%', weatherPower: (v) => Math.round(v * 100) + '%', livePower: (v) => Math.round(v * 100) + '%', glow: (v) => Math.round(v * 100) + '%', glassAlpha: (v) => Math.round(v * 100) + '%', glassBlur: (v) => v + ' px', crossfade: (v) => (v ? v + ' с' : 'выкл'), partCount: (v) => Math.round(v * 100) + '%', beatSens: (v) => Math.round(v * 100) + '%', coverStrength: (v) => Math.round(v * 100) + '%', ringStrength: (v) => Math.round(v * 100) + '%' };
+    const fmtR = { audioVol2: (v) => Math.round(v * 100) + '%', audioShift2: (v) => `${v > 0 ? '+' : ''}${v} мс`, luxPower: (v) => Math.round(v * 100) + '%', inkPower: (v) => Math.round(v * 100) + '%', weatherPower: (v) => Math.round(v * 100) + '%', livePower: (v) => Math.round(v * 100) + '%', glow: (v) => Math.round(v * 100) + '%', glassAlpha: (v) => Math.round(v * 100) + '%', glassBlur: (v) => v + ' px', crossfade: (v) => (v ? v + ' с' : 'выкл'), partCount: (v) => Math.round(v * 100) + '%', beatSens: (v) => Math.round(v * 100) + '%', coverStrength: (v) => Math.round(v * 100) + '%', ringStrength: (v) => Math.round(v * 100) + '%' };
     if (lbl) lbl.textContent = fmtR[key] ? fmtR[key](settings[key]) : settings[key] + ' мс';
     afterSetting(key, false);
   });
@@ -394,6 +401,7 @@ export async function onContentClick(e) {
       }
       case 'rm-excl': settings.excluded.splice(+cmdEl.dataset.i, 1); saveSettings(); render($('#content').scrollTop); scan(); break;
       case 'open-eq': openEq(); break;
+      case 'kar-model': case 'kar-clear': karaokeCmd(cmd); break;
       case 'backup-save':
         flushNow();
         try { await (window.__glowFlush && window.__glowFlush()); if (await invoke('backup_save')) toast('Резервная копия сохранена'); } catch (e2) { toast(`Не удалось сохранить: ${e2}`); }
@@ -462,10 +470,13 @@ export function onKey(e) {
   const typing = e.target.matches('input, textarea, select');
   // Экран видео (1.26) — свои клавиши, пока не открыто меню или окно.
   if (!typing && $('#menu').classList.contains('hidden') && !topModal() && videoKey(e)) return;
+  // Быстрый поиск (1.38): из любого места, даже когда курсор в поле ввода.
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyK') { e.preventDefault(); togglePalette(); return; }
   if (e.key === 'Escape') {
     if (!$('#menu').classList.contains('hidden')) { hideMenu(); return; }
     const m = topModal();
     if (m) { m._close(); return; }
+    if (karaokeOpen()) { closeKaraoke(); return; }
     if (kinoOn()) { toggleKino(false); return; }
     if (S.nowOpen) { closeNow(); return; }
     if (S.mini) return;
@@ -490,6 +501,7 @@ export function onKey(e) {
     case 'KeyN': if (S.nowOpen) closeNow(); else if (curTrack()) openNow(); break;
     case 'KeyT': if (kinoOn()) toggleKino(false); else if (curTrack()) { if (!S.nowOpen) openNow(); toggleKino(true); } break;
     case 'KeyF': if (kinoOn()) kinoFs(); break;
+    case 'KeyK': setKaraoke(!karaokeOn(), true); break;
     case 'KeyV': if (curTrack()) openClip(curTrack()); break;
     case 'Enter': if (S.sel >= 0 && S.viewList[S.sel]) playTracks(S.viewList, S.sel); break;
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5':

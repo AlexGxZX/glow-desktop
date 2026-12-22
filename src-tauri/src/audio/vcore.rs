@@ -240,6 +240,7 @@ fn open() -> Result<(Arc<Mutex<VMixer>>, u32), String> {
         v.set_rate(m.rate);
         Arc::new(Mutex::new(v))
     };
+    super::yield_device();
     let stop = Arc::new(AtomicBool::new(false));
     let (tx, rx) = std::sync::mpsc::channel();
     let (m2, s2) = (mixer.clone(), stop.clone());

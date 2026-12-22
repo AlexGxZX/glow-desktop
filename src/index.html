@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="miniskins.css" />
   <link rel="stylesheet" href="visual.css" />
   <link rel="stylesheet" href="light.css" />
+  <link rel="stylesheet" href="sound.css" />
 </head>
 <body class="style-aura">
   <div id="bg-art" aria-hidden="true"></div>
@@ -29,6 +30,7 @@
       <div class="search">
         <span class="search-ico" data-icon="search"></span>
         <input id="search" type="text" placeholder="Поиск: трек, исполнитель, альбом" spellcheck="false" autocomplete="off" />
+        <button class="search-k" id="btn-pal" title="Быстрый поиск: треки, настройки и действия (Ctrl+K)">Ctrl K</button>
       </div>
       <div class="tb-fill" data-tauri-drag-region></div>
       <button class="tb-btn" id="btn-mini" title="Мини-плеер" data-icon="mini"></button>
@@ -80,6 +82,7 @@
       <div class="pb-right">
         <canvas class="pb-meter" id="pb-meter" width="240" height="64" title="Спектр и уровни L/R"></canvas>
         <button class="icon-btn" id="b-lyrics" data-icon="lyrics" title="Текст песни"></button>
+        <button class="icon-btn" id="b-karaoke" data-icon="mic" title="Караоке: голос отдельно от музыки (K)"></button>
         <button class="icon-btn" id="b-timer" data-icon="timer" title="Таймер сна"></button>
         <button class="icon-btn" id="b-eq" data-icon="eq" title="Эквалайзер и звук"></button>
         <button class="icon-btn" id="b-cast" data-icon="cast" title="Устройства: колонки, телевизор, телефон"></button>
@@ -98,6 +101,7 @@
       <button class="icon-btn" id="now-close" data-icon="down" title="Свернуть (Esc)"></button>
       <div class="now-src overline" id="now-src" data-tauri-drag-region></div>
       <button class="icon-btn" id="kino-fs" data-icon="fullscreen" title="Во весь экран (F)"></button>
+      <button class="icon-btn" id="now-karaoke" data-icon="mic" title="Караоке: голос отдельно от музыки (K)"></button>
       <button class="icon-btn" id="now-kino" data-icon="kino" title="Кинотекст (T)"></button>
       <button class="icon-btn" id="now-lyrics" data-icon="lyrics" title="Текст песни"></button>
       <button class="icon-btn" id="now-more" data-icon="more" title="Ещё"></button>

@@ -860,3 +860,82 @@ export function bend(t, n = 1.5) {
   const slope = (y(a + e) - y(a - e)) / (2 * e), i = Math.atan(slope), r = Math.asin(Math.sin(i) / n);
   return Math.tan(i - r) * (y(a) + 0.35);
 }
+
+// ================= Быстрый поиск Ctrl+K (1.38) =================
+
+const LAT = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RUS = 'йцукенгшщзхъфывапролджэячсмитьбюё';
+
+/** Та же строка, набранная в другой раскладке: «yfcnhjqrb» → «настройки», «сдуфт» → «clean». */
+export function swapLayout(s) {
+  const src = String(s || '').toLowerCase();
+  const ru = /[а-яё]/.test(src);
+  const [a, b] = ru ? [RUS, LAT] : [LAT, RUS];
+  return [...src].map((c) => { const i = a.indexOf(c); return i < 0 ? c : b[i]; }).join('');
+}
+
+/**
+ * Насколько строка подходит запросу: 0 — не подходит. Каждое слово запроса должно найтись
+ * в названии или в дополнительном тексте (исполнитель, пояснение); название важнее.
+ */
+export function findScore(words, title, extra = '') {
+  if (!words.length) return 0;
+  let sum = 0;
+  for (const w of words) {
+    const at = (s) => {
+      const i = s.indexOf(w);
+      if (i < 0) return 0;
+      if (i === 0) return s.length === w.length ? 1.3 : 1;
+      if (!/[\p{L}\p{N}]/u.test(s[i - 1]) || s.includes(' ' + w)) return 0.8;
+      return w.length > 2 ? 0.4 : 0.15;
+    };
+    const k = Math.max(at(title), at(extra) * 0.5);
+    if (!k) return 0;
+    sum += k;
+  }
+  // Запрос подряд, как набран, и короткие названия — выше.
+  const whole = words.join(' ');
+  return sum / words.length + (words.length > 1 && title.includes(whole) ? 0.4 : 0) + 0.15 * Math.min(1, whole.length / Math.max(1, title.length));
+}
+
+/** Куски строки, где нашлись слова запроса: [[начало, конец], …] без наложений. */
+export function findMarks(words, title) {
+  const r = [];
+  for (const w of words) { const i = title.indexOf(w); if (i >= 0 && w) r.push([i, i + w.length]); }
+  r.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const x of r) { const l = out[out.length - 1]; if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else out.push(x); }
+  return out;
+}
+
+/** Другие слова, по которым ищут действие или раздел (на экране не показываются). */
+export const FIND_WORDS = {
+  play: 'стоп play pause stop',
+  next: 'дальше вперёд next skip',
+  prev: 'назад back previous',
+  fav: 'лайк нравится like favorite',
+  shuffle: 'случайно shuffle random',
+  repeat: 'repeat loop',
+  all: 'случайный трек shuffle all random',
+  mute: 'без звука тишина mute',
+  kar: 'голос вокал минус минусовка karaoke vocal instrumental',
+  solo: 'акапелла вокал acapella vocals',
+  kino: 'текст песни lyrics',
+  lyrics: 'слова lyrics',
+  now: 'плеер обложка now playing',
+  queue: 'список queue',
+  eq: 'бас звук наушники autoeq equalizer bass',
+  s30: 'sleep timer',
+  eot: 'sleep timer',
+  s0: 'sleep timer off',
+  mini: 'маленькое окно mini',
+  nav: 'панель sidebar',
+  scan: 'обновить папки rescan',
+  folder: 'add folder',
+  reveal: 'проводник explorer',
+  update: 'версия update',
+  tour: 'помощь help tour',
+  settings: 'настройки settings',
+  style: 'стиль style тема',
+  playlist: 'плейлист playlist',
+  smart: 'подборка smart',
+};

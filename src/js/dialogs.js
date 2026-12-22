@@ -12,6 +12,7 @@ import { openCard } from './npcard.js';
 import { clipFor, openClip } from './video.js';
 import { dropMotion, motionOf, pickMotion } from './motion.js';
 import { pickOnlineCover } from './online.js';
+import { prepareKaraoke } from './karaoke.js';
 import { ymFind, ymSignedIn, ymTrackMenuCmd, ymTrackMenuItems } from './yandex.js';
 
 // ================= Меню =================
@@ -68,7 +69,7 @@ export function trackMenu(e, t, ctx = {}) {
     ${t.ym ? ymTrackMenuItems(t) : `${t._album ? `<button class="mi" data-m="album">${I.album}Перейти к альбому</button>` : ''}
     <button class="mi" data-m="artist">${I.artist}Перейти к исполнителю</button>
     ${settings.ymOn && ymSignedIn() ? `<button class="mi" data-m="ym-find">${I.ymwave}Найти в Яндекс Музыке</button>` : ''}`}
-    ${t.ym ? '' : `<button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>${t.missing ? '' : motionMenu(t)}`}
+    ${t.ym ? '' : `<button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>${t.missing ? '' : `${motionMenu(t)}<button class="mi" data-m="kar-prep">${I.mic}Подготовить для караоке</button>`}`}
     <button class="mi" data-m="lyrics">${I.lyrics}Текст песни…</button>
     ${t.missing ? '' : `<button class="mi" data-m="card">${I.postcard}Карточка для сторис…</button>`}
     ${clipFor(t) ? `<button class="mi" data-m="clip">${I.clip}Смотреть клип</button>` : ''}
@@ -92,6 +93,7 @@ export function trackMenu(e, t, ctx = {}) {
     else if (cmd === 'artist') go('artist', t.artist || UNKNOWN_ARTIST);
     else if (cmd === 'lyrics') lyricsEditor(t);
     else if (cmd === 'card') openCard(t);
+    else if (cmd === 'kar-prep') prepareKaraoke([t]);
     else if (cmd.startsWith('mo-')) motionCmd(cmd, t);
     else if (cmd === 'tags') tagEditor([t]);
     else if (cmd === 'info') fileInfo(t);

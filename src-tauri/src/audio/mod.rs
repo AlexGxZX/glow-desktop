@@ -18,16 +18,22 @@ pub mod bpmkey;
 mod decode;
 mod dsd;
 mod dsp;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod exclusive;
 mod ffmpeg;
 pub mod hearing;
 #[cfg(windows)]
 mod mf;
 mod pipeline;
+pub mod second;
+mod sinc;
+pub mod stems;
 pub mod vcore;
 mod vis;
 mod wave;
 pub mod wavout;
 
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
@@ -52,6 +58,8 @@ struct Chunk {
     lead: u64,
     /// Скорость, с которой сделан кусок (1.27): кадр устройства = `tempo` кадров трека.
     tempo: f64,
+    /// Голос тех же кадров (караоке, 1.38), если он уже посчитан.
+    voc: Option<Vec<f32>>,
 }
 
 #[derive(Default)]
@@ -89,6 +97,19 @@ fn send(tx: &SyncSender<Chunk>, ctl: &Ctl, mut c: Chunk) -> bool {
     }
 }
 
+/// Голос к куску, который отдаёт обрезка тишины: столько же кадров с того же места.
+fn beside(q: &mut VecDeque<f32>, lead: u64, len: usize, sung: bool) -> Option<Vec<f32>> {
+    let skip = (lead as usize * 2).min(q.len());
+    q.drain(..skip);
+    let n = len.min(q.len());
+    let mut v: Vec<f32> = q.drain(..n).collect();
+    if !sung {
+        return None;
+    }
+    v.resize(len, 0.0);
+    Some(v)
+}
+
 fn decode_loop(
     path: String,
     dev_rate: u32,
@@ -115,6 +136,11 @@ fn decode_loop(
     }));
     let mut rs = Rs::new(sr, dev_rate);
     let mut stretch = Stretch::new(dev_rate);
+    // Караоке (1.38): голос идёт рядом с треком через такой же ресемплер — кадр в кадр.
+    let mut vrs = Rs::new(sr, dev_rate);
+    let mut stem = stems::Reader::new(&path, sr);
+    let mut vq: VecDeque<f32> = VecDeque::new();
+    let mut src_at = 0u64;
     let mut gen = 0u32;
     let mut eof = false;
     let from_start = ctl.seek.lock().unwrap().is_none();
@@ -131,8 +157,11 @@ fn decode_loop(
         }
         let req = ctl.seek.lock().unwrap().take();
         if let Some((secs, g)) = req {
-            let _ = src.seek((secs.max(0.0) * sr as f64) as u64);
+            src_at = (secs.max(0.0) * sr as f64) as u64;
+            let _ = src.seek(src_at);
             rs.reset();
+            vrs.reset();
+            vq.clear();
             stretch.reset();
             gen = g;
             eof = false;
@@ -164,8 +193,19 @@ fn decode_loop(
                     src.channels(),
                     keep && decode::DIALOG.load(Ordering::Relaxed),
                 );
+                let voc = if keep {
+                    None
+                } else {
+                    stem.block(src_at, st.len() / 2)
+                };
+                src_at += (st.len() / 2) as u64;
+                let sung = voc.is_some();
+                if !keep {
+                    vq.extend(vrs.process(&voc.unwrap_or_else(|| vec![0.0; st.len()])));
+                }
                 let out = trim.feed(stretch.process(&rs.process(&st)), dev_rate);
                 let lead = std::mem::take(&mut trim.skipped);
+                let voc = beside(&mut vq, lead, out.len(), sung);
                 if (!out.is_empty() || lead > 0)
                     && !send(
                         &tx,
@@ -176,6 +216,7 @@ fn decode_loop(
                             end: false,
                             lead,
                             tempo,
+                            voc,
                         },
                     )
                 {
@@ -188,8 +229,13 @@ fn decode_loop(
                 }
                 let mut tail = stretch.process(&rs.flush());
                 tail.extend(stretch.flush());
+                if !keep {
+                    vq.extend(vrs.flush());
+                }
+                let sung = !keep && stem.block(src_at.saturating_sub(1), 1).is_some();
                 let tail = trim.feed(tail, dev_rate);
                 let lead = std::mem::take(&mut trim.skipped);
+                let voc = beside(&mut vq, lead, tail.len(), sung);
                 if (!tail.is_empty() || lead > 0)
                     && !send(
                         &tx,
@@ -200,6 +246,7 @@ fn decode_loop(
                             end: false,
                             lead,
                             tempo,
+                            voc,
                         },
                     )
                 {
@@ -208,6 +255,7 @@ fn decode_loop(
                 // Тишину в конце файла выбрасываем.
                 if (!TRIM.load(Ordering::Relaxed) || keep) && !trim.held.is_empty() {
                     let h = std::mem::take(&mut trim.held);
+                    let voc = beside(&mut vq, 0, h.len(), sung);
                     if !send(
                         &tx,
                         &ctl,
@@ -217,6 +265,7 @@ fn decode_loop(
                             end: false,
                             lead: 0,
                             tempo,
+                            voc,
                         },
                     ) {
                         return;
@@ -232,6 +281,7 @@ fn decode_loop(
                         end: true,
                         lead: 0,
                         tempo,
+                        voc: None,
                     },
                 ) {
                     return;
@@ -249,6 +299,9 @@ struct Voice {
     rx: Receiver<Chunk>,
     ctl: Arc<Ctl>,
     buf: Vec<f32>,
+    voc: Option<Vec<f32>>,
+    /// Караоке; у звука видео его нет.
+    fader: Option<stems::Fader>,
     at: usize,
     gen: u32,
     /// Сколько кадров трека (в частоте устройства) уже сыграно; с 1.27 дробное — скорость.
@@ -282,6 +335,7 @@ impl Voice {
         }
         let (otx, orx) = mpsc::channel();
         let c2 = ctl.clone();
+        let fader = (!crate::video::is_video_str(&path)).then(|| stems::Fader::new(dev_rate));
         thread::Builder::new()
             .name("glow-decode".into())
             .spawn(move || decode_loop(path, dev_rate, tx, c2, otx))
@@ -295,6 +349,8 @@ impl Voice {
                 rx,
                 ctl,
                 buf: Vec::new(),
+                voc: None,
+                fader,
                 at: 0,
                 gen: 0,
                 played: 0.0,
@@ -316,6 +372,7 @@ impl Voice {
         self.gen = self.gen.wrapping_add(1);
         *self.ctl.seek.lock().unwrap() = Some((secs, self.gen));
         self.buf.clear();
+        self.voc = None;
         self.at = 0;
         self.ended = false;
         self.played = 0.0;
@@ -344,6 +401,7 @@ impl Voice {
                         self.played += c.lead as f64 * c.tempo;
                         self.tempo = c.tempo;
                         self.buf = c.data;
+                        self.voc = c.voc;
                         self.at = 0;
                     }
                     Err(mpsc::TryRecvError::Empty) => break,
@@ -357,8 +415,14 @@ impl Voice {
             let n = ((self.buf.len() - self.at) / 2).min(frames - w);
             let g = self.gain;
             let src = &self.buf[self.at..self.at + n * 2];
-            for (o, s) in out[w * 2..w * 2 + n * 2].iter_mut().zip(src) {
-                *o = s * g;
+            let out = &mut out[w * 2..w * 2 + n * 2];
+            out.copy_from_slice(src);
+            if let Some(f) = self.fader.as_mut() {
+                let voc = self.voc.as_ref().map(|v| &v[self.at..self.at + n * 2]);
+                f.run(out, voc);
+            }
+            if g != 1.0 {
+                out.iter_mut().for_each(|o| *o *= g);
             }
             self.at += n * 2;
             w += n;
@@ -405,6 +469,8 @@ struct Mixer {
     tap: Vec<f32>,
     tap_at: usize,
     tmp: Vec<f32>,
+    /// Задержка основного устройства, пока играет второе (1.38): звучат вместе.
+    late: VecDeque<f32>,
     ev: mpsc::Sender<Ev>,
 }
 
@@ -432,6 +498,7 @@ impl Mixer {
             tap: vec![0.0; TAP * 2],
             tap_at: 0,
             tmp: Vec::new(),
+            late: VecDeque::new(),
             ev,
         };
         m.set_rate(48000);
@@ -486,9 +553,30 @@ impl Mixer {
     }
 
     fn render(&mut self, out: &mut [f32]) {
+        let second = second::on();
+        self.mix(out, second);
+        let d = second::main_delay(self.rate) * 2;
+        if d > 0 || !self.late.is_empty() {
+            self.late.extend(out.iter());
+            // Задержка только что включилась — первые миллисекунды тишины.
+            while self.late.len() < d + out.len() {
+                self.late.push_front(0.0);
+            }
+            let extra = self.late.len() - d - out.len();
+            self.late.drain(..extra);
+            for o in out.iter_mut() {
+                *o = self.late.pop_front().unwrap_or(0.0);
+            }
+        }
+    }
+
+    fn mix(&mut self, out: &mut [f32], second: bool) {
         out.iter_mut().for_each(|v| *v = 0.0);
         if !self.playing() {
             self.tap.iter_mut().for_each(|v| *v = 0.0);
+            if second {
+                second::push(out, self.rate, self.muted);
+            }
             return;
         }
         self.maybe_crossfade();
@@ -543,10 +631,25 @@ impl Mixer {
             self.tap_at = (self.tap_at + 1) % TAP;
         }
         self.dsp.process(out);
+        if second {
+            // Второе устройство — со своей громкостью, но с тем же плавным затиханием.
+            match self.fade {
+                Some((left, total)) => {
+                    let g = left as f32 / total.max(1) as f32;
+                    let v: Vec<f32> = out.iter().map(|x| x * g).collect();
+                    second::push(&v, self.rate, self.muted);
+                }
+                None => second::push(out, self.rate, self.muted),
+            }
+        }
         let target = if self.muted { 0.0 } else { self.volume };
         let k = self.vol_k;
         for f in out.chunks_exact_mut(2) {
             self.vol_now = target + k * (self.vol_now - target);
+            // Ровно 100 % — без умножения на 0,99999: биты файла остаются как есть (1.38).
+            if (self.vol_now - target).abs() < 1e-5 {
+                self.vol_now = target;
+            }
             let mut g = self.vol_now;
             if let Some((left, total)) = self.fade.as_mut() {
                 g *= *left as f32 / (*total).max(1) as f32;
@@ -577,7 +680,12 @@ impl Mixer {
 // ---------------- Устройство вывода ----------------
 
 enum HostCmd {
-    Open(String, mpsc::Sender<Result<DeviceInfo, String>>),
+    /// Имя устройства, желаемая частота (для эксклюзивного режима; 0 — как сейчас).
+    Open(String, u32, mpsc::Sender<Result<DeviceInfo, String>>),
+    /// Отпустить устройство, занятое эксклюзивно (открывают видео).
+    Park(mpsc::Sender<()>),
+    /// Музыка снова играет — вернуть устройство.
+    Resume,
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -586,6 +694,10 @@ pub struct DeviceInfo {
     rate: u32,
     channels: u16,
     lost: bool,
+    /// Эксклюзивный режим (1.38): включился ли, сколько бит и почему нет.
+    exclusive: bool,
+    bits: u16,
+    note: String,
 }
 
 struct Engine {
@@ -677,6 +789,105 @@ fn find_device(host: &cpal::Host, name: &str) -> Option<cpal::Device> {
     host.default_output_device()
 }
 
+/// Эксклюзивный режим WASAPI (настройка).
+static EXCLUSIVE: AtomicBool = AtomicBool::new(false);
+/// Устройство отпущено на паузе.
+static PARKED: AtomicBool = AtomicBool::new(false);
+/// Частоты, которые устройство умеет в эксклюзивном режиме; пусто — режим общий.
+static RATES: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+enum Out {
+    Shared(#[allow(dead_code)] cpal::Stream),
+    #[cfg(windows)]
+    Exclusive(#[allow(dead_code)] exclusive::win::Stream),
+}
+
+impl Out {
+    fn exclusive(&self) -> bool {
+        !matches!(self, Out::Shared(_))
+    }
+}
+
+/// Частота, на которой эксклюзивный режим играл бы трек `rate`; None — режим общий.
+fn wanted_rate(rate: u32) -> Option<u32> {
+    exclusive::best_rate(&RATES.lock().unwrap(), rate)
+}
+
+/// Устройство отпущено, а музыка заиграла.
+fn unpark() {
+    if PARKED.swap(false, Ordering::Relaxed) {
+        if let Some(e) = ENGINE.get() {
+            let _ = e.host.lock().unwrap().send(HostCmd::Resume);
+        }
+    }
+}
+
+/// Открывают видео: эксклюзивный режим не пустил бы его звук.
+fn yield_device() {
+    if RATES.lock().unwrap().is_empty() {
+        return;
+    }
+    if let Some(e) = ENGINE.get() {
+        let (tx, rx) = mpsc::channel();
+        let _ = e.host.lock().unwrap().send(HostCmd::Park(tx));
+        let _ = rx.recv_timeout(Duration::from_secs(3));
+    }
+}
+
+/// Эксклюзивно, если включено и устройство согласно; иначе — общий режим с причиной.
+fn build_out(
+    name: &str,
+    want: u32,
+    mixer: &Arc<Mutex<Mixer>>,
+    lost: &Arc<AtomicBool>,
+) -> Result<(Out, DeviceInfo), String> {
+    RATES.lock().unwrap().clear();
+    #[allow(unused_mut)]
+    let mut note = String::new();
+    if EXCLUSIVE.load(Ordering::Relaxed) {
+        #[cfg(windows)]
+        {
+            let want = if want > 0 {
+                want
+            } else {
+                mixer.lock().unwrap().rate
+            };
+            let set = |rate| {
+                let mut m = mixer.lock().unwrap();
+                if m.rate != rate {
+                    m.cur = None;
+                    m.next = None;
+                    m.xf = None;
+                    m.set_rate(rate);
+                }
+            };
+            match exclusive::open(name, want, mixer, lost, set) {
+                Ok(o) => {
+                    *RATES.lock().unwrap() = o.rates;
+                    let info = DeviceInfo {
+                        name: o.name,
+                        rate: o.rate,
+                        channels: o.channels,
+                        exclusive: true,
+                        bits: o.bits,
+                        ..Default::default()
+                    };
+                    return Ok((Out::Exclusive(o.stream), info));
+                }
+                Err(e) => note = e,
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = want;
+            note = "только в Windows".into();
+        }
+    }
+    let (s, mut info) = build_stream(name, mixer, lost)?;
+    info.note = note;
+    Ok((Out::Shared(s), info))
+}
+
 fn build_stream(
     name: &str,
     mixer: &Arc<Mutex<Mixer>>,
@@ -748,34 +959,77 @@ fn build_stream(
         name: dev.name().unwrap_or_default(),
         rate,
         channels: ch as u16,
-        lost: false,
+        ..Default::default()
     };
     Ok((stream, info))
 }
 
 fn host_loop(rx: Receiver<HostCmd>, mixer: Arc<Mutex<Mixer>>, lost: Arc<AtomicBool>) {
-    let mut stream: Option<cpal::Stream> = None;
+    let mut stream: Option<Out> = None;
     let mut want = String::new();
+    // Сколько тиков подряд (по 0,5 с) музыка на паузе.
+    let mut quiet = 0;
     loop {
         match rx.recv_timeout(Duration::from_millis(500)) {
-            Ok(HostCmd::Open(name, reply)) => {
-                stream = None;
+            Ok(HostCmd::Open(name, rate, reply)) => {
+                drop(stream.take());
                 want = name;
+                quiet = 0;
+                PARKED.store(false, Ordering::Relaxed);
                 lost.store(false, Ordering::Relaxed);
-                let r = build_stream(&want, &mixer, &lost).map(|(s, info)| {
+                let r = build_out(&want, rate, &mixer, &lost).map(|(s, info)| {
                     stream = Some(s);
                     info
                 });
                 let _ = reply.send(r);
             }
+            Ok(HostCmd::Park(reply)) => {
+                if stream.as_ref().map_or(false, |s| s.exclusive()) {
+                    stream = None;
+                    PARKED.store(true, Ordering::Relaxed);
+                }
+                let _ = reply.send(());
+            }
+            Ok(HostCmd::Resume) => {
+                quiet = 0;
+                if stream.is_none() {
+                    match build_out(&want, 0, &mixer, &lost) {
+                        Ok((s, info)) => {
+                            // Частота сменилась или устройство занято (открылось общим) —
+                            // голос сброшен, интерфейс загрузит трек с того же места.
+                            let reload = mixer.lock().unwrap().cur.is_none();
+                            stream = Some(s);
+                            emit(if reload { "audio-device" } else { "audio-out" }, info);
+                        }
+                        Err(e) => {
+                            eprintln!("glow audio resume: {e}");
+                            PARKED.store(true, Ordering::Relaxed);
+                        }
+                    }
+                }
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 // Устройство пропало (наушники выдернули) — открываем снова, по умолчанию.
                 if stream.is_some() && lost.swap(false, Ordering::Relaxed) {
-                    stream = None;
-                    if let Ok((s, mut info)) = build_stream(&want, &mixer, &lost) {
+                    drop(stream.take());
+                    if let Ok((s, mut info)) = build_out(&want, 0, &mixer, &lost) {
+                        // Интерфейс загрузит трек заново в любом случае.
+                        mixer.lock().unwrap().cur = None;
                         stream = Some(s);
                         info.lost = true;
                         emit("audio-device", info);
+                    }
+                }
+                // Пауза дольше 5 с — отпускаем устройство, чтобы зазвучали другие программы.
+                if stream.as_ref().map_or(false, |s| s.exclusive()) {
+                    let m = mixer.lock().unwrap();
+                    quiet = if m.playing() { 0 } else { quiet + 1 };
+                    if quiet >= 10 {
+                        // Под замком микшера: «играть» придёт уже после отметки.
+                        PARKED.store(true, Ordering::Relaxed);
+                        drop(m);
+                        stream = None;
+                        quiet = 0;
                     }
                 }
             }
@@ -794,12 +1048,16 @@ fn device_name() -> String {
 fn open_device(name: &str) -> Result<DeviceInfo, String> {
     *DEVICE.lock().unwrap() = name.to_string();
     vcore::reopen();
+    open_at(name, 0)
+}
+
+fn open_at(name: &str, rate: u32) -> Result<DeviceInfo, String> {
     let (tx, rx) = mpsc::channel();
     engine()
         .host
         .lock()
         .unwrap()
-        .send(HostCmd::Open(name.to_string(), tx))
+        .send(HostCmd::Open(name.to_string(), rate, tx))
         .map_err(|e| e.to_string())?;
     rx.recv_timeout(Duration::from_secs(10))
         .map_err(|_| "устройство не ответило".to_string())?
@@ -874,6 +1132,11 @@ pub fn quick(action: &str) -> Option<String> {
         _ => return None,
     };
     let _ = m.ev.send(Ev::State);
+    let play = !m.paused;
+    drop(m);
+    if play {
+        unpark();
+    }
     Some(did)
 }
 
@@ -912,7 +1175,8 @@ pub async fn audio_devices() -> Devices {
 
 /// Открыть устройство ('' — системное по умолчанию). Текущий трек после этого надо загрузить заново.
 #[tauri::command]
-pub async fn audio_open(device: String) -> Result<DeviceInfo, String> {
+pub async fn audio_open(device: String, exclusive: Option<bool>) -> Result<DeviceInfo, String> {
+    EXCLUSIVE.store(exclusive.unwrap_or(false), Ordering::Relaxed);
     tauri::async_runtime::spawn_blocking(move || open_device(&device))
         .await
         .map_err(|e| e.to_string())?
@@ -932,7 +1196,13 @@ pub async fn audio_load(
     duration: Option<f64>,
 ) -> Result<Info, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (mut v, info) = Voice::spawn(id, path, start, gain, rate_now())?;
+        let (mut v, info) = Voice::spawn(id, path.clone(), start, gain, rate_now())?;
+        // Эксклюзивный режим (1.38): частота устройства — как у трека.
+        if let Some(r) = wanted_rate(info.rate).filter(|r| *r != rate_now()) {
+            let dev = open_at(&device_name(), r)?;
+            emit("audio-out", dev);
+            v = Voice::spawn(id, path, start, gain, rate_now())?.0;
+        }
         // Длина из медиатеки, если сам файл её не сообщает (MP3 без заголовка Xing) — нужна кроссфейду.
         if v.duration <= 0.0 {
             v.duration = duration.unwrap_or(0.0);
@@ -947,6 +1217,10 @@ pub async fn audio_load(
         m.paused = !play;
         let _ = m.ev.send(Ev::State);
         OWNER.store(true, Ordering::Relaxed);
+        drop(m);
+        if play {
+            unpark();
+        }
         Ok(info)
     })
     .await
@@ -972,6 +1246,10 @@ pub async fn audio_prepare(
             return Ok(None);
         }
         let (mut v, info) = Voice::spawn(id, path, 0.0, gain, rate_now())?;
+        if wanted_rate(info.rate).map_or(false, |r| r != rate_now()) {
+            // Другая частота — устройство надо переоткрыть, без паузы не выйдет.
+            return Err("rate".into());
+        }
         if v.duration <= 0.0 {
             v.duration = duration.unwrap_or(0.0);
         }
@@ -996,6 +1274,8 @@ pub fn audio_play() {
     m.paused = false;
     m.fade = None;
     let _ = m.ev.send(Ev::State);
+    drop(m);
+    unpark();
 }
 
 #[tauri::command]
@@ -1248,5 +1528,89 @@ pub fn pcm_mono(
         if done {
             return Ok(());
         }
+    }
+}
+
+#[cfg(test)]
+mod karaoke_tests {
+    use super::*;
+
+    fn wav(path: &Path, rate: u32, secs: f32) {
+        let n = (rate as f32 * secs) as u32;
+        let mut b = Vec::new();
+        b.extend(b"RIFF");
+        b.extend((36 + n * 4).to_le_bytes());
+        b.extend(b"WAVEfmt ");
+        b.extend(16u32.to_le_bytes());
+        b.extend(1u16.to_le_bytes());
+        b.extend(2u16.to_le_bytes());
+        b.extend(rate.to_le_bytes());
+        b.extend((rate * 4).to_le_bytes());
+        b.extend(4u16.to_le_bytes());
+        b.extend(16u16.to_le_bytes());
+        b.extend(b"data");
+        b.extend((n * 4).to_le_bytes());
+        for i in 0..n {
+            // f64: в f32 фаза к концу файла шумит, и этот шум выше 22 кГц голос не повторит.
+            let t = i as f64 / rate as f64;
+            // Полсекунды тишины в начале: обрезка тишины не должна сдвинуть голос.
+            let on = ((t - 0.5) * 20.0).clamp(0.0, 1.0) * 0.4;
+            let l = ((t * 523.0 * std::f64::consts::TAU).sin() + (t * 6100.0 * std::f64::consts::TAU).sin()) * on;
+            let r = ((t * 311.0 * std::f64::consts::TAU).sin() + (t * 9000.0 * std::f64::consts::TAU).sin()) * on;
+            b.extend(((l * 32000.0) as i16).to_le_bytes());
+            b.extend(((r * 32000.0) as i16).to_le_bytes());
+        }
+        std::fs::write(path, b).unwrap();
+    }
+
+    fn play(path: &str, dev: u32, start: f64, secs: f64) -> Vec<f32> {
+        let (mut v, _) = Voice::spawn(1, path.into(), start, 1.0, dev).unwrap();
+        let mut out = vec![0f32; (dev as f64 * secs) as usize * 2];
+        let mut at = 0;
+        let t = std::time::Instant::now();
+        while at < out.len() && !v.ended && t.elapsed().as_secs() < 20 {
+            let end = (at + 960).min(out.len());
+            let w = v.pull(&mut out[at..end]);
+            at += w * 2;
+            if w == 0 {
+                thread::sleep(Duration::from_millis(1));
+            }
+        }
+        out.truncate(at);
+        out
+    }
+
+    /// «Голос» равен всему треку: музыка = трек − голос = тишина. Любой сдвиг хоть на сэмпл
+    /// (частота, перемотка, обрезка тишины) дал бы звук.
+    #[test]
+    fn voice_is_subtracted_sample_exact() {
+        let peak = |v: &[f32]| v.iter().fold(0f32, |m, x| m.max(x.abs()));
+        TRIM.store(true, Ordering::Relaxed);
+        for rate in [44_100u32, 48_000, 96_000] {
+            let p = std::env::temp_dir().join(format!("glow-kt-{}-{rate}.wav", std::process::id()));
+            wav(&p, rate, 9.0);
+            let path = p.to_string_lossy().into_owned();
+            stems::tests::set(None, 1.0, 1.0);
+            let plain = play(&path, 48_000, 0.0, 4.0);
+            assert!(peak(&plain) > 0.5);
+            stems::tests::fake(&path);
+            // Голос 100 % — исходный трек без единого изменённого бита.
+            stems::tests::set(Some(true), 1.0, 1.0);
+            assert!(play(&path, 48_000, 0.0, 4.0) == plain, "{rate}: 100 %");
+            stems::tests::set(Some(true), 1.0, 0.0);
+            for (dev, start) in [(48_000, 0.0), (44_100, 0.0), (48_000, 5.123), (rate, 2.0)] {
+                let v = play(&path, dev, start, 3.0);
+                assert!(v.len() > 48_000);
+                assert!(peak(&v) < 1e-3, "{rate}->{dev} с {start}: {}", peak(&v));
+            }
+            // Только голос.
+            stems::tests::set(Some(true), 0.0, 1.0);
+            let solo = play(&path, 48_000, 0.0, 4.0);
+            let d = solo.iter().zip(&plain).fold(0f32, |m, (a, b)| m.max((a - b).abs()));
+            assert!(d < 3e-3, "{rate}: solo {d}");
+            let _ = std::fs::remove_file(&p);
+        }
+        stems::tests::set(Some(false), 1.0, 1.0);
+        TRIM.store(false, Ordering::Relaxed);
     }
 }

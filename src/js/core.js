@@ -41,6 +41,8 @@ export class CoreEngine extends EventTarget {
     this.useRust = true; // настройка «Звуковое ядро»
     this.mode = 'rust'; // кто играет текущий трек: 'rust' или 'web'
     this.device = '';
+    this.exclusive = false; // WASAPI без микшера Windows (1.38)
+    this.second = null; // второе устройство: { device, volume, shift } (1.38)
     this.trimSilence = false;
     this.mono = false;
     this.crossfeed = 0; // 0 — выкл, 1…3 — сила
@@ -80,6 +82,7 @@ export class CoreEngine extends EventTarget {
       TAURI.event.listen('audio-ended', (e) => this._onEnded(e.payload || {}));
       TAURI.event.listen('audio-state', () => this.dispatchEvent(new Event('statechange')));
       TAURI.event.listen('audio-device', () => this._reload());
+      TAURI.event.listen('audio-out', (e) => this._out(e.payload)); // частота устройства пошла за треком
     }
   }
 
@@ -144,10 +147,10 @@ export class CoreEngine extends EventTarget {
   _ensure(force = false) {
     if (!this._ok || (!this.useRust && !force)) return Promise.resolve(false);
     if (!this._open) {
-      this._open = this._cmd('audio_open', { device: this.device })
+      this._open = this._cmd('audio_open', { device: this.device, exclusive: this.exclusive })
         .then((info) => {
           if (!info || typeof info !== 'object') { this._ok = false; return false; }
-          this.deviceInfo = info;
+          this._out(info);
           this._sendAll();
           return true;
         })
@@ -156,7 +159,15 @@ export class CoreEngine extends EventTarget {
     return this._open;
   }
 
+  /** Как открыто устройство: частота, биты, эксклюзивно ли. Интерфейс узнаёт событием «out». */
+  _out(info) {
+    if (!info || typeof info !== 'object') return;
+    this.deviceInfo = info;
+    this.dispatchEvent(new CustomEvent('out', { detail: info }));
+  }
+
   _sendAll() {
+    if (this.second && this.second.device) this._cmd('audio_second', this.second).catch(() => {});
     const p = this._pending || {};
     this._cmd('audio_set', { p: {
       volume: this.muted ? 0 : this.volume * this.volume, muted: this.muted, crossfade: this._crossfade, looping: this.loop,
@@ -348,11 +359,27 @@ export class CoreEngine extends EventTarget {
   async setDevice(name) {
     this.device = name || '';
     if (!this._open) return null;
-    const info = await this._cmd('audio_open', { device: this.device });
-    this.deviceInfo = info;
+    const info = await this._cmd('audio_open', { device: this.device, exclusive: this.exclusive });
+    this._out(info);
     this._sendAll();
     this._reload();
     return info;
+  }
+
+  /** Эксклюзивный режим: Glow открывает устройство один, частота — как у трека (1.38). */
+  setExclusive(on) {
+    if (this.exclusive === !!on) return Promise.resolve(null);
+    this.exclusive = !!on;
+    return this.setDevice(this.device);
+  }
+
+  /** Второе устройство (1.38): имя ('' — выключить), громкость 0…1, сдвиг в мс. */
+  setSecond(device, volume, shift) {
+    const p = { device: device || '', volume, shift }, was = this.second || { device: '' };
+    this.second = p;
+    if (!this._open || (was.device === p.device && was.volume === p.volume && was.shift === p.shift)) return;
+    // Имя шлём, только когда оно сменилось: иначе устройство открывалось бы заново от движения ползунка.
+    this._cmd('audio_second', { volume, shift, ...(was.device === p.device ? {} : { device: p.device }) }).catch(() => {});
   }
 
   async devices() {

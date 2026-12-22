@@ -82,6 +82,13 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          cache-directories: 'C:\t'
+
+      # 1.38: ONNX Runtime (караоке) и Vulkan (автосубтитры на видеокарте).
+      # Всё, что нужно к следующим версиям, добавляется в сам скрипт.
+      - name: Библиотеки для Glow
+        shell: bash
+        run: bash scripts/release-win.sh
 
       - name: Зависимости
         run: npm install
@@ -123,4 +130,4 @@ jobs:
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false
-          args: --config src-tauri/tauri.release.conf.json
+          args: --config src-tauri/tauri.release.conf.json --features gpu-asr

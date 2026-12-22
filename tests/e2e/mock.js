@@ -115,6 +115,22 @@
           const l = (k) => [{ ip: '192.168.1.5', url: `http://192.168.1.5:47632/#${k}`, qr }, { ip: '10.0.0.2', url: `http://10.0.0.2:47632/#${k}`, qr }];
           return { ...w, port: 47632, error: '', links: w.remote ? l('k=1') : [], guests: w.party ? l('g=1') : [] };
         }
+        // 1.38: караоке — модель «скачивается» по шагам, голос «отделяется» по запросу теста.
+        if (cmd === 'karaoke_status') return { have: !!sessionStorage.getItem('karModel'), mb: 913, part: 0, downloading: false, runtime: true, gpu_bad: false, cache_mb: 0, cached: 0 };
+        if (cmd === 'karaoke_download') {
+          for (const d of [0.2, 0.6, 1]) { window.__glowEmit('karaoke-download', { done: 913e6 * d, total: 913e6, check: d === 1 }); await new Promise((r) => setTimeout(r, 60)); }
+          sessionStorage.setItem('karModel', '1');
+          return null;
+        }
+        if (cmd === 'karaoke_set') { Object.assign(window.__glowKar ||= {}, args.p); return null; }
+        if (cmd === 'karaoke_want') { (window.__glowWant ||= []).push(args); return args.later.length; }
+        if (cmd === 'audio_second') { window.__glowSecond = { ...window.__glowSecond, ...args }; return null; }
+        // Ядро отвечает, только если тест его включил: остальные проверяют браузерный движок.
+        if (sessionStorage.getItem('core')) {
+          if (cmd === 'audio_open') { window.__glowOpen = args; return { name: args.device || 'Динамики', rate: 44100, channels: 2, lost: false, exclusive: !!args.exclusive, bits: 24, note: '' }; }
+          if (cmd === 'audio_load') { window.__glowT = args.id; return { duration: 12, rate: 44100 }; }
+          if (cmd === 'audio_devices') return { list: ['Динамики', 'Наушники'], default: 'Динамики' };
+        }
         if (cmd === 'cast_discover') return [{ id: 'c1', name: 'Колонка в зале', kind: 'cast', model: 'Nest Audio' }, { id: 'd1', name: 'Телевизор', kind: 'dlna', model: 'X90' }];
         if (cmd === 'cast_connect') return { volume: 0.4 };
         if (cmd === 'cast_load') { window.__glowCast = args.load; const n = args.load.n; setTimeout(() => window.__glowEmit('cast-status', { n, state: 'playing', t: args.load.start, volume: 0.4 }), 30); return null; }

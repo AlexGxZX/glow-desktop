@@ -1,0 +1,3 @@
+# Скрипты для сборки всегда с переводами строк Linux, даже на машине с Windows.
+*.sh text eol=lf
+*.onnx binary

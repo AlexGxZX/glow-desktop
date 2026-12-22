@@ -7,7 +7,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -35,6 +35,8 @@ static DOWNLOADING: AtomicU32 = AtomicU32::new(0);
 static POS: AtomicU64 = AtomicU64::new(0);
 /// Загруженная модель (путь, контекст) — повторно не грузим.
 static CTX: Mutex<Option<(String, WhisperContext)>> = Mutex::new(None);
+/// 1.38: видеокарта подвела (мало памяти, старый драйвер) — до перезапуска считаем на процессоре.
+static GPU_BAD: AtomicBool = AtomicBool::new(false);
 /// Окно Glow — для событий «asr-step» (1.30.1).
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
@@ -132,7 +134,7 @@ pub fn asr_delete(app: AppHandle, id: String) -> Result<(), String> {
     let file = model_file(&id).ok_or("нет такой модели")?;
     let p = models_dir(&app).join(file);
     if let Ok(mut c) = CTX.lock() {
-        if c.as_ref().map_or(false, |(k, _)| *k == p.to_string_lossy()) {
+        if c.as_ref().map_or(false, |(k, _)| k.ends_with(&*p.to_string_lossy())) {
             *c = None;
         }
     }
@@ -181,6 +183,47 @@ unsafe extern "C" fn abort_cb(data: *mut std::ffi::c_void) -> bool {
     GEN.load(Ordering::SeqCst) != data as usize as u32
 }
 
+/// Видеокарта для распознавания (1.38, Vulkan): название или None — считаем на процессоре.
+#[cfg(feature = "gpu-asr")]
+fn gpu_name() -> Option<String> {
+    static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        // Без драйвера Vulkan список пуст; llvmpipe и подобные — это процессор под видом карты.
+        let d = whisper_rs::vulkan::list_devices().into_iter().next()?;
+        let n = d.name.to_lowercase();
+        let soft = ["llvmpipe", "swiftshader", "basic render"];
+        if soft.iter().any(|s| n.contains(s)) && std::env::var("GLOW_ASR_ANY_GPU").is_err() {
+            return None;
+        }
+        Some(d.name)
+    })
+    .clone()
+}
+
+#[cfg(not(feature = "gpu-asr"))]
+fn gpu_name() -> Option<String> {
+    None
+}
+
+/// Чем распознаём: название видеокарты ('' — процессор). Для настроек.
+#[tauri::command]
+pub async fn asr_gpu() -> String {
+    tauri::async_runtime::spawn_blocking(|| {
+        if GPU_BAD.load(Ordering::Relaxed) {
+            return String::new();
+        }
+        gpu_name().unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+fn load_model(path: &str, gpu: bool) -> Result<WhisperContext, String> {
+    let mut p = WhisperContextParameters::default();
+    p.use_gpu(gpu);
+    WhisperContext::new_with_params(path, p).map_err(|e| e.to_string())
+}
+
 /// «asr-step»: стадия (model — загрузка модели, run — начало куска from…to).
 fn step_ev(gen: u32, stage: &str, p: i32, from: f64, to: f64) {
     if let Some(app) = APP.get() {
@@ -220,6 +263,7 @@ pub fn asr_start(
     start: f64,
     model: String,
     lang: String,
+    cpu: Option<bool>,
 ) -> Result<u32, String> {
     let file = model_file(&model).ok_or("нет такой модели")?;
     let mpath = models_dir(&app).join(file);
@@ -238,7 +282,11 @@ pub fn asr_start(
                     json!({ "gen": run_id, "at": at, "busy": busy, "error": err }),
                 );
             };
-            let key = mpath.to_string_lossy().into_owned();
+            let file = mpath.to_string_lossy().into_owned();
+            let mut gpu =
+                cpu != Some(true) && !GPU_BAD.load(Ordering::Relaxed) && gpu_name().is_some();
+            let key_of = |gpu: bool| format!("{}{file}", if gpu { "gpu:" } else { "" });
+            let mut key = key_of(gpu);
             let mut guard = match CTX.lock() {
                 Ok(g) => g,
                 Err(p) => p.into_inner(),
@@ -246,7 +294,14 @@ pub fn asr_start(
             if guard.as_ref().map_or(true, |(k, _)| *k != key) {
                 *guard = None;
                 step_ev(run_id, "model", 0, start, start);
-                match WhisperContext::new_with_params(&key, WhisperContextParameters::default()) {
+                let mut r = load_model(&file, gpu);
+                if gpu && r.is_err() {
+                    GPU_BAD.store(true, Ordering::Relaxed);
+                    gpu = false;
+                    key = key_of(false);
+                    r = load_model(&file, false);
+                }
+                match r {
                     Ok(c) => *guard = Some((key.clone(), c)),
                     Err(e) => {
                         state_ev(start, false, Some(format!("модель не загрузилась: {e}")));
@@ -254,8 +309,18 @@ pub fn asr_start(
                     }
                 }
             }
-            let ctx = &guard.as_ref().unwrap().1;
-            let mut state = match ctx.create_state() {
+            // Память видеокарты занимает состояние: не хватило — переходим на процессор.
+            let mut st = guard.as_ref().unwrap().1.create_state();
+            if gpu && st.is_err() {
+                GPU_BAD.store(true, Ordering::Relaxed);
+                gpu = false;
+                *guard = None;
+                if let Ok(c) = load_model(&file, false) {
+                    st = c.create_state();
+                    *guard = Some((key_of(false), c));
+                }
+            }
+            let mut state = match st {
                 Ok(s) => s,
                 Err(e) => {
                     state_ev(start, false, Some(e.to_string()));
@@ -311,7 +376,13 @@ pub fn asr_start(
                 }
                 if let Err(e) = state.full(p, pcm) {
                     if alive() {
-                        state_ev(at, false, Some(e.to_string()));
+                        // 1.38: на видеокарте не вышло — окно запустит снова, уже на процессоре.
+                        let gpu_failed = gpu && !GPU_BAD.swap(true, Ordering::Relaxed);
+                        state_ev(
+                            at,
+                            false,
+                            Some(if gpu_failed { "gpu".into() } else { e.to_string() }),
+                        );
                     }
                     return false;
                 }
@@ -348,7 +419,7 @@ pub fn asr_start(
                 let late = end < pos();
                 let _ = app.emit(
                     "asr-cues",
-                    json!({ "gen": run_id, "cues": cues, "to": end, "rtf": rtf, "late": late }),
+                    json!({ "gen": run_id, "cues": cues, "to": end, "rtf": rtf, "late": late, "gpu": gpu }),
                 );
                 alive()
             };
@@ -443,5 +514,28 @@ mod vad_tests {
         let (s, e) = Vad::new(&pcm).trim(0.0, 9.0);
         assert!((s - 2.9).abs() < 0.05, "{s}");
         assert!((e - 5.3).abs() < 0.05, "{e}");
+    }
+
+    /// Распознавание через Vulkan — тот же путь, что в Glow. Запуск вручную:
+    /// GGML_VK_VISIBLE_DEVICES=0 GLOW_ASR_ANY_GPU=1 GLOW_WHISPER=ggml-tiny.bin GLOW_WAV=jfk.wav cargo test --features gpu-asr -- --ignored on_gpu
+    #[cfg(feature = "gpu-asr")]
+    #[test]
+    #[ignore]
+    fn on_gpu() {
+        let name = gpu_name().expect("нет устройства Vulkan");
+        let ctx = load_model(&std::env::var("GLOW_WHISPER").unwrap(), true).unwrap();
+        let wav = std::fs::read(std::env::var("GLOW_WAV").unwrap()).unwrap();
+        let pcm: Vec<f32> = wav[78..]
+            .chunks_exact(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
+            .collect();
+        let mut st = ctx.create_state().unwrap();
+        let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        p.set_language(Some("en"));
+        p.set_n_threads(4);
+        st.full(p, &pcm).unwrap();
+        let text: String = st.as_iter().map(|x| x.to_string()).collect();
+        println!("{name}: {text}");
+        assert!(text.to_lowercase().contains("ask not what your country"), "{text}");
     }
 }

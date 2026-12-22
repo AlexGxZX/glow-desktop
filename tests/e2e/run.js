@@ -1200,6 +1200,37 @@ await scenario('плеер открывается без скачка: обло�
   }
 });
 
+await scenario('плеер закрывается без скачка и тени: обложка садится ровно в панель (1.38)', async (pg) => {
+  await pg.dblclick('.row[data-i="0"]');
+  for (const motion of ['parallax', 'beat', 'breathe']) {
+    await pg.evaluate(async (m) => { (await import('./js/state.js')).settings.coverMotion = m; (await import('./js/settings.js')).afterSetting('coverMotion'); }, motion);
+    await pg.click('#pb-cover');
+    await pg.waitForFunction(() => { const n = document.querySelector('#now').classList; return n.contains('grown') && !n.contains('morph'); });
+    await pg.mouse.move(1240, 60); // обложка наклонена за мышью
+    await sleep(900);
+    const r = await pg.evaluate(async () => {
+      const { closeNow } = await import('./js/player.js'), n = document.querySelector('#now'), c = document.querySelector('#now-cover');
+      const box = (e) => { const q = e.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2, q.width]; };
+      const w0 = box(c)[2];
+      closeNow();
+      // Конец полёта: все анимации экрана досматриваем до последнего кадра.
+      const an = n.getAnimations({ subtree: true }).filter((a) => a.effect.getTiming().fill === 'forwards');
+      an.forEach((a) => { a.pause(); a.currentTime = 0; });
+      const start = box(c)[2];
+      an.forEach((a) => { a.currentTime = a.effect.getComputedTiming().endTime; });
+      const see = (q) => { const e = document.querySelector(q); return e && n.contains(e) ? +getComputedStyle(e).opacity : 0; };
+      const out = { w0, start, end: box(c), pb: box(document.querySelector('#pb-cover')), glow: Math.max(see('#lux'), see('#ink')) };
+      an.forEach((a) => a.play());
+      return out;
+    });
+    check(Math.abs(r.start - r.w0) < 1.5, `${motion}: рывок в начале, ${r.w0} → ${r.start}`);
+    check(r.end.every((v, i) => Math.abs(v - r.pb[i]) < 1), `${motion}: обложка садится мимо, ${r.end} и ${r.pb}`);
+    check(r.glow < 0.01, `${motion}: свет экрана плеера не погас, остаётся тень обложки`);
+    await pg.waitForFunction(() => document.querySelector('#now').classList.contains('hidden'));
+    check(await pg.evaluate(() => !document.querySelector('#now #lux, #now #ink')), `${motion}: свет не вернулся в окно`);
+  }
+});
+
 await scenario('стена обложек: полотно, полка, порядок (1.36)', async (pg) => {
   await pg.click('#sidebar [data-view="wall"]');
   await pg.waitForFunction(async () => (await import('./js/wall.js')).wallState().loaded >= 5, null, { timeout: 8000 });
@@ -1356,7 +1387,9 @@ await scenario('свет и краска не оставляют следов: �
     p.openNow(); await new Promise((r) => setTimeout(r, 900));
     for (let i = 0; i < 40; i++) step(0.033, { level: 0.4 }, true);
     const was = sum(); p.closeNow();
-    const { place } = await import('./js/ink.js'); place();
+    // 1.38: краска гаснет вместе с улетающим экраном, вода чистая сразу, как он закрылся.
+    const n = document.querySelector('#now');
+    await new Promise((done) => { const mo = new MutationObserver(() => { if (n.classList.contains('hidden')) { mo.disconnect(); done(); } }); mo.observe(n, { attributes: true }); });
     return [was, sum()];
   });
   check(dye[0] > 100 && dye[1] < dye[0] * 0.2, `силуэт обложки остался в окне: ${dye}`);
@@ -1418,6 +1451,84 @@ await scenario('сюрприз к празднику появляется в с�
   });
   check(days.join() === 'true,false,false', `гирлянда: ${days}`);
 });
+
+await scenario('караоке: модель, голос, только голос, подготовка (1.38)', async (pg) => {
+  await pg.dblclick('.row[data-i="2"]');
+  await sleep(300);
+  await pg.click('#b-karaoke');
+  await pg.waitForSelector('#kar.in');
+  await pg.click('[data-kar="get"]');
+  await pg.waitForSelector('[data-kar="get"]', { state: 'detached', timeout: 5000 });
+  await pg.click('[data-kar="toggle"]');
+  const cur = await pg.evaluate(async () => (await import('./js/state.js')).engine.track.path);
+  let w = await pg.evaluate(() => ({ set: window.__glowKar, want: window.__glowWant.at(-1) }));
+  check(w.set.on && w.set.voice === 0 && w.want.paths[0] === cur && w.want.paths.length === 2, `не то ушло в ядро: ${JSON.stringify(w)}`);
+  const h0 = await pg.evaluate(() => document.querySelector('#kar').offsetHeight);
+  await pg.evaluate((path) => window.__glowEmit('karaoke-progress', { path, done: 3, total: 10, gpu: true, speed: 14 }), cur);
+  check(/30% · видеокарта/.test(await pg.textContent('[data-kar-st]')), 'не видно, сколько готово');
+  await pg.screenshot({ path: path.join(shots, 'karaoke.png') });
+  check(h0 === await pg.evaluate(() => document.querySelector('#kar').offsetHeight), 'панель дёргается от текста');
+  await pg.click('[data-kar="m:solo"]');
+  check(await pg.evaluate(() => window.__glowKar.solo === true), 'только голос не включился');
+  await pg.click('[data-kar="m:low"]');
+  check(await pg.evaluate(() => window.__glowKar.solo === false && window.__glowKar.voice === 0.25), 'голос после «только голос» не вернулся к 25%');
+  await pg.keyboard.press('Escape');
+  check(!(await pg.$('#kar')), 'Esc не закрыл панель');
+  await pg.keyboard.press('k');
+  check(await pg.evaluate(() => window.__glowKar.on === false && !document.querySelector('#b-karaoke.on')), 'K не выключил караоке');
+  await pg.click('.row[data-i="4"]', { button: 'right' });
+  await pg.click('[data-m="kar-prep"]');
+  await sleep(150);
+  check(await pg.evaluate(() => window.__glowWant.at(-1).later.length === 1), 'подготовка заранее не ушла в ядро');
+}, { init: "sessionStorage.setItem('core', '1');" });
+
+await scenario('быстрый поиск Ctrl+K: трек, настройка, действие, раскладка (1.38)', async (pg) => {
+  const open = async (q) => { await pg.keyboard.press('Control+k'); await pg.waitForSelector('.pal'); if (q) await pg.keyboard.type(q); };
+  const first = () => pg.textContent('.pal-it.on .body-strong');
+  await pg.focus('#search'); // курсор в поле — всё равно открывается
+  await open();
+  check(await pg.$$eval('.pal-it', (x) => x.length) >= 6, 'пустая строка ничего не предлагает');
+  await pg.keyboard.type('пульс mira');
+  check(await first() === 'Пульс', `первым стоит ${await first()}`);
+  await pg.screenshot({ path: path.join(shots, 'palette.png') });
+  const top0 = await pg.evaluate(() => document.querySelector('.pal').getBoundingClientRect().top);
+  await pg.keyboard.press('Enter');
+  await sleep(200);
+  check(await pg.evaluate(async () => { const t = (await import('./js/state.js')).curTrack(); return t.title === 'Пульс' && t.artist === 'Mira Vale'; }), 'трек не заиграл');
+  await open('ghjgecrfnm nbibye'); // «пропускать тишину» в английской раскладке
+  check(await first() === 'Пропускать тишину', `раскладка: ${await first()}`);
+  check(top0 === await pg.evaluate(() => document.querySelector('.pal').getBoundingClientRect().top), 'строка поиска прыгает');
+  await pg.keyboard.press('Enter');
+  check(await pg.evaluate(async () => (await import('./js/state.js')).settings.trimSilence === false) && await pg.$('.pal'), 'настройка не переключилась на месте');
+  await pg.keyboard.press('Control+Enter');
+  await pg.waitForSelector('.set-row.found');
+  check(/Пропускать тишину/.test(await pg.textContent('.set-row.found')), 'подсвечена не та строка');
+  await open('в избранное');
+  await pg.keyboard.press('Enter');
+  check(await pg.evaluate(async () => { const s = await import('./js/state.js'); return s.isFav(s.curTrack().path); }), 'действие не сработало');
+  await open('щшзщшзщ');
+  check(await pg.$('.pal-none'), 'нет сообщения, что ничего не нашлось');
+  await pg.keyboard.press('Control+k');
+  check(!(await pg.$('.pal')), 'второй Ctrl+K не закрыл');
+});
+
+await scenario('эксклюзивный режим и второе устройство (1.38)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await sleep(200);
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-settab="player"]');
+  await pg.click('[data-toggle="audioExclusive"]');
+  await pg.waitForFunction(() => /44,1 кГц, 24 бит/.test(document.querySelector('#out-st').textContent), null, { timeout: 4000 });
+  check(await pg.evaluate(() => window.__glowOpen.exclusive === true), 'ядро не узнало про эксклюзивный режим');
+  await pg.waitForFunction(() => document.querySelectorAll('[data-set="audioDevice2"] option').length === 3);
+  await pg.selectOption('[data-set="audioDevice2"]', 'Наушники');
+  await pg.waitForSelector('[data-range="audioShift2"]');
+  await pg.$eval('[data-range="audioShift2"]', (el) => { el.value = -120; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await sleep(100);
+  const s = await pg.evaluate(() => window.__glowSecond);
+  check(s.device === 'Наушники' && s.shift === -120 && s.volume === 1, `второе устройство: ${JSON.stringify(s)}`);
+  await pg.locator('.set-group:has(#kar-model)').screenshot({ path: path.join(shots, 'karaoke-settings.png') });
+}, { init: "sessionStorage.setItem('core', '1');" });
 
 await browser.close();
 server.close();

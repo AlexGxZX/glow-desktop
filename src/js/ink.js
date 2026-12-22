@@ -2,7 +2,7 @@
 // жидкость (скорость, давление, завихрения) считается на видеокарте. Обложка сочится краской по краям,
 // бас толкает кольцевую волну, мышь оставляет след. Холст переезжает между окном и экраном плеера.
 
-import { S, engine, settings, vis } from './state.js';
+import { S, engine, nowShown, settings, vis } from './state.js';
 import { makeGl, program } from './glu.js';
 import { art, artTexture, artAt, lift } from './art.js';
 import { $, clamp } from './util.js';
@@ -99,7 +99,7 @@ export function inkPower() {
   const m = settings.ink || 'all';
   if (I.dead || m === 'off' || settings.animations === false || S.mini || document.body.classList.contains('vid-open')) return 0;
   const k = (STYLE[settings.style] ?? 0.65) * (settings.inkPower ?? 0.7) * 1.35;
-  if (S.nowOpen) return ['gradient', 'lights', 'waves'].includes(vis().backdrop) || $('#now').classList.contains('kino') ? 0 : Math.max(0.35, k);
+  if (nowShown()) return ['gradient', 'lights', 'waves'].includes(vis().backdrop) || $('#now').classList.contains('kino') ? 0 : Math.max(0.35, k);
   return m === 'now' || I.weak || S.view.name === 'wall' ? 0 : k * 0.78;
 }
 
@@ -186,14 +186,14 @@ function clear() {
 
 /** Откуда сочится краска: большая обложка, а в окне — обложка нижней панели. */
 function anchor() {
-  const el = $(S.nowOpen ? '#now-cover' : '#pb-cover');
+  const el = $(nowShown() ? '#now-cover' : '#pb-cover');
   const r = el && el.offsetWidth ? el.getBoundingClientRect() : { left: innerWidth / 2 - 80, top: innerHeight / 2 - 80, width: 160, height: 160 };
   return [(r.left + r.width / 2) / innerWidth, 1 - (r.top + r.height / 2) / innerHeight, r.width / 2 / innerWidth, r.height / 2 / innerHeight];
 }
 
 /** Название и исполнитель на экране плеера: здесь краска редеет, чтобы текст читался. */
 function calm() {
-  if (!S.nowOpen) return [0, 0, 0, 0];
+  if (!nowShown()) return [0, 0, 0, 0];
   if (I.frames % 20 === 1 || !I.calm) {
     const rs = [$('#now-title'), $('#now-artist')].filter((e) => e && e.offsetWidth).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); });
     if (!rs.length) return (I.calm = [0, 0, 0, 0]);
@@ -212,10 +212,10 @@ function loop(now) {
   if (I.idle > 7) return;
   I.raf = requestAnimationFrame(loop);
   const gap = now - I.last;
-  if (I.last && gap < (S.nowOpen && settings.quality === 'high' ? 14 : 30)) return;
+  if (I.last && gap < (nowShown() && settings.quality === 'high' ? 14 : 30)) return;
   // Кадры не успевают — уменьшаем разрешение, в крайнем случае краска остаётся только на экране плеера.
   if (I.last && gap < 400) I.slow = I.slow * 0.97 + (gap > 58 ? 0.03 : 0);
-  if (I.slow > 0.72) { I.slow = 0; if (I.lvl < 2) { I.lvl++; size(); } else if (!S.nowOpen) { I.weak = true; place(); return; } }
+  if (I.slow > 0.72) { I.slow = 0; if (I.lvl < 2) { I.lvl++; size(); } else if (!nowShown()) { I.weak = true; place(); return; } }
   const dt = Math.min(0.033, I.last ? gap / 1000 : 0.016);
   I.last = now; I.t += dt; I.frames++;
   step(dt, engine.levels(), engine.playing);
@@ -239,7 +239,7 @@ function step(dt, lv, play) {
     drop = [Math.random(), 0.2 + Math.random() * 0.75, 0.5, 0.75];
     dcol = lift(artAt(Math.random(), Math.random()), 170).map((x) => x / 255);
   }
-  const top = I.rip[I.rip.length - 1], box = I.box = anchor(), big = S.nowOpen ? 1 : 0.8, m = I.m;
+  const top = I.rip[I.rip.length - 1], box = I.box = anchor(), big = nowShown() ? 1 : 0.8, m = I.m;
   const mcol = lift(artAt(m.x, 1 - m.y), 200).map((x) => x / 255);
   const V = I.vel;
   pass('advect', V.b, { vel: V.a, src: V.a, dt, keep: 1 }); V.swap();
@@ -254,9 +254,9 @@ function step(dt, lv, play) {
   artTexture(I.gl, I.slot);
   pass('pour', D.b, { dye: D.a, art: I.slot, box, mouse: [m.x, m.y, m.k * dt * 2.2, 0], drop, mcol, dcol, t: I.t, dt, flow: flow ? 4.2 + (lv.level || 0) * 5 : 0.5 }); D.swap();
   m.k *= Math.exp(-dt * 7); m.vx *= Math.exp(-dt * 9); m.vy *= Math.exp(-dt * 9);
-  const rip = Array.from({ length: 4 }, (_, i) => { const r = I.rip[i]; return r ? [r.x, r.k * (S.nowOpen ? 1 : 0.6), 17 / (1 + r.x * 1.2), 0] : [0, 0, 1, 0]; });
+  const rip = Array.from({ length: 4 }, (_, i) => { const r = I.rip[i]; return r ? [r.x, r.k * (nowShown() ? 1 : 0.6), 17 / (1 + r.x * 1.2), 0] : [0, 0, 1, 0]; });
   const light = !!(S.theme && S.theme.light);
-  pass('show', null, { dye: D.a, power: Math.min(1, pw * I.fade), light: light ? 1 : 0, cap: S.nowOpen ? 0.42 : 0.3, box, calm: calm(), rip, seed: (I.frames % 8) / 8 });
+  pass('show', null, { dye: D.a, power: Math.min(1, pw * I.fade), light: light ? 1 : 0, cap: nowShown() ? 0.42 : 0.3, box, calm: calm(), rip, seed: (I.frames % 8) / 8 });
 }
 
 export function initInk() {
@@ -281,9 +281,9 @@ export function place() {
   I.on = on;
   if (!on) { I.cv.remove(); return; }
   // У окна и у экрана плеера своя вода: иначе в списке остаётся силуэт большой обложки.
-  const home = S.nowOpen ? 'now' : 'win';
+  const home = nowShown() ? 'now' : 'win';
   if (I.home !== home) { I.home = home; clear(); }
-  if (S.nowOpen) { if (I.cv.parentNode !== $('#now')) $('#now-blur').after(I.cv); }
+  if (nowShown()) { if (I.cv.parentNode !== $('#now')) $('#now-blur').after(I.cv); }
   else if (I.cv.parentNode !== document.body) $('#bg-fx').after(I.cv);
   size();
   wake();

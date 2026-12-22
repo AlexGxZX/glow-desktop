@@ -6,3 +6,6 @@ tests/e2e/shots/
 .env
 src-tauri/ffmpeg/
 src-tauri/mpv/
+src-tauri/onnx/
+src-tauri/vulkan/
+/prep/
