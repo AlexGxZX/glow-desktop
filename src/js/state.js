@@ -12,7 +12,7 @@ import { camelot } from './pure.js';
 import { watchFolders } from './library.js';
 import { saveResume } from './player.js';
 import { sel } from './settings.js';
-import { folderCovers } from './ui.js';
+import { folderCovers, folderName } from './ui.js';
 import { $, UNKNOWN_ARTIST, baseName, coll, fileSrc, norm } from './util.js';
 
 // ================= Хранилище =================
@@ -185,7 +185,7 @@ export function setLibrary(tracks) {
   S.artists = [...artists.values()].filter((r) => r.tracks.length || r.albums.size).sort((x, y) => coll.compare(x.name, y.name));
   S.artistByName = artists;
   S.genres = [...genres.entries()].map(([name, list]) => ({ name, tracks: list })).sort((x, y) => coll.compare(x.name, y.name));
-  S.folders = [...folders.entries()].map(([path, list]) => ({ path, tracks: list.sort(byTrackNo) })).sort((x, y) => coll.compare(x.path, y.path));
+  S.folders = [...folders.entries()].map(([path, list]) => ({ path, tracks: list.sort(byTrackNo) })).sort((x, y) => coll.compare(folderName(x.path), folderName(y.path)) || coll.compare(x.path, y.path));
 }
 
 export const SORTS = {

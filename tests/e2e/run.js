@@ -232,6 +232,23 @@ await scenario('обмен .glowsync: экспорт и импорт', async (pg
   check(/Совпало треков: 1/.test(await pg.textContent('#toast')), 'импорт не сопоставил трек');
 });
 
+await scenario('папки списком: названия вместо путей, по алфавиту (1.38)', async (pg) => {
+  // Две папки с одним названием и папка из другого места: путь не должен влиять на порядок.
+  await pg.evaluate(async () => {
+    const { S, setLibrary } = await import('./js/state.js');
+    const at = ['C:\\Music\\Ямал', 'C:\\Music\\Б\\CD1', 'C:\\Music\\А\\CD1', 'D:\\Архив\\Абба'];
+    setLibrary(S.tracks.map((t, i) => ({ ...t, folder: at[i % 4] })));
+    (await import('./js/state.js')).settings.folderView = 'list';
+  });
+  await pg.click('#sidebar [data-view="folders"]');
+  const rows = await pg.$$eval('.lrow[data-go="folder"]', (r) => r.map((e) => [e.querySelector('.grow').textContent, e.title]));
+  check(rows.map((r) => r[0]).join('|') === 'Абба|Ямал|CD1 А|CD1 Б', `список папок: ${JSON.stringify(rows)}`);
+  check(rows[0][1] === 'D:\\Архив\\Абба', 'путь не виден при наведении');
+  await pg.screenshot({ path: path.join(shots, 'folders-list.png') });
+  await pg.click('[data-cmd="folder-view"][data-key="grid"]');
+  check((await pg.$$eval('.card[data-go="folder"] .card-title', (r) => r.map((e) => e.textContent))).join('|') === 'Абба|Ямал|CD1|CD1', 'плитка не по алфавиту');
+});
+
 await scenario('новый файл в папке подхватывается сам', async (pg) => {
   const before = await pg.evaluate(() => window.__glowCalls.filter((c) => c === 'scan_library').length);
   await pg.evaluate(() => window.__glowEmit('library-changed', ['C:\\Music\\new.flac']));

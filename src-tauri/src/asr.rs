@@ -195,9 +195,34 @@ fn gpu_name() -> Option<String> {
         if soft.iter().any(|s| n.contains(s)) && std::env::var("GLOW_ASR_ANY_GPU").is_err() {
             return None;
         }
-        Some(d.name)
+        register_gpu().then_some(d.name)
     })
     .clone()
+}
+
+/// В сборках для Windows карта видна в списке, но whisper её не подключает и молча считает на
+/// процессоре (whisper.cpp, #3750). Тогда подключаем сами. false — карта так и не подключилась.
+#[cfg(feature = "gpu-asr")]
+fn register_gpu() -> bool {
+    use whisper_rs::whisper_rs_sys as ggml;
+    // SAFETY: обычные функции ggml без аргументов-указателей от нас; вызываются один раз, до загрузки модели.
+    unsafe {
+        let ready = || {
+            [
+                ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU,
+                ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU,
+            ]
+            .into_iter()
+            .any(|t| !ggml::ggml_backend_dev_by_type(t).is_null())
+        };
+        if !ready() {
+            let reg = ggml::ggml_backend_vk_reg();
+            if !reg.is_null() {
+                ggml::ggml_backend_register(reg);
+            }
+        }
+        ready()
+    }
 }
 
 #[cfg(not(feature = "gpu-asr"))]

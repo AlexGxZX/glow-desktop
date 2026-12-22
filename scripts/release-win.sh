@@ -46,9 +46,11 @@ pkg() { # имя пакета, sha256
 mkdir -p vk
 pkg libvulkan-headers-1.4.370.0-h18f690b_0 4ebc6adfe2b00c611128b06569e4414e1ef97da3e9eb79d80d02916029b787ce
 pkg libvulkan-loader-1.4.370.0-h18f690b_0 503da8e6434bdc0a421fef40a343cf776ad53713089a4d3c9f95a875730ce9bf
-pkg shaderc-2026.5-hbf7fae3_0 c85e13f2cfc6c0bc6672d7a43b7baaf175a3fe295e4d45ef2aaadf2876b04849
-pkg glslang-16.7.0-h5b93b02_1 22e86a37a762fb875c8d75cd8279612bc8925044e9ad003203f98aafd8370366
-pkg spirv-tools-2026.5-ha52be66_0 720b222d90cb8948ad4a3820b31245995881b50e3949ae38c05e47486b32f14a
+# Компилятор шейдеров — 2025 года, ровесник whisper.cpp 1.8.3: версии новее бракуют его шейдеры
+# («RoundingModeRTE … multiple times»). Обновлять только вместе с whisper-rs.
+pkg shaderc-2025.5-haa9a63f_0 ed369ab2775ed7ff0476cedf8926a326d8d93068ee9c3e5f0e8836393390d5b0
+pkg glslang-16.0.0-h5b34520_0 ed064df5a5a0b9ef5d02422237cd53bfab8c6327c5e97f0f780e7bc783a7c982
+pkg spirv-tools-2025.4-h49e36cd_0 952a88cb050d8b21c020c03181af4ae8d89dd586631438cefbe66be6c15d6b92
 sdk="$PWD/vk/Library"
 cp "$sdk/bin/vulkan-1.dll" ../src-tauri/vulkan/
 "$sdk/bin/glslc.exe" --version

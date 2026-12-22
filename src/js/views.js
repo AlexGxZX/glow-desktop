@@ -141,11 +141,15 @@ export const VIEWS = {
 
   folders(c) {
     const grid = settings.folderView !== 'list';
+    // Папки с одинаковым названием (CD1, CD2) различаем по папке, в которой они лежат.
+    const names = new Map();
+    for (const f of S.folders) { const n = norm(folderName(f.path)); names.set(n, (names.get(n) || 0) + 1); }
+    const twins = (f) => (names.get(norm(folderName(f.path))) > 1 ? ` <span class="caption">${esc(folderName(f.path.replace(/[\\/][^\\/]*[\\/]?$/, '')))}</span>` : '');
     const toggle = `<span class="spacer"></span><div class="chips"><button class="chip${grid ? ' on' : ''}" data-cmd="folder-view" data-key="grid">Плитка</button><button class="chip${grid ? '' : ' on'}" data-cmd="folder-view" data-key="list">Список</button></div>`;
     c.innerHTML = viewHead({ title: 'Папки', metaText: `${plural(S.folders.length, 'папка', 'папки', 'папок')} · ${fmtLong(S.folders.reduce((s, f) => s + folderDur(f), 0), true)}`, noCover: true, actions: false, extra: toggle })
       + (grid
         ? `<div class="grid">${S.folders.map(folderCard).join('')}</div>`
-        : `<div class="list-rows">${S.folders.map((f) => `<div class="lrow" data-go="folder" data-key="${esc(f.path)}"><div class="r-cover">${folderArt(f, true)}</div><div class="grow">${esc(f.path)}</div><span class="caption">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f), true)}</span></div>`).join('')}</div>`);
+        : `<div class="list-rows">${S.folders.map((f) => `<div class="lrow" data-go="folder" data-key="${esc(f.path)}" title="${esc(f.path)}"><div class="r-cover">${folderArt(f, true)}</div><div class="grow">${esc(folderName(f.path))}${twins(f)}</div><span class="caption">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f), true)}</span></div>`).join('')}</div>`);
   },
 
   folder(c, path) {

@@ -53,7 +53,7 @@ socket2 = "0.6"
 
 [features]
 # Автосубтитры на видеокарте (1.38): нужен Vulkan SDK, включается при выпуске (release.yml).
-gpu-asr = ["whisper-rs/vulkan"]
+gpu-asr = ["whisper-rs/vulkan", "whisper-rs/raw-api"]
 
 [profile.release]
 opt-level = 3
