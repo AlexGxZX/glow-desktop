@@ -264,6 +264,7 @@ export const EN = {
  "Усиление": "Gain",
  "Баланс L / R": "Balance L / R",
  "Лимитер": "Limiter",
+ "Выше +12 дБ всегда работает лимитер: тихое станет громким, но звук не захрипит. Убавь громкость, перед тем как прибавлять.": "Above +12 dB the limiter is always on: quiet parts get loud without distortion. Turn the volume down before raising the gain.",
  "Не даёт звуку хрипеть при сильном басе": "Keeps the sound from distorting with heavy bass",
  "Выравнивает громкость треков по тегам": "Evens out track loudness using tags",
  "Выкл": "Off",

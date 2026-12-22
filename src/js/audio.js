@@ -321,7 +321,8 @@ export class Engine extends EventTarget {
   setPreamp(db) {
     this._store('preampDb', db);
     if (!this.ctx) return;
-    this.preamp.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, 0.02);
+    // Здесь нет лимитера ядра: больше +12 дБ захрипело бы.
+    this.preamp.gain.setTargetAtTime(dbToGain(Math.min(12, db)), this.ctx.currentTime, 0.02);
   }
 
   setBalance(p) {

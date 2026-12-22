@@ -17,6 +17,16 @@ export const isCut = (t) => t === 'lp' || t === 'hp';
 /** Коды AutoEQ (ParametricEQ.txt) → наши типы. */
 const AE_TYPES = { p: 'peak', l: 'low', h: 'high' };
 
+/** Усиление: от −12 до +45 дБ (1.38.1). Левая половина ползунка — прежние ±12 дБ, правая — до потолка. */
+export const PRE_MIN = -12;
+export const PRE_MID = 12;
+export const PRE_MAX = 45;
+export const preToSlider = (db) => (db <= PRE_MID ? (db - PRE_MIN) / (PRE_MID - PRE_MIN) / 2 : 0.5 + (db - PRE_MID) / (PRE_MAX - PRE_MID) / 2);
+export const sliderToPre = (p) => {
+  const db = p <= 0.5 ? PRE_MIN + p * 2 * (PRE_MID - PRE_MIN) : PRE_MID + (p - 0.5) * 2 * (PRE_MAX - PRE_MID);
+  return Math.max(PRE_MIN, Math.min(PRE_MAX, Math.round(db * 2) / 2)) || 0;
+};
+
 const num = (v, d) => (Number.isFinite(+v) ? +v : d);
 const clampN = (v, a, b) => Math.min(b, Math.max(a, v));
 

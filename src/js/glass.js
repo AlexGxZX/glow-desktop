@@ -107,7 +107,20 @@ function shine() {
   }
 }
 
+/** Кромка и блик лежат внутри панели: при прокрутке длинного окна они должны стоять на месте. */
+const ride = (el) => el.style.setProperty('--sy', `${el.scrollTop}px`);
+/** Содержимое стало короче: сдвинутая кромка не должна держать пустое место внизу. */
+function settle() {
+  for (const el of $$('.modal, .menu')) {
+    if (!el.scrollTop) continue;
+    el.style.setProperty('--sy', '0px');
+    ride(el); // чтение scrollTop пересчитывает высоту
+  }
+}
+
 export function initGlass() {
+  document.addEventListener('scroll', (e) => { if (e.target !== document && e.target.matches(PANELS)) ride(e.target); }, { capture: true, passive: true });
+  document.addEventListener('click', () => requestAnimationFrame(settle));
   window.addEventListener('pointermove', (e) => { pt.x = e.clientX; pt.y = e.clientY; if (!raf) raf = requestAnimationFrame(shine); }, { passive: true });
   // Меню и окна появляются на ходу.
   const mo = new MutationObserver(() => glassScan());

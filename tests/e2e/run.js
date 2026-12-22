@@ -332,6 +332,30 @@ await scenario('параметрический эквалайзер: перен�
   const after = await pg.$eval('.peq-row[data-i="10"] [data-k="f"]', (e) => +e.value);
   const g = await pg.$eval('.peq-row[data-i="10"] [data-k="g"]', (e) => +e.value);
   check(after < before && g < 0, `точка не перетащилась: ${before} → ${after}, ${g} дБ`);
+  // Усиление: справа +45 дБ, и видна подсказка о лимитере; посередине прежние +12 (1.38.1).
+  const pre = async (part) => {
+    const s = await (await pg.$('#eq-pre')).boundingBox();
+    await pg.mouse.click(s.x + s.width * part, s.y + s.height / 2);
+    // Подсказка раскрылась или свернулась до конца.
+    await pg.waitForFunction(() => { const n = document.querySelector('#eq-pre-note'); return n.offsetHeight === (n.classList.contains('on') ? n.firstElementChild.scrollHeight : 0); });
+    return { v: await pg.textContent('#eq-pre-v'), h: await pg.$eval('#eq-pre-note', (e) => e.offsetHeight) };
+  };
+  await (await pg.$('#eq-pre')).scrollIntoViewIfNeeded();
+  const max = await pre(0.999);
+  check(/45/.test(max.v) && max.h > 10, `потолок усиления: ${JSON.stringify(max)}`);
+  await pg.screenshot({ path: path.join(shots, 'peq-gain.png') });
+  // Стеклянная кромка стоит на месте, когда окно прокручено.
+  const rim = await pg.evaluate(async () => {
+    const m = document.querySelector('.modal'), at = () => parseFloat(getComputedStyle(m, '::after').translate.split(' ')[1] || 0) - m.scrollTop;
+    const frame = () => new Promise(requestAnimationFrame), out = [];
+    const end = m.scrollHeight;
+    for (const y of [0, 40, 90, 9999]) { m.scrollTop = y; await frame(); await frame(); out.push(at()); }
+    return { out, top: m.scrollTop, grew: m.scrollHeight - end, glass: document.body.classList.contains('rglass') };
+  });
+  check(rim.glass && rim.top > 50 && rim.grew === 0 && rim.out.every((d) => Math.abs(d) < 1), `кромка окна уехала: ${JSON.stringify(rim)}`);
+  const mid = await pre(0.5);
+  check(/12/.test(mid.v) && mid.h === 0, `середина усиления: ${JSON.stringify(mid)}`);
+  await pre(0.25);
   // Профиль наушников из вшитой базы.
   await pg.click('#peq-hp-pick');
   await pg.waitForSelector('.ae-item', { timeout: 10000 });

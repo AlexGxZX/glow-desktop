@@ -486,6 +486,9 @@ body:not(.light) .vslider::before { background: rgba(255,255,255,.12); }
 body.square .vslider .vs-thumb, body.square .vslider::before, body.square .vslider .vs-fill { border-radius: 0; }
 .eq-row { display: grid; grid-template-columns: 140px 1fr minmax(64px, auto); gap: 14px; align-items: center; margin-top: 14px; }
 .eq-row .slider { flex: none; }
+.eq-note { flex: none; display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .25s var(--ease), opacity .2s; }
+.eq-note > div { overflow: hidden; min-height: 0; color: var(--muted); font-size: 12px; line-height: 17px; }
+.eq-note.on { grid-template-rows: 1fr; opacity: 1; }
 .preset-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 4px; }
 .preset-chips .chip { height: 30px; padding: 0 12px; font-size: 13px; }
 

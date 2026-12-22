@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  OLD_FREQS, bandResponse, eqActive, eqChain, eqResponse, gainsToBands, hpBands, migrateEq, normBand, profileToHp, searchProfiles,
+  OLD_FREQS, bandResponse, eqActive, eqChain, eqResponse, gainsToBands, hpBands, migrateEq, normBand, preToSlider, profileToHp, searchProfiles, sliderToPre,
 } from '../../src/js/peq.js';
 import autoeq from '../../src/data/autoeq.js';
 
@@ -72,4 +72,12 @@ test('peq: база AutoEQ целая и поиск находит модели'
   const r = searchProfiles(autoeq.list, 'hd 600');
   assert.ok(r.some((p) => /HD 600/i.test(p.n)));
   assert.ok(searchProfiles(autoeq.list, '', 'b').every((p) => p.k === 'b'));
+});
+
+test('peq: ползунок усиления — до +45 дБ, прежние ±12 дБ в левой половине (1.38.1)', () => {
+  assert.equal(sliderToPre(0), -12);
+  assert.equal(sliderToPre(0.25), 0);
+  assert.equal(sliderToPre(0.5), 12);
+  assert.equal(sliderToPre(1), 45);
+  for (let db = -12; db <= 45; db += 0.5) assert.equal(sliderToPre(preToSlider(db)), db);
 });

@@ -4,6 +4,7 @@
 //! Фильтры — классические биквады (RBJ Audio EQ Cookbook), как у BiquadFilterNode в браузере.
 
 use serde::Deserialize;
+use std::collections::VecDeque;
 use std::f64::consts::PI;
 
 /// Больше полос не нужно: у AutoEQ до 10, плюс свои.
@@ -240,11 +241,98 @@ impl Night {
     }
 }
 
+/// Лимитер для большого усиления (1.38.1, от +12 до +45 дБ). Смотрит на 15 мс вперёд, поэтому
+/// громкость опускается до удара, а не после, и ни один отсчёт не выходит за потолок. Держит
+/// уровень дольше полупериода самого низкого баса — волна не сминается, и хрипа нет.
+struct Wall {
+    /// Доля в общем звуке, 0…1: включается и выключается плавно, без щелчка.
+    mix: f32,
+    len: usize,
+    hold: u64,
+    rel: f32,
+    /// Задержанный звук и усиления за последние `len` отсчётов.
+    wait: Vec<[f32; 2]>,
+    gains: Vec<f64>,
+    sum: f64,
+    /// Пики окна удержания по убыванию: (номер отсчёта, пик).
+    peaks: VecDeque<(u64, f32)>,
+    env: f32,
+    n: u64,
+}
+
+/// Потолок лимитера: −1 дБ.
+const WALL: f32 = 0.891;
+/// Усиление, выше которого он нужен: +12 дБ.
+const WALL_FROM: f32 = 3.99;
+
+impl Wall {
+    fn new(rate: f32) -> Self {
+        let len = ((rate * 0.015) as usize).max(1);
+        let hold = len + (rate * 0.022) as usize;
+        Wall {
+            mix: 0.0,
+            len,
+            hold: hold as u64,
+            rel: (-1.0 / (0.4 * rate)).exp(),
+            wait: vec![[0.0; 2]; len],
+            gains: vec![1.0; len],
+            sum: len as f64,
+            peaks: VecDeque::with_capacity(hold + 1),
+            env: 0.0,
+            n: 0,
+        }
+    }
+
+    /// Начать с чистого листа: старый звук в задержке не должен прозвучать.
+    fn clear(&mut self) {
+        self.wait.fill([0.0; 2]);
+        self.gains.fill(1.0);
+        self.sum = self.len as f64;
+        self.peaks.clear();
+        self.env = 0.0;
+        self.n = 0;
+    }
+
+    #[inline]
+    fn run(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let peak = l.abs().max(r.abs());
+        while self.peaks.back().map_or(false, |p| p.1 <= peak) {
+            self.peaks.pop_back();
+        }
+        self.peaks.push_back((self.n, peak));
+        while self.peaks.front().map_or(false, |p| p.0 + self.hold <= self.n) {
+            self.peaks.pop_front();
+        }
+        let top = self.peaks.front().map_or(peak, |p| p.1);
+        self.env = top.max(self.env * self.rel);
+        let g = (WALL / self.env.max(WALL)) as f64;
+        let i = (self.n % self.len as u64) as usize;
+        if i == 0 {
+            // Ошибка округления не копится: раз в 15 мс сумма считается заново.
+            self.gains[0] = g;
+            self.sum = self.gains.iter().sum();
+        } else {
+            self.sum += g - self.gains[i];
+            self.gains[i] = g;
+        }
+        self.wait[i] = [l, r];
+        self.n += 1;
+        let out = self.wait[(self.n % self.len as u64) as usize];
+        let k = (self.sum / self.len as f64) as f32;
+        (
+            (out[0] * k).clamp(-WALL, WALL),
+            (out[1] * k).clamp(-WALL, WALL),
+        )
+    }
+}
+
 pub struct Dsp {
     rate: f64,
     bands: Vec<Biquad>,
     eq: Vec<EqBand>,
     preamp: f32,
+    /// Усиление сейчас: идёт к `preamp` за 10–20 мс, чтобы ползунок не щёлкал. NaN — звука ещё не было.
+    pre_now: f32,
     balance: f32,
     limiter: bool,
     mono: bool,
@@ -254,6 +342,7 @@ pub struct Dsp {
     env: f32,
     att: f32,
     rel: f32,
+    wall: Wall,
 }
 
 impl Dsp {
@@ -263,6 +352,7 @@ impl Dsp {
             bands: Vec::with_capacity(EQ_MAX),
             eq: Vec::new(),
             preamp: 1.0,
+            pre_now: f32::NAN,
             balance: 0.0,
             limiter: true,
             mono: false,
@@ -272,6 +362,7 @@ impl Dsp {
             env: 0.0,
             att: 0.0,
             rel: 0.0,
+            wall: Wall::new(rate as f32),
         };
         d.set_rate(rate);
         d
@@ -283,6 +374,10 @@ impl Dsp {
         self.att = (-1.0 / (0.003 * r)).exp();
         self.rel = (-1.0 / (0.12 * r)).exp();
         self.night.set_rate(r);
+        self.wall = Wall {
+            mix: self.wall.mix,
+            ..Wall::new(r)
+        };
         let lv = self.crossfeed_level;
         self.crossfeed.set(lv, self.rate);
         let eq = std::mem::take(&mut self.eq);
@@ -363,6 +458,12 @@ impl Dsp {
     pub fn process(&mut self, buf: &mut [f32]) {
         let any_eq = self.bands.iter().any(|b| b.on);
         let pre = self.preamp;
+        if self.pre_now.is_nan() {
+            self.pre_now = pre;
+            // Звук только начинается: переходить не от чего.
+            self.wall.mix = if pre > WALL_FROM { 1.0 } else { 0.0 };
+        }
+        let glide = 1.0 - (-1.0 / (0.005 * self.rate as f32)).exp();
         let bal = self.balance;
         let (pl, pr) = if bal <= 0.0 {
             let x = (bal + 1.0) * std::f32::consts::FRAC_PI_2;
@@ -372,9 +473,21 @@ impl Dsp {
             (x.cos(), x.sin())
         };
         let thr = 10f32.powf(-1.5 / 20.0);
+        let wall = pre.max(self.pre_now) > WALL_FROM;
+        if !wall && self.wall.mix == 0.0 && self.wall.n > 0 {
+            self.wall.clear();
+        }
+        // Переход между лимитерами — 20 мс.
+        let ramp = 1.0 / (0.02 * self.rate as f32);
         for fr in buf.chunks_exact_mut(2) {
-            let mut l = fr[0] * pre;
-            let mut r = fr[1] * pre;
+            if self.pre_now != pre {
+                self.pre_now += (pre - self.pre_now) * glide;
+                if (self.pre_now - pre).abs() < pre * 1e-4 {
+                    self.pre_now = pre;
+                }
+            }
+            let mut l = fr[0] * self.pre_now;
+            let mut r = fr[1] * self.pre_now;
             if any_eq {
                 let (mut xl, mut xr) = (l as f64, r as f64);
                 for b in self.bands.iter_mut() {
@@ -414,6 +527,7 @@ impl Dsp {
                 l *= g;
                 r *= g;
             }
+            let loud = (l, r);
             // В ночном режиме тихое поднято — лимитер нужен всегда.
             if self.limiter || self.night.on {
                 let peak = l.abs().max(r.abs());
@@ -427,8 +541,118 @@ impl Dsp {
                     r *= g;
                 }
             }
+            if wall || self.wall.mix > 0.0 {
+                let (a, b) = self.wall.run(loud.0, loud.1);
+                // Входит, только когда задержка уже полна звуком: иначе щелчок.
+                if !wall || self.wall.n > self.wall.len as u64 {
+                    self.wall.mix = (self.wall.mix + if wall { ramp } else { -ramp }).clamp(0.0, 1.0);
+                }
+                let m = self.wall.mix;
+                // Пока лимитеры меняются, прежний может пропустить удар: срезаем.
+                l = a * m + if m < 1.0 { l.clamp(-1.0, 1.0) * (1.0 - m) } else { 0.0 };
+                r = b * m + if m < 1.0 { r.clamp(-1.0, 1.0) * (1.0 - m) } else { 0.0 };
+            }
             fr[0] = l;
             fr[1] = r;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const R: f64 = 48000.0;
+    fn play(db: f64, secs: f64, f: impl Fn(f64) -> f64) -> Vec<f32> {
+        let mut d = Dsp::new(R as u32);
+        d.set_preamp(db);
+        let mut out = Vec::new();
+        for c in 0..(secs * R / 512.0) as usize {
+            let mut b: Vec<f32> = (0..512)
+                .flat_map(|i| [f((c * 512 + i) as f64 / R) as f32; 2])
+                .collect();
+            d.process(&mut b);
+            out.extend(b.chunks(2).map(|x| x[0]));
+        }
+        out
+    }
+    /// Всё, что в последней секунде не относится к тонам `fs`, в процентах.
+    fn dirt(out: &[f32], fs: &[f64]) -> f64 {
+        let v = &out[out.len() - R as usize..];
+        let all = v.iter().map(|x| (*x as f64).powi(2)).sum::<f64>();
+        let mut own = 0.0;
+        for f in fs {
+            let (mut a, mut b) = (0.0, 0.0);
+            for (i, x) in v.iter().enumerate() {
+                let (s, c) = (2.0 * PI * f * i as f64 / R).sin_cos();
+                a += *x as f64 * s;
+                b += *x as f64 * c;
+            }
+            own += (a * a + b * b) * 2.0 / R;
+        }
+        100.0 * ((all - own).max(0.0) / all).sqrt()
+    }
+
+    #[test]
+    fn huge_gain_has_no_rasp() {
+        for db in [13.0, 20.0, 30.0, 45.0] {
+            for f in [30.0, 50.0, 100.0, 440.0, 5000.0] {
+                let d = dirt(&play(db, 3.0, |t| 0.5 * (2.0 * PI * f * t).sin()), &[f]);
+                println!("+{db} дБ, {f} Гц: искажения {d:.3}%");
+                assert!(d < 0.3, "+{db} дБ, {f} Гц: {d}%");
+            }
+            let two = |t: f64| 0.4 * (2.0 * PI * 50.0 * t).sin() + 0.2 * (2.0 * PI * 3000.0 * t).sin();
+            let d = dirt(&play(db, 3.0, two), &[50.0, 3000.0]);
+            println!("+{db} дБ, бас и верх вместе: {d:.3}%");
+            assert!(d < 0.5, "+{db} дБ, бас и верх: {d}%");
+        }
+    }
+
+    #[test]
+    fn huge_gain_never_clips() {
+        // Тишина, резкие удары, тихий фон: ни один отсчёт не выше потолка.
+        let hits = |t: f64| {
+            let k = t % 0.5;
+            (2.0 * PI * 60.0 * t).sin() * (-k * 12.0).exp() * 0.9 + 0.003 * (2.0 * PI * 700.0 * t).sin()
+        };
+        for db in [12.5, 30.0, 45.0] {
+            let out = play(db, 4.0, hits);
+            // Самое начало — разгон задержки.
+            let top = out[2400..].iter().fold(0f32, |m, x| m.max(x.abs()));
+            assert!(top <= WALL + 1e-6, "+{db} дБ: пик {top}");
+            assert!(out.iter().all(|x| x.abs() <= 1.0));
+        }
+        // Тихая запись становится громче ровно на +45 дБ, пока не упёрлась в потолок.
+        let out = play(45.0, 2.0, |t| 0.002 * (2.0 * PI * 440.0 * t).sin());
+        let top = out[48000..].iter().fold(0f32, |m, x| m.max(x.abs()));
+        assert!((top / (0.002 * 10f32.powf(2.25)) - 1.0).abs() < 0.01, "{top}");
+    }
+
+    #[test]
+    fn small_gain_sounds_as_before() {
+        // До +12 дБ новый лимитер не участвует и ничего не задерживает.
+        let out = play(6.0, 0.1, |t| 0.1 * (2.0 * PI * 440.0 * t).sin());
+        for (i, x) in out.iter().enumerate() {
+            let w = 0.1 * (2.0 * PI * 440.0 * i as f64 / R).sin() * 10f64.powf(0.3);
+            assert!((*x as f64 - w).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn crossing_12_db_does_not_click() {
+        let mut d = Dsp::new(48000);
+        let (mut last, mut jump) = (0f32, 0f32);
+        for c in 0..200 {
+            d.set_preamp(if c / 20 % 2 == 0 { 11.5 } else { 12.5 });
+            let mut b: Vec<f32> = (0..512)
+                .flat_map(|i| [(0.05 * (2.0 * PI * 100.0 * (c * 512 + i) as f64 / R).sin()) as f32; 2])
+                .collect();
+            d.process(&mut b);
+            for x in b.chunks(2) {
+                jump = jump.max((x[0] - last).abs());
+                last = x[0];
+            }
+        }
+        assert!(jump < 0.006, "щелчок {jump}");
     }
 }

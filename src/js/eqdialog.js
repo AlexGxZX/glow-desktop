@@ -10,7 +10,7 @@ import { applyAudio } from './ui.js';
 import { $, $$, clamp, esc, toast } from './util.js';
 import {
   BAND_TYPES, F_MAX, F_MIN, MAX_BANDS, SHELF_Q, eqResponse, fmtHz, gainsToBands, hpBands, isCut,
-  logFreqs, normBand, profileToHp, searchProfiles,
+  logFreqs, normBand, PRE_MID, preToSlider, profileToHp, searchProfiles, sliderToPre,
 } from './peq.js';
 
 const TYPE_NAMES = { peak: 'Пик', low: 'Полка НЧ', high: 'Полка ВЧ', hp: 'Срез НЧ', lp: 'Срез ВЧ' };
@@ -43,6 +43,7 @@ export function openEq() {
     <div class="peq-list" id="peq-list"></div>
     <div class="peq-actions"><button class="btn" id="peq-add">${I.plus}Полоса</button><button class="btn" id="peq-flat">Сбросить полосы</button></div>
     <div class="eq-row"><div>Усиление</div><div class="slider" id="eq-pre"><div class="sl-fill"></div><div class="sl-thumb"></div></div><div class="time" id="eq-pre-v"></div></div>
+    <div class="eq-note" id="eq-pre-note"><div>Выше +12 дБ всегда работает лимитер: тихое станет громким, но звук не захрипит. Убавь громкость, перед тем как прибавлять.</div></div>
     <div class="eq-row"><div>Баланс L / R</div><div class="slider" id="eq-bal"><div class="sl-fill"></div><div class="sl-thumb"></div></div><div class="time" id="eq-bal-v"></div></div>
     <div class="eq-row"><div>Лимитер</div><div class="caption">Не даёт звуку хрипеть при сильном басе</div><button class="toggle${eq.limiter ? ' on' : ''}" id="eq-lim"></button></div>
     <div class="eq-row"><div>ReplayGain</div><div class="caption">Выравнивает громкость треков по тегам</div>
@@ -90,7 +91,8 @@ export function openEq() {
     const on = eq.enabled;
     const hpOn = !!(eq.hp && eq.hp.on !== false);
     const own = eq.bands.filter((b) => b.on !== false);
-    const pre = (eq.preamp || 0) + (hpOn ? eq.hp.pre || 0 : 0);
+    // Большое усиление увело бы кривую за край графика: показываем не больше +12 дБ.
+    const pre = Math.min(PRE_MID, eq.preamp || 0) + (hpOn ? eq.hp.pre || 0 : 0);
     const line = (resp, add = 0) => { cx.beginPath(); FREQS.forEach((f, i) => { const px = g.x(f), py = g.y(resp[i] + add); i ? cx.lineTo(px, py) : cx.moveTo(px, py); }); };
     cx.globalAlpha = on ? 1 : 0.35;
     // Профиль наушников — пунктиром.
@@ -160,7 +162,8 @@ export function openEq() {
   };
 
   const sliders = () => {
-    $('#eq-pre', el).style.setProperty('--p', (eq.preamp + 12) / 24);
+    $('#eq-pre', el).style.setProperty('--p', preToSlider(eq.preamp));
+    $('#eq-pre-note', el).classList.toggle('on', eq.preamp > PRE_MID);
     $('#eq-pre-v', el).textContent = `${eq.preamp > 0 ? '+' : ''}${eq.preamp.toFixed(1)} дБ`;
     $('#eq-bal', el).style.setProperty('--p', (eq.balance + 1) / 2);
     $('#eq-bal-v', el).textContent = eq.balance === 0 ? 'Центр' : eq.balance < 0 ? `L ${Math.round(-eq.balance * 100)}` : `R ${Math.round(eq.balance * 100)}`;
@@ -305,7 +308,7 @@ export function openEq() {
   });
 
   // ---------- общие ----------
-  makeSlider($('#eq-pre', el), { onInput: (p) => { eq.preamp = Math.round((p * 24 - 12) * 2) / 2; sliders(); live(); }, onCommit: commit });
+  makeSlider($('#eq-pre', el), { onInput: (p) => { eq.preamp = sliderToPre(p); sliders(); live(); }, onCommit: commit });
   makeSlider($('#eq-bal', el), {
     onInput: (p) => { let b = Math.round((p * 2 - 1) * 20) / 20; if (Math.abs(b) < 0.06) b = 0; eq.balance = b; sliders(); applyAudio(); },
     onCommit: commit,
