@@ -120,6 +120,12 @@
 - Эксклюзивный режим WASAPI и музыка сразу на двух устройствах.
 - Автосубтитры к видео на видеокарте.
 
+**Glow понимает музыку (1.39)**
+- Режиссёр знает, где дроп: перед ним свет гаснет, на нём всё взрывается.
+- Почерк: у каждого трека свой рукописный узор на полосе перемотки и в списках.
+- Буквы названия двигаются под музыку, строки текста меняются по настроению.
+- Диджей сводит треки по долям и фразам.
+
 **Язык** — русский и английский интерфейс.
 
 **Windows**
@@ -201,6 +207,8 @@ Since 1.27 video speed keeps the EQ (pitch-preserving stretch in the core), plus
 Player-screen scenes replace the cover with a glowing vinyl record, a cassette, an LED matrix, liquid light or a glowing planet. The interface is available in English and Russian (Settings → Look → Language). Online extras: synced lyrics from LRCLIB, cover search, Last.fm and ListenBrainz scrobbling, Discord status.
 
 Built with Tauri 2 and Rust; the UI is plain HTML/CSS/JS. New in 1.15 (beta): a Sync screen that shows the PC and phone libraries side by side (marked PC / phone / both) and lets you copy or delete tracks on either device over home Wi-Fi, paired with a QR code; downloads go to Music/Glow. The Android side arrives in Glow for Android 2.0. Coming in 2.0: shared history, ratings and playlists, and a Rust audio engine. See the [roadmap](docs/ROADMAP.md).
+
+New in 1.39: Glow listens to every track in advance (beats, sections, drops). The player goes dark before a drop and bursts on it, each song gets its own handwritten pattern, title letters move with the music, lyrics change with their mood, and DJ mode mixes tracks by beats and phrases.
 
 New in 1.38: karaoke (a neural network running on your PC separates the vocals of any song: remove them, turn them down or keep only them), Ctrl+K quick search for tracks, settings and actions, WASAPI exclusive mode, two output devices at once, and auto subtitles computed on the graphics card. Vocal separation: Kim Mel-Band RoFormer by Kimberley Jensen (MIT), run with ONNX Runtime and DirectML by Microsoft.
 

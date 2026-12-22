@@ -2,6 +2,7 @@
 // цветом на панель и экран плеера, кнопки отбрасывают от неё длинные мягкие тени. Соседние карточки и
 // кнопки получают цветную грань со стороны обложки и тень с другой стороны (класс .lt и переменные).
 
+import { directorLight } from './director.js';
 import { S, engine, nowShown, settings, visuals } from './state.js';
 import { makeGl, program } from './glu.js';
 import { art, artAt, artTexture, lift } from './art.js';
@@ -135,7 +136,7 @@ function draw(now) {
   gl.uniform2f(P.u('size'), s.W, s.H);
   gl.uniform4f(P.u('src'), s.x, s.y, s.w, s.h);
   gl.uniform1f(P.u('reach'), nowShown() ? Math.max(s.W * 0.62, 620) : Math.min(760, s.W * 0.6));
-  gl.uniform1f(P.u('power'), strength() * L.k * (1 + L.beat * 0.45) * (nowShown() ? 0.62 : 0.55));
+  gl.uniform1f(P.u('power'), strength() * L.k * (1 + L.beat * 0.45) * directorLight() * (nowShown() ? 0.62 : 0.55));
   gl.uniform1f(P.u('light'), S.theme.light ? 1 : 0);
   gl.uniform1f(P.u('seed'), (L.frames++ % 16) / 16);
   gl.uniform1f(P.u('top'), nowShown() ? 0 : 1);

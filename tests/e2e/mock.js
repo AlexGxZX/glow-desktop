@@ -128,6 +128,27 @@
         // Ядро отвечает, только если тест его включил: остальные проверяют браузерный движок.
         if (sessionStorage.getItem('core')) {
           if (cmd === 'audio_open') { window.__glowOpen = args; return { name: args.device || 'Динамики', rate: 44100, channels: 2, lost: false, exclusive: !!args.exclusive, bits: 24, note: '' }; }
+          // 1.39: карта трека (124 BPM, дроп на 60,4 с) и время, которое двигает сам тест.
+          if (sessionStorage.getItem('map')) {
+            const beat = 60 / 124, dur = 200;
+            if (cmd === 'audio_map' || cmd === 'audio_prints') {
+              const mk = (path) => {
+                const n = [...path].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 7);
+                const wave = (i, a, b) => 0.5 + 0.5 * Math.sin(i * a + (n % 97)) * Math.cos(i * b + (n % 13));
+                const lvl = (t) => (t < 15 ? 0.45 : t < 45 ? 0.75 : t < 60.4 ? 0.35 : t < 120 ? 1 : t < 180 ? 0.8 : 0.4);
+                const print = []; for (let b = 0; b < 3; b++) for (let i = 0; i < 200; i++) print.push(Math.round(255 * lvl(i) * (0.35 + 0.65 * wave(i, 0.31 + b * 0.4, 0.05 + b * 0.02))));
+                return { dur, bpm: 124, steady: 0.95, beats: Array.from({ length: 412 }, (_, i) => +(0.41 + i * beat).toFixed(3)), bar: 0,
+                  sections: [{ s: 0, e: 15.9, k: 'intro', en: 0.45 }, { s: 15.9, e: 44.9, k: 'verse', en: 0.75 }, { s: 44.9, e: 60.4, k: 'build', en: 0.35 }, { s: 60.4, e: 120, k: 'chorus', en: 1 }, { s: 120, e: 180, k: 'verse', en: 0.8 }, { s: 180, e: 200, k: 'outro', en: 0.4 }],
+                  drops: [{ t: 60.408, p: 0.9 }], en: Array.from({ length: 400 }, (_, i) => Math.round(255 * lvl(i / 2))), print };
+              };
+              if (cmd === 'audio_prints') return args.paths.map((p) => mk(p).print);
+              return mk(args.path);
+            }
+            if (cmd === 'audio_load') { window.__glowT = args.id; return { duration: dur, rate: 44100 }; }
+            if (cmd === 'audio_prepare') { (window.__glowPrep ||= []).push(args); return { duration: dur, rate: 44100 }; }
+            if (cmd === 'audio_seek') { window.__glowSeek = args.sec; return null; }
+            if (cmd === 'audio_vis') return window.__glowVis || null;
+          }
           if (cmd === 'audio_load') { window.__glowT = args.id; return { duration: 12, rate: 44100 }; }
           if (cmd === 'audio_devices') return { list: ['Динамики', 'Наушники'], default: 'Динамики' };
         }

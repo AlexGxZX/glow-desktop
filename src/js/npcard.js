@@ -5,6 +5,8 @@ import { openModal } from './dialogs.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { S, curTrack, engine, saveSettings, settings } from './state.js';
+import { drawPrint, printsOn } from './print.js';
+import { mapNow, printOf } from './songmap.js';
 import { $, $$, UNKNOWN_ARTIST, fileSrc, fmt, invoke, toast } from './util.js';
 
 const LOOKS = { glow: 'Свечение', vinyl: 'Винил', poster: 'Постер' };
@@ -150,8 +152,11 @@ function draw(cv, look, size, d) {
   // Полоса прогресса и подпись Glow — у нижнего края.
   const by = H - (sq ? 84 : wide ? 150 : 230), bx = align === 'center' ? pad : tx;
   if (d.dur) {
-    rr(g, bx, by, tw, 8, 4); g.fillStyle = 'rgba(255,255,255,.2)'; g.fill();
-    rr(g, bx, by, Math.max(8, tw * d.p), 8, 4); g.fillStyle = css(acc); g.fill();
+    if (d.print) drawPrint(g, d.print, bx, by - 40, tw, 84, d.p, css(acc), 'rgba(255,255,255,.32)');
+    else {
+      rr(g, bx, by, tw, 8, 4); g.fillStyle = 'rgba(255,255,255,.2)'; g.fill();
+      rr(g, bx, by, Math.max(8, tw * d.p), 8, 4); g.fillStyle = css(acc); g.fill();
+    }
     g.fillStyle = '#fff'; g.beginPath(); g.arc(bx + tw * d.p, by + 4, 12, 0, 7); g.fill();
     g.font = `500 28px ${ff}`; g.fillStyle = 'rgba(255,255,255,.65)';
     g.textAlign = 'left'; g.fillText(d.time, bx, by + 52);
@@ -175,6 +180,7 @@ export async function openCard(t) {
   const cur = t === curTrack();
   const line = currentLine(t);
   const d0 = {
+    print: printsOn() ? printOf(t.path) || (cur && mapNow() ? mapNow().print : null) : null,
     title: t.title, artist: t.artist || UNKNOWN_ARTIST, p: cur && engine.duration ? engine.time / engine.duration : 0,
     time: cur ? fmt(engine.time) : '', dur: cur ? fmt(engine.duration) : '',
   };

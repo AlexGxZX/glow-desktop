@@ -1780,6 +1780,8 @@ pub fn run() {
             audio::audio_vis,
             audio::audio_loudness,
             audio::audio_wave,
+            audio::audio_map,
+            audio::audio_prints,
             yandex::ym_status,
             yandex::ym_login_start,
             yandex::ym_login_poll,

@@ -1,5 +1,8 @@
 // Glow для ПК — settings.js (часть интерфейса, вынесена из main.js).
 
+import { dressTitle } from './letters.js';
+import { mapsStatus, scheduleMaps, stopMaps } from './songmap.js';
+import { moodLyrics } from './mood.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { STYLES, ACCENTS, MD3_SEEDS, md3Scheme } from './theme.js';
@@ -258,6 +261,13 @@ export function renderSettings(c) {
       ${row('Живые детали стиля', 'Лучи у Aura, снег у Nordic, угли у Copper, светлячки у Soft Dark и другие — лёгкий слой поверх фона окна', tog('styleMotifs', settings.styleMotifs !== false))}
     </div></div>
 
+    <div class="set-group"><div class="heading">Glow понимает музыку</div><div class="set-card">
+      ${row('Режиссёр', 'Glow заранее знает, где дроп: перед ним свет гаснет и камера замирает, потом всё взрывается', tog('director', settings.director !== false))}
+      ${row('Буквы под музыку', 'Название трека толстеет на басу, тянется на вокале и дрожит на тарелках', tog('letters', settings.letters !== false))}
+      ${row('Текст с настроением', 'Грустная строка гаснет и стекает, злая трескается, крик занимает весь экран', tog('lyrMood', settings.lyrMood !== false))}
+      ${row('Какой трек играет, в кинотексте', 'Обложка, название и исполнитель в углу, пока на экране большие слова', tog('kinoTrack', settings.kinoTrack !== false))}
+    </div></div>
+
     <div class="set-group"><div class="heading">Погода и сезон</div><div class="set-card">
       ${row('Что за окном', 'Дождь стекает по стеклу и преломляет обложку, снег ложится на панель, листья качаются на ветру', sel('weather', WEATHER))}
       ${settings.weather === 'auto' ? row('Город', `<span id="wx-state" data-noi18n>${esc(weatherText())}</span>`, `<input class="hex wx-city" id="wx-city" placeholder="Название города" spellcheck="false" autocomplete="off"><button class="btn" data-cmd="wx-city">${I.search}Найти</button>`) : ''}
@@ -301,10 +311,14 @@ export function renderSettings(c) {
       ${row('Без пауз между треками', 'Следующий трек загружается заранее', tog('gapless', settings.gapless))}
       ${row('Плавный переход между треками', 'Кроссфейд: конец трека плавно перетекает в начало следующего. 0 — выключен', range('crossfade', 0, 12, 1, settings.crossfade, settings.crossfade ? settings.crossfade + ' с' : 'выкл'))}
       ${row('Умный кроссфейд', 'Внутри альбома — без кроссфейда, между альбомами переход начинается, когда трек затихает. Работает с ядром Glow', tog('smartCrossfade', settings.smartCrossfade !== false))}
+      ${row('Диджей', 'Сводит соседние треки по долям и фразам: темп подгоняется, басы меняются на сильной доле. Концовка уходящего и вступление нового могут не доиграть. Внутри альбома не вмешивается', tog('dj', settings.dj))}
+      ${settings.dj ? row('Длина сведения', '', sel('djBars', { 4: '4 такта', 8: '8 тактов', 16: '16 тактов' })) : ''}
       ${row('Моно', 'Оба канала смешиваются в один — удобно с одним наушником', tog('mono', settings.mono))}
       ${row('Кроссфид для наушников', 'Немного низов из одного канала подмешивается в другой — звук не «сидит в голове», как в колонках', sel('crossfeed', { 0: 'Выкл', 1: 'Мягкий', 2: 'Средний', 3: 'Сильный' }))}
       ${row('Ночной режим', 'Сжимает громкость: тихое громче, громкое тише. Для фильмов и музыки на ночь', tog('nightMode', settings.nightMode))}
       ${row('Волна трека в перемотке', 'Полоса перемотки показывает громкость по всему треку. Считается в фоне один раз', tog('waveSeek', settings.waveSeek !== false))}
+      ${row('Почерк трека', 'У каждой песни свой узор из её звука: на полосе перемотки, в списках и на альбомах. Точки на полосе — дропы', tog('trackPrint', settings.trackPrint !== false))}
+      ${row('Разбирать медиатеку в фоне', `Glow слушает треки заранее и запоминает доли, куплеты и дропы. Без этого трек разбирается, когда включишь. ${mapsStatus()}`, tog('mapAuto', settings.mapAuto !== false))}
       ${row('Громкость для файлов без ReplayGain', `Glow сам измерит громкость (как ReplayGain 2, −18 LUFS). Посчитано: ${Object.keys(meta.rgCalc || {}).length}`, `<button class="btn" data-cmd="rg-scan">${I.eq}${S.rgScan ? 'Остановить' : 'Посчитать все'}</button>`)}
       ${row('Считать громкость при проигрывании', 'Для трека без ReplayGain громкость измеряется в фоне при первом запуске и применяется со следующего', tog('rgAuto', settings.rgAuto))}
       ${row('Умный микс', 'При перемешивании и «Продолжать похожими» следующий трек подбирается по темпу и тональности — переходы ровнее', tog('smartMix', settings.smartMix))}
@@ -546,12 +560,16 @@ export function afterSetting(key, rerender = true) {
   if (['unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'quality'].includes(key)) placeStage();
   if (key === 'holiday' || key === 'animations') applyHoliday();
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
-  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'waveSeek'].includes(key)) { applyAudio(); prepareNext(); if (key === 'waveSeek') renderWave(); }
+  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'waveSeek', 'dj', 'djBars'].includes(key)) { applyAudio(); prepareNext(); if (key === 'waveSeek') renderWave(); }
   if (key === 'karCompute' || key === 'karCacheGb') applyKaraoke();
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();
   if (key === 'ymOn') renderSidebar();
   if (key === 'webRemote') { applyRemote(); return; }
+  if (key === 'mapAuto') { if (settings.mapAuto) scheduleMaps(500); else stopMaps(); }
+  if (key === 'trackPrint') { renderWave(true); S.vl && S.vl.refresh(); }
+  if (key === 'letters' || key === 'animations') dressTitle();
+  if (key === 'lyrMood') moodLyrics();
   if (key === 'bpmAuto') { if (settings.bpmAuto) scheduleBk(0); else stopBk(); }
   if (['showBpm'].includes(key)) S.vl && S.vl.refresh();
   if (key === 'karaokeWords' || key === 'lyrTransLang') { S.lyTr = null; if (S.nowOpen) renderNowRight(); if (settings.lyrTranslate) translateLyrics(); }

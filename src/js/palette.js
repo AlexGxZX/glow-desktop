@@ -43,6 +43,7 @@ function actions() {
     ['kar', 'mic', karaokeOn() ? 'Выключить караоке' : 'Включить караоке', () => setKaraoke(!karaokeOn(), true)],
     ['solo', 'mic', 'Караоке: только голос', karaokeSolo],
     ['kino', 'kino', 'Кинотекст: слова на весь экран', has(() => { if (!S.nowOpen) openNow(); toggleKino(true); })],
+    ['dj', 'shuffle', settings.dj ? 'Выключить диджея' : 'Включить диджея', () => { settings.dj = !settings.dj; afterSetting('dj'); toast(settings.dj ? 'Диджей включён: треки сводятся по битам' : 'Диджей выключен', 2200); }],
     ['lyrics', 'lyrics', 'Текст песни', has(() => openNow('lyrics'))],
     ['now', 'up', 'Экран воспроизведения', has(() => openNow())],
     ['queue', 'queue', 'Очередь', () => toggleQueue()],

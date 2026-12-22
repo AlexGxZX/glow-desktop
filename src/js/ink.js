@@ -2,7 +2,8 @@
 // жидкость (скорость, давление, завихрения) считается на видеокарте. Обложка сочится краской по краям,
 // бас толкает кольцевую волну, мышь оставляет след. Холст переезжает между окном и экраном плеера.
 
-import { S, engine, nowShown, settings, vis } from './state.js';
+import { directorLight } from './director.js';
+import { S, engine, nowShown, settings, vis, visuals } from './state.js';
 import { makeGl, program } from './glu.js';
 import { art, artTexture, artAt, lift } from './art.js';
 import { $, clamp } from './util.js';
@@ -221,7 +222,16 @@ function loop(now) {
   step(dt, engine.levels(), engine.playing);
 }
 
+/** Дроп (1.39): краска разлетается из-под обложки. */
+export function inkSplash(k) {
+  if (!I.on && !I.gl) return;
+  I.rip.push({ x: 0, k: Math.min(1.6, 0.9 + k) });
+  while (I.rip.length > 4) I.rip.shift();
+  I.nextDrop = 0;
+}
+
 function step(dt, lv, play) {
+  dt *= 0.12 + 0.88 * (visuals.calm ?? 1); // перед дропом краска замирает
   const pw = inkPower();
   if (!pw) { place(); return; }
   const flow = play || I.born < 1.6; // свежая вода быстро наполняется даже на паузе
@@ -256,7 +266,7 @@ function step(dt, lv, play) {
   m.k *= Math.exp(-dt * 7); m.vx *= Math.exp(-dt * 9); m.vy *= Math.exp(-dt * 9);
   const rip = Array.from({ length: 4 }, (_, i) => { const r = I.rip[i]; return r ? [r.x, r.k * (nowShown() ? 1 : 0.6), 17 / (1 + r.x * 1.2), 0] : [0, 0, 1, 0]; });
   const light = !!(S.theme && S.theme.light);
-  pass('show', null, { dye: D.a, power: Math.min(1, pw * I.fade), light: light ? 1 : 0, cap: nowShown() ? 0.42 : 0.3, box, calm: calm(), rip, seed: (I.frames % 8) / 8 });
+  pass('show', null, { dye: D.a, power: Math.min(1, pw * I.fade * directorLight()), light: light ? 1 : 0, cap: nowShown() ? 0.42 : 0.3, box, calm: calm(), rip, seed: (I.frames % 8) / 8 });
 }
 
 export function initInk() {

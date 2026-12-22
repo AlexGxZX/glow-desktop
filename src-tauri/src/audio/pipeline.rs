@@ -190,6 +190,8 @@ pub static TEMPO: AtomicU32 = AtomicU32::new(1000);
 /// продолжает предыдущий, — так нет «булькания» и щелчков.
 pub struct Stretch {
     tempo: f64,
+    /// Каналов: стерео или четыре (диджей, 1.39: трек и голос караоке режутся одинаково).
+    ch: usize,
     hs: usize,
     tol: usize,
     inp: Vec<f32>,
@@ -205,6 +207,11 @@ pub struct Stretch {
 
 impl Stretch {
     pub fn new(rate: u32) -> Self {
+        Self::with(rate, 2, 12)
+    }
+
+    /// `ch` — каналов, `tol` — допуск сдвига куска, мс: у диджея меньше, чтобы доли не плавали.
+    pub fn with(rate: u32, ch: usize, tol: usize) -> Self {
         let hs = (rate as usize / 50).max(64);
         let win = (0..hs)
             .map(|i| {
@@ -214,10 +221,11 @@ impl Stretch {
             .collect();
         Stretch {
             tempo: 1.0,
+            ch,
             hs,
-            tol: (rate as usize * 12 / 1000).max(16),
+            tol: (rate as usize * tol / 1000).max(16),
             inp: Vec::new(),
-            tail: vec![0.0; hs * 2],
+            tail: vec![0.0; hs * ch],
             nat: 0,
             nom: 0.0,
             started: false,
@@ -237,6 +245,25 @@ impl Stretch {
         }
     }
 
+    /// Сменить скорость на ходу, без разрыва (плавный возврат темпа у диджея).
+    pub fn glide(&mut self, t: f64) {
+        self.tempo = t.clamp(0.25, 4.0);
+    }
+
+    /// Дальше — без обработки: вернуть непрочитанное ровно с того места, где кончился звук.
+    /// Продолжение прошлого куска в сумме с его хвостом и есть исходник, поэтому стык чистый.
+    pub fn release(&mut self) -> Vec<f32> {
+        let at = (self.nat * self.ch).min(self.inp.len());
+        let rest = if self.started {
+            self.inp[at..].to_vec()
+        } else {
+            std::mem::take(&mut self.inp)
+        };
+        self.reset();
+        self.tempo = 1.0;
+        rest
+    }
+
     pub fn reset(&mut self) {
         self.inp.clear();
         self.tail.iter_mut().for_each(|x| *x = 0.0);
@@ -247,25 +274,26 @@ impl Stretch {
 
     /// Насколько кусок из `inp` с кадра `c` похож на продолжение `nat` (грубо, по моно).
     fn score(&self, c: usize, step: usize) -> f32 {
-        let (a, b) = (&self.inp[self.nat * 2..], &self.inp[c * 2..]);
+        let (a, b) = (&self.inp[self.nat * self.ch..], &self.inp[c * self.ch..]);
+        let ch = self.ch;
         let mut s = 0.0f32;
         let mut i = 0;
         while i < self.hs {
-            s += (a[i * 2] + a[i * 2 + 1]) * (b[i * 2] + b[i * 2 + 1]);
+            s += (a[i * ch] + a[i * ch + 1]) * (b[i * ch] + b[i * ch + 1]);
             i += step;
         }
         s
     }
 
     pub fn process(&mut self, st: &[f32]) -> Vec<f32> {
-        if (self.tempo - 1.0).abs() < 1e-6 {
+        if !self.started && (self.tempo - 1.0).abs() < 1e-6 {
             return st.to_vec();
         }
         self.inp.extend_from_slice(st);
-        let hs = self.hs;
-        let mut out = Vec::with_capacity(((st.len() as f64 / self.tempo) as usize) + hs * 2);
+        let (hs, ch) = (self.hs, self.ch);
+        let mut out = Vec::with_capacity(((st.len() as f64 / self.tempo) as usize) + hs * ch);
         loop {
-            let frames = self.inp.len() / 2;
+            let frames = self.inp.len() / ch;
             let pos = if !self.started {
                 if frames < hs * 2 {
                     break;
@@ -296,16 +324,18 @@ impl Stretch {
                 }
                 best.1
             };
-            let seg = &self.inp[pos * 2..(pos + hs * 2) * 2];
+            let seg = &self.inp[pos * ch..(pos + hs * 2) * ch];
             for i in 0..hs {
                 let w = self.win[i];
-                out.push(self.tail[i * 2] + seg[i * 2] * w);
-                out.push(self.tail[i * 2 + 1] + seg[i * 2 + 1] * w);
+                for c in i * ch..(i + 1) * ch {
+                    out.push(self.tail[c] + seg[c] * w);
+                }
             }
             for i in 0..hs {
                 let w = 1.0 - self.win[i];
-                self.tail[i * 2] = seg[(hs + i) * 2] * w;
-                self.tail[i * 2 + 1] = seg[(hs + i) * 2 + 1] * w;
+                for c in 0..ch {
+                    self.tail[i * ch + c] = seg[(hs + i) * ch + c] * w;
+                }
             }
             let first = !self.started;
             self.started = true;
@@ -318,7 +348,7 @@ impl Stretch {
             // Прочитанное выбрасываем.
             let keep_from = self.nat.min((self.nom as usize).saturating_sub(self.tol));
             if keep_from > hs * 4 {
-                self.inp.drain(..keep_from * 2);
+                self.inp.drain(..keep_from * ch);
                 self.nat -= keep_from;
                 self.nom -= keep_from as f64;
             }
@@ -331,15 +361,15 @@ impl Stretch {
         if (self.tempo - 1.0).abs() < 1e-6 {
             return Vec::new();
         }
-        let mut out: Vec<f32> = self.tail[..self.hs * 2].to_vec();
-        let rest = (self.nom as usize * 2).min(self.inp.len());
-        let left = (self.inp.len() - rest) / 2;
+        let mut out: Vec<f32> = self.tail.clone();
+        let ch = self.ch;
+        let rest = (self.nom as usize * ch).min(self.inp.len());
+        let left = (self.inp.len() - rest) / ch;
         let n = (left as f64 / self.tempo) as usize;
         for i in 0..n {
-            let j = rest / 2 + (i as f64 * self.tempo) as usize;
-            if j * 2 + 1 < self.inp.len() {
-                out.push(self.inp[j * 2]);
-                out.push(self.inp[j * 2 + 1]);
+            let j = rest / ch + (i as f64 * self.tempo) as usize;
+            if (j + 1) * ch <= self.inp.len() {
+                out.extend_from_slice(&self.inp[j * ch..(j + 1) * ch]);
             }
         }
         self.reset();
@@ -376,5 +406,35 @@ mod tests {
             );
             assert!(out.iter().all(|x| x.abs() < 0.8), "no clipping/garbage");
         }
+    }
+    /// Диджей (1.39): скорость плавно вернулась к обычной, обработка снята — ни щелчка, ни скачка.
+    #[test]
+    fn glide_and_release_are_seamless() {
+        let rate = 48000;
+        let x: Vec<f32> = (0..rate * 6)
+            .flat_map(|i| {
+                let v = (i as f32 * 220.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5;
+                [v, v]
+            })
+            .collect();
+        let mut s = Stretch::with(rate as u32, 2, 8);
+        s.set_tempo(1.05);
+        let mut out = Vec::new();
+        for (i, ch) in x.chunks(4096).enumerate() {
+            if i == 100 {
+                out.extend(s.release());
+            } else if i > 60 {
+                s.glide((1.05 - (i - 60) as f64 * 0.002).max(1.0));
+            }
+            out.extend(s.process(ch));
+        }
+        let step = 220.0 * std::f32::consts::TAU / rate as f32 * 0.5;
+        let (worst, at) = out
+            .chunks_exact(2)
+            .zip(out.chunks_exact(2).skip(1))
+            .enumerate()
+            .map(|(i, (a, b))| ((a[0] - b[0]).abs(), i))
+            .fold((0f32, 0), |m, x| if x.0 > m.0 { x } else { m });
+        assert!(worst < step * 1.5, "скачок {worst} на кадре {at} при шаге {step}");
     }
 }

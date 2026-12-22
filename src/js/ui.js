@@ -15,6 +15,8 @@ import { S, isFav, ambient, curTrack, engine, favs, meta, saveMeta, settings, tr
 import { $, ROW, UNKNOWN_ARTIST, esc, fileSrc, fmt, fmtLong, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
 import { applyWeather } from './weather.js';
+import { askRows, rowPrint } from './print.js';
+import { dressTitle } from './letters.js';
 import { placeStage } from './stage.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
 
@@ -36,6 +38,7 @@ export async function refreshTheme() {
   applyWeather();
   placeStage();
   startMeters();
+  dressTitle(); // голография красит название целиком, другие стили — по буквам
   const bgUrl = url ? `url("${url}")` : 'none';
   $('#bg-art').style.backgroundImage = bgUrl;
   $('#now-blur').style.backgroundImage = settings.nowBg === 'design' ? 'none' : bgUrl;
@@ -114,6 +117,7 @@ export function applyAudio() {
   engine.setNight(settings.nightMode);
   engine.setSmartCrossfade(settings.smartCrossfade !== false);
   engine.setWantWave(settings.waveSeek !== false);
+  engine.setDj && engine.setDj(settings.dj === true, +settings.djBars || 8);
   engine.setExclusive(settings.audioExclusive).catch((e) => console.warn('exclusive', e));
   engine.setSecond(settings.audioDevice2 || '', settings.audioVol2 ?? 1, Math.round(settings.audioShift2 || 0));
   if (engine.device !== (settings.audioDevice || '')) engine.setDevice(settings.audioDevice).catch((e) => console.warn('audio device', e));
@@ -155,7 +159,7 @@ export function rowHtml(t, i, ctx) {
   return `<div class="row${playing ? ' playing' : ''}${S.sel === i ? ' sel' : ''}${flashPath === t.path ? ' found' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
     <div class="r-num">${num}</div>
     <div class="r-main"><div class="r-cover">${coverHtml(t.cover)}</div>
-      <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}${bk ? `<span class="r-bk">${esc(bk)}</span>` : ''}</div></div></div>
+      <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}${bk ? `<span class="r-bk">${esc(bk)}</span>` : ''}</div></div>${t.missing ? '' : rowPrint(t)}</div>
     <div class="r-album">${third}</div>
     <div>${t.missing ? '' : isStudio() ? `<span class="r-tech">${esc(techText(t, true))}</span>` : starsHtml(r)}</div>
     <button class="r-fav${fav ? ' on' : ''}" data-act="fav" title="Избранное">${fav ? I.heartFill : I.heart}</button>
@@ -185,6 +189,7 @@ export function mountList(host, items, ctx = {}) {
     let html = '';
     for (let i = start; i < end; i++) html += rowHtml(items[i], i, ctx);
     box.innerHTML = html;
+    askRows(items.slice(start, end));
   };
   S.vl = { update, refresh: () => update(true), box };
   update(true);

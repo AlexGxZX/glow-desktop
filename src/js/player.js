@@ -15,6 +15,10 @@ import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } fr
 import { endShrink, growNow, shrinkNow, swapCover } from './morph.js';
 import { liveFrame, liveOff, turnFrame } from './livecover.js';
 import { kinoOn, toggleKino } from './kinetic.js';
+import { directorFrame, directorOff } from './director.js';
+import { dressTitle, lettersFrame } from './letters.js';
+import { moodLyrics } from './mood.js';
+import { seekEls, seekMarks, seekPrint } from './print.js';
 import { placeWeather } from './weather.js';
 import { placeStage } from './stage.js';
 import { syncMotion } from './motion.js';
@@ -317,7 +321,7 @@ export function updateNowPlaying() {
   $('#pb-title').textContent = title;
   $('#pb-artist').textContent = artist;
   swapCover($('#pb-cover'), t ? coverHtml(t.cover, true) : '');
-  $('#now-title').textContent = title;
+  if ($('#now-title').textContent !== title || !$('#now-title').classList.contains('dance')) { $('#now-title').textContent = title; dressTitle(); }
   $('#now-artist').textContent = t ? [artist, t.album].filter(Boolean).join(' — ') : '';
   swapCover($('#now-cover'), t ? coverHtml(t.cover, true) : '');
   $('#now-src').textContent = t && t.album ? `Из альбома «${t.album}»` : 'Сейчас играет';
@@ -391,19 +395,24 @@ function showWave(w) {
     if (!w) { el.classList.remove('wave'); continue; }
     let layer = el.querySelector('.sl-wave');
     if (!layer) { layer = document.createElement('div'); layer.className = 'sl-wave'; el.prepend(layer); }
-    layer.style.setProperty('--wave', waveMask(w.peaks));
+    layer.style.setProperty('--wave', w.mask || waveMask(w.peaks));
     el.classList.add('wave');
   }
 }
 
 /** Показать волну текущего трека (из кэша ядра или после расчёта в фоне). */
-export function renderWave() {
+export function renderWave(force = false) {
   const t = curTrack();
+  if (force) waveKey = '';
   const key = settings.waveSeek !== false && t ? t.path : '';
   if (key === waveKey) return;
   waveKey = key;
-  showWave(null);
-  if (!key || !engine.wave) return;
+  // 1.39: карта трека готова — вместо волны его почерк и отметки дропов.
+  const mask = key ? seekPrint() : null;
+  seekEls().forEach((el) => { el.classList.toggle('print', !!mask); seekMarks(el); });
+  if (mask) { showWave({ mask }); return; }
+  if (!force) showWave(null);
+  if (!key || !engine.wave) { showWave(null); return; }
   engine.wave(key).then((w) => { if (waveKey === key && w && w.peaks && w.peaks.length) showWave(w); });
 }
 
@@ -525,6 +534,7 @@ export function closeNow() {
   if (!S.nowOpen) return;
   document.getElementById('lab-dock')?.remove(); // панель Design Lab живёт только поверх плеера
   toggleKino(false);
+  directorOff();
   S.nowOpen = false;
   S.nowLeaving = true;
   const n = $('#now');
@@ -550,6 +560,8 @@ visuals.onPulse = (p, lv) => {
   if (!S.nowOpen) return; // обложка улетает: ни ударов, ни наклона
   if (kinoOn()) liveOff(); else liveFrame(visuals.coverFx, lv, visuals.dt);
   turnFrame(visuals.dt);
+  directorFrame(visuals.dt);
+  lettersFrame(lv, visuals.dt);
   if (vis().motion !== 'beat') return;
   const el = $('#now-cover');
   const fx = visuals.coverFx;
@@ -571,6 +583,7 @@ export function renderNowRight() {
         return `<div class="ly" data-li="${i}" data-t="${l.t}">${ws ? ws.map((w) => `<span class="kw">${esc(w.text)}</span>`).join('') : esc(l.text) || '♪'}${trl}</div>`;
       }).join('')}</div>`
         + `<div class="ly-source caption">${S.lyricsOnline ? `Текст: ${esc(S.lyricsOnline)} · <button class="btn-text" data-ncmd="lyrics-wrong">не тот текст</button> · <button class="btn-text" data-ncmd="lyrics-search">выбрать другой</button> · ` : ''}<button class="btn-text ly-tr-btn${settings.lyrTranslate ? ' on' : ''}" data-ncmd="lyrics-tr">${I.globe}${settings.lyrTranslate ? (tr && tr.busy ? 'Перевожу…' : 'Перевод включён') : 'Перевод'}</button>${tr && tr.source ? ` <span class="muted">· ${esc(tr.source)}</span>` : ''}</div>`;
+      moodLyrics();
       S.lyIdx = -1;
       updateLyricsLine(true);
     } else if (S.lyricsSearching) {

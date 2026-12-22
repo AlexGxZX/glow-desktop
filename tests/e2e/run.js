@@ -1582,6 +1582,125 @@ await scenario('эксклюзивный режим и второе устрой
   await pg.locator('.set-group:has(#kar-model)').screenshot({ path: path.join(shots, 'karaoke-settings.png') });
 }, { init: "sessionStorage.setItem('core', '1');" });
 
+// ---------- 1.39: Glow понимает музыку ----------
+const MUSIC = "sessionStorage.setItem('core', '1'); sessionStorage.setItem('map', '1');";
+const songAt = (pg, t) => pg.evaluate((t) => window.__glowEmit('audio-time', { id: window.__glowT, t, playing: true }), t);
+/** Держать песню на секунде `t`, пока условие не выполнится. */
+const holdAt = async (pg, t, fn, arg, what) => {
+  for (let i = 0; i < 120; i++) { await songAt(pg, t); if (await pg.evaluate(fn, arg)) return; await sleep(40); }
+  throw new Error(what);
+};
+
+await scenario('режиссёр: свет гаснет перед дропом и возвращается на нём (1.39)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await sleep(300);
+  await pg.keyboard.press('n');
+  await sleep(700);
+  const hush = (v) => holdAt(pg, v.t, (v) => { const h = +(document.querySelector('#now').style.getPropertyValue('--hush') || 0); return v.on ? h > 0.7 : h < 0.02; }, v, v.msg);
+  await hush({ t: 50, on: false, msg: 'темно задолго до дропа' });
+  await hush({ t: 59.7, on: true, msg: 'перед дропом не стемнело' });
+  await pg.screenshot({ path: path.join(shots, 'director-hush.png') });
+  await hush({ t: 60.45, on: false, msg: 'на дропе свет не вернулся' });
+  check(await pg.evaluate(async () => (await import('./js/director.js')).directorState().lastDrop.endsWith('|0')), 'дроп не сработал');
+  await hush({ t: 59.7, on: true, msg: 'после перемотки назад не стемнело' });
+  await pg.keyboard.press('Escape');
+  await sleep(700);
+  check(await pg.evaluate(async () => (await import('./js/state.js')).visuals.calm === 1), 'после закрытия плеера осталось темно');
+}, { init: MUSIC });
+
+await scenario('почерк трека: в списке, на полосе времени, выключается (1.39)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await pg.waitForFunction(() => document.querySelector('.row[data-i="1"] .r-print path'), null, { timeout: 6000 });
+  await pg.keyboard.press('n');
+  await pg.waitForFunction(() => /svg/.test(getComputedStyle(document.querySelector('#n-progress .sl-wave')).maskImage + document.querySelector('#n-progress .sl-wave').style.cssText), null, { timeout: 6000 });
+  check(await pg.$('#n-progress .sl-marks i'), 'нет точки дропа на полосе');
+  await sleep(600);
+  await pg.keyboard.press('Escape');
+  await pg.evaluate(async () => { const s = await import('./js/state.js'); s.settings.trackPrint = false; (await import('./js/settings.js')).afterSetting('trackPrint'); });
+  await sleep(500);
+  check(!(await pg.$('.row .r-print path')), 'выключили, а почерк остался');
+}, { init: MUSIC });
+
+await scenario('буквы под музыку: двигаются, текст и ширина прежние (1.39)', async (pg) => {
+  await pg.evaluate(() => { let k = 0; setInterval(() => { const e = Math.exp(-((performance.now() % 484) / 484) * 5); window.__glowVis = { playing: true, rate: 44100, spec: Array.from({ length: 512 }, (_, i) => (i < 5 ? 60 + 180 * e : 120)), db: Array.from({ length: 512 }, (_, i) => -70 + (i < 5 ? 50 * e : 25)), k: k++ }; }, 16); });
+  await pg.dblclick('.row[data-i="1"]');
+  await sleep(300);
+  const w0 = await pg.evaluate(async () => { (await import('./js/player.js')).openNow(); return document.querySelector('#now-title').textContent; });
+  await sleep(900);
+  const w = await pg.$eval('#now-title', (e) => e.offsetWidth);
+  await holdAt(pg, 70, () => /scaleY\(1\.\d*[1-9]/.test([...document.querySelectorAll('#now-title .ll')].map((e) => e.style.transform).join()), null, 'буквы стоят');
+  check(await pg.$eval('#now-title', (e) => e.textContent) === w0, 'текст названия изменился');
+  check(await pg.$eval('#now-title', (e) => e.offsetWidth) === w, 'название сдвинуло раскладку');
+  check(await pg.$eval('#now-title', (e) => e.classList.contains('dance')), 'класс букв пропал: его снял кто-то ещё');
+}, { init: MUSIC });
+
+await scenario('текст с настроением и какой трек играет в кинотексте (1.39)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await sleep(300);
+  await pg.evaluate(async () => { (await import('./js/player.js')).openNow(); });
+  await sleep(900);
+  await pg.evaluate(async () => {
+    const s = await import('./js/state.js'), L = await import('./js/lyrics.js');
+    const ly = L.parseLrc('[01:10.00]Мне так грустно, слёзы льются\n[01:14.00]Я ненавижу тебя, сгори\n[01:18.00]КРИЧИ СО МНОЙ!!\n[01:22.00]Просто строка');
+    ly.lines.forEach((l, i) => { l.end = ly.lines[i + 1] ? ly.lines[i + 1].t : l.t + 4; l.ws = L.estimateWords(l); });
+    s.S.lyrics = ly; s.S.lyricsFor = s.curTrack().path;
+    (await import('./js/kinetic.js')).toggleKino(true);
+  });
+  for (const [t, m] of [[71, 'sad'], [75, 'angry'], [79, 'scream']]) await holdAt(pg, t, (m) => document.querySelector(`#kino .k-line.m-${m}:not(.out)`), m, `нет настроения ${m}`);
+  await holdAt(pg, 83, () => { const e = document.querySelector('#kino .k-line:not(.out)'); return e && !/ m-/.test(e.className); }, null, 'обычной строке досталось настроение');
+  const tag = await pg.$eval('.k-now', (e) => ({ b: e.querySelector('b').textContent, a: e.querySelector('b + span').textContent, on: e.classList.contains('show') }));
+  const tr = await pg.evaluate(async () => { const t = (await import('./js/state.js')).curTrack(); return { title: t.title, artist: t.artist }; });
+  check(tag.on && tag.b === tr.title && tag.a === tr.artist, `не тот трек в углу: ${JSON.stringify(tag)}`);
+  await pg.screenshot({ path: path.join(shots, 'kino-now.png') });
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.kinoTrack = false; });
+  await holdAt(pg, 83, () => !document.querySelector('.k-now').classList.contains('show'), null, 'выключили, а трек в углу остался');
+}, { init: MUSIC });
+
+await scenario('диджей: готовит вход по долям, показывает сведение, переживает перемотку (1.39)', async (pg) => {
+  // Соседние треки из разных альбомов.
+  await pg.dblclick('.row[data-i="1"]');
+  await songAt(pg, 5);
+  await sleep(400);
+  check(!(await pg.evaluate(() => (window.__glowPrep || []).some((p) => p.cue))), 'сводит, хотя выключен');
+  await pg.evaluate(async () => { const { engine } = await import('./js/state.js'); engine.setDj(true, 8); });
+  await pg.waitForFunction(() => (window.__glowPrep || []).some((p) => p.cue), null, { timeout: 5000 });
+  const c = await pg.evaluate(() => window.__glowPrep.at(-1));
+  const beat = 60 / 124, off = (t) => { const x = (t - 0.41) / beat; return Math.abs(x - Math.round(x)) * beat; };
+  check(off(c.cue.at) < 0.01 && off(c.cue.from) < 0.01, `мимо доли: ${JSON.stringify(c.cue)}`);
+  check(c.cue.at > 100 && c.cue.at + c.cue.len <= 200.5, 'сведение не у конца трека');
+  await pg.evaluate((id) => window.__glowEmit('audio-dj', { id, s: 'start' }), c.id);
+  await pg.waitForSelector('.dj-pill.show', { timeout: 3000 });
+  await pg.screenshot({ path: path.join(shots, 'dj-pill.png') });
+  const n = await pg.evaluate(() => window.__glowPrep.length);
+  await pg.evaluate((id) => window.__glowEmit('audio-dj', { id, s: 'miss' }), c.id);
+  await pg.waitForFunction((n) => !document.querySelector('.dj-pill') && window.__glowPrep.length > n, n, { timeout: 5000 });
+  await pg.waitForFunction(() => window.__glowPrep.at(-1).cue, null, { timeout: 5000 });
+  // Переход состоялся: играет следующий трек.
+  const was = await pg.$eval('#pb-title', (e) => e.textContent + document.querySelector('#pb-artist').textContent);
+  const id = await pg.evaluate(() => window.__glowPrep.at(-1).id);
+  await pg.evaluate((id) => window.__glowEmit('audio-advanced', { id }), id);
+  await pg.waitForFunction((was) => document.querySelector('#pb-title').textContent + document.querySelector('#pb-artist').textContent !== was, was, { timeout: 4000 });
+}, { init: MUSIC });
+
+await scenario('настройки 1.39 на месте и ищутся', async (pg) => {
+  await pg.click('#sidebar [data-view="settings"]');
+  for (const k of ['director', 'letters', 'lyrMood', 'kinoTrack', 'trackPrint', 'mapAuto', 'dj']) {
+    let ok = false;
+    for (const t of await pg.$$eval('[data-settab]', (e) => e.map((x) => x.dataset.settab))) {
+      await pg.click(`[data-settab="${t}"]`);
+      await sleep(120);
+      const b = pg.locator(`[data-toggle="${k}"]:visible`);
+      if (!(await b.count())) continue;
+      const v = await pg.evaluate(async (k) => (await import('./js/state.js')).settings[k], k);
+      await b.first().click();
+      check(await pg.evaluate(async (k) => (await import('./js/state.js')).settings[k], k) !== v, `${k} не переключился`);
+      ok = true;
+      break;
+    }
+    check(ok, `нет настройки ${k}`);
+  }
+});
+
 await browser.close();
 server.close();
 const bad = results.filter((r) => !r.ok);

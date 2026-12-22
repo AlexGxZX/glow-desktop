@@ -14,7 +14,7 @@ export const LANG = (() => {
 })();
 export const LOCALE = LANG === 'en' ? 'en-US' : 'ru-RU';
 /** Версия приложения — держать в одном месте с tauri.conf.json и Cargo.toml. */
-export const APP_VERSION = '1.38.2';
+export const APP_VERSION = '1.39.0';
 export const invoke = (cmd, args) => (TAURI ? TAURI.core.invoke(cmd, args) : Promise.reject(new Error('Glow запущен не в приложении')));
 // 1.30.2: ссылки из сети (обложки Яндекс Музыки) отдаём как есть — через stream:// они ломались.
 export const fileSrc = (p) => (TAURI && !/^(https?|data|blob):/i.test(String(p)) ? TAURI.core.convertFileSrc(p, 'stream') : p);
@@ -47,7 +47,7 @@ export function fmtLong(sec, withSec = false) {
 const PLURAL_EN = {
   трек: ['track', 'tracks'], альбом: ['album', 'albums'], исполнитель: ['artist', 'artists'], папка: ['folder', 'folders'],
   жанр: ['genre', 'genres'], час: ['hour', 'hours'], минута: ['minute', 'minutes'], день: ['day', 'days'],
-  прослушивание: ['play', 'plays'], файл: ['file', 'files'], плейлист: ['playlist', 'playlists'],
+  прослушивание: ['play', 'plays'], файл: ['file', 'files'], плейлист: ['playlist', 'playlists'], такт: ['bar', 'bars'],
 };
 /** Слово в нужной форме без числа: 1 трек, 2 трека, 5 треков (или track/tracks). */
 export function pluralWord(n, one, few, many) {

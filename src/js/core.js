@@ -3,6 +3,7 @@
 // Форматы, которые ядро не читает (Opus, WebM), и режим «Браузер» играет старый движок.
 import { Engine } from './audio.js';
 import { binRanges, bandFluxDb, createOnsetDetector } from './beat.js';
+import { djPlan } from './pure.js';
 import { TAURI, invoke } from './util.js';
 
 const dbToGain = (db) => Math.pow(10, db / 20);
@@ -50,6 +51,12 @@ export class CoreEngine extends EventTarget {
     this.smartXf = true; // умный кроссфейд (1.22)
     this.wantWave = false; // считать волну трека (полоса перемотки, умный кроссфейд)
     this._waves = new Map(); // путь → обещание волны
+    this.dj = false; // диджей: сводить треки по долям (1.39)
+    this.djBars = 8;
+    this.djLive = null; // план, который ядро играет прямо сейчас
+    this._maps = new Map(); // путь → обещание карты трека
+    this._plan2 = null; // план диджея к подготовленному треку
+    this._alt = 0; // прежний номер того же следующего трека, пока ядро готовит вход по долям
     this.track = null;
     this.nextTrack = null;
     this.info = null;
@@ -79,6 +86,7 @@ export class CoreEngine extends EventTarget {
     if (TAURI && TAURI.event) {
       TAURI.event.listen('audio-time', (e) => this._onTime(e.payload || {}));
       TAURI.event.listen('audio-advanced', (e) => this._onAdvanced(e.payload || {}));
+      TAURI.event.listen('audio-dj', (e) => this._onDj(e.payload || {}));
       TAURI.event.listen('audio-ended', (e) => this._onEnded(e.payload || {}));
       TAURI.event.listen('audio-state', () => this.dispatchEvent(new Event('statechange')));
       TAURI.event.listen('audio-device', () => this._reload());
@@ -186,14 +194,19 @@ export class CoreEngine extends EventTarget {
   }
 
   _onAdvanced({ id }) {
-    if (!this.rust || id !== this._next) return;
+    if (!this.rust || !id || (id !== this._next && id !== this._alt)) return;
+    const dj = this.djLive;
     this._cur = id;
     this._next = 0;
+    this._alt = 0;
+    this._plan2 = null;
     this.track = this.nextTrack;
     this.info = this._nextInfo || null;
     this._dur = this.info?.duration || this.track?.duration || 0;
     this.nextTrack = null;
-    this._t = 0;
+    // Диджей вводит трек не с нуля: время сразу верное, полоса не прыгает.
+    this._t = dj ? dj.from + (dj.echo ? 0 : dj.swap * dj.ratio) : 0;
+    if (dj) dj.done = true;
     this.dispatchEvent(new CustomEvent('advanced', { detail: this.track }));
     this._needWave(this.track);
   }
@@ -220,6 +233,9 @@ export class CoreEngine extends EventTarget {
     const id = ++this._id;
     this._cur = id;
     this._next = 0;
+    this._alt = 0;
+    this._plan2 = null;
+    this._djEnd();
     this.track = track;
     this.nextTrack = null;
     this.info = null;
@@ -266,27 +282,33 @@ export class CoreEngine extends EventTarget {
 
   /** Подготовить следующий трек: ядро декодирует его заранее, стык — без паузы, до сэмпла. */
   prepareNext(track) {
+    // Диджей уже сводит со следующим треком: очередь поменяли поздно, доиграем переход.
+    if (this.djLive && !this.djLive.done) return;
     if (!this.rust) {
       // Старый движок доигрывает свой трек; следующий запустит ядро обычным образом.
       this.web.prepareNext(null);
       this.nextTrack = null;
       return;
     }
-    if ((!this._gapless && !(this._crossfade > 0)) || !track) {
+    if ((!this._gapless && !(this._crossfade > 0) && !this.dj) || !track) {
       if (this._next) this._cmd('audio_prepare', { id: 0, path: null, gain: 1, duration: 0 }).catch(() => {});
       this.nextTrack = null;
       this._next = 0;
+      this._alt = 0;
+      this._plan2 = null;
       return;
     }
     if (this.nextTrack && this.nextTrack.path === track.path) return;
     const id = ++this._id;
     this._next = id;
+    this._alt = 0;
+    this._plan2 = null;
     this.nextTrack = track;
     this._nextInfo = null;
     this._ensure().then((ok) => {
       if (!ok || id !== this._next) return;
       this._cmd('audio_prepare', { id, path: track.path, gain: this._rgGain(track), duration: track.duration || 0 })
-        .then((info) => { if (id === this._next) { this._nextInfo = info; this._plan(); } })
+        .then((info) => { if (id === this._next) { this._nextInfo = info; this._plan(); this._mix(); } })
         .catch(() => {
           // Ядро этот файл не читает — следующий трек запустится обычной загрузкой.
           if (id === this._next) { this._next = 0; this.nextTrack = null; }
@@ -431,6 +453,82 @@ export class CoreEngine extends EventTarget {
       if (next !== this._next || cur !== this.track) return;
       this._set({ xf_plan: xfPlan(w, this._crossfade) });
     });
+  }
+
+  // ---------- Карта трека и диджей (1.39) ----------
+
+  /** Карта трека: доли, части, дропы, почерк. Считается в ядре в фоне, хранится в кэше. */
+  map(path) {
+    if (!this._ok || !path || path.startsWith('ym:')) return Promise.resolve(null);
+    let p = this._maps.get(path);
+    if (!p) {
+      p = invoke('audio_map', { path, fresh: true }).then((m) => (m && m.print ? m : null)).catch(() => null);
+      this._maps.set(path, p);
+      if (this._maps.size > 24) this._maps.delete(this._maps.keys().next().value);
+    }
+    return p;
+  }
+
+  setDj(on, bars = 8) {
+    const was = this.dj;
+    this.dj = !!on; this.djBars = bars;
+    if (!this.rust || !this.nextTrack || (this.djLive && !this.djLive.done)) return;
+    if (this._plan2 || (was && !on)) this._again(); else this._mix();
+  }
+
+  /** Подготовить следующий трек заново — обычным образом, а потом снова прикинуть сведение. */
+  _again() {
+    const t = this.nextTrack;
+    this.nextTrack = null;
+    this._next = 0; this._alt = 0; this._plan2 = null;
+    if (t) this.prepareNext(t);
+  }
+
+  /**
+   * Диджей: карты обоих треков готовы — готовим следующий ещё раз, уже с нужной доли и в темпе
+   * играющего. Не вышло (темп не слышен, альбом, повтор) — остаётся обычный переход.
+   */
+  _mix() {
+    const cur = this.track, nx = this.nextTrack, next = this._next;
+    if (!this.dj || this.loop || !this.rust || !next || !cur || !nx || this._plan2 || cur.path === nx.path || sameAlbum(cur, nx)) return;
+    const same = () => this.dj && next === this._next && cur === this.track && nx === this.nextTrack && !this.djLive;
+    Promise.all([this.map(cur.path), this.map(nx.path), this.trimSilence ? this.wave(cur.path) : null]).then(([a, b, w]) => {
+      if (!same()) return;
+      const p = djPlan(a, b, { now: this._t, bars: this.djBars, end: w ? w.end : 0 });
+      if (!p) return;
+      const id = ++this._id;
+      this._cmd('audio_prepare', { id, path: nx.path, gain: this._rgGain(nx), duration: nx.duration || 0, cue: { from: p.from, at: p.at, len: p.len, swap: p.swap, echo: p.echo, beat: p.beat, ratio: p.ratio, hold: p.hold, ramp: p.ramp } })
+        .then(() => {
+          if (!same()) {
+            // Пока готовили, очередь сменилась: в ядре остался не тот трек.
+            if (this.rust && this.track === cur && this.nextTrack && this._next !== id) this._again();
+            return;
+          }
+          this._alt = next;
+          this._next = id;
+          this._plan2 = p;
+          this.dispatchEvent(new CustomEvent('djplan', { detail: p }));
+        })
+        .catch(() => {});
+    });
+  }
+
+  _onDj({ id, s }) {
+    if (!this.rust) return;
+    if (s === 'start' && id === this._next && this._plan2) {
+      this.djLive = this._plan2;
+      this.dispatchEvent(new CustomEvent('dj', { detail: { on: true, plan: this.djLive, track: this.nextTrack } }));
+    } else if (s === 'miss') {
+      // Перемотали мимо перехода: следующий трек готовим заново.
+      this._djEnd();
+      if (id === this._next) this._again();
+    } else if (s === 'end') this._djEnd();
+  }
+
+  _djEnd() {
+    if (!this.djLive) return;
+    this.djLive = null;
+    this.dispatchEvent(new CustomEvent('dj', { detail: { on: false } }));
   }
 
   setTrimSilence(on) { this.trimSilence = !!on; this._set({ trim_silence: this.trimSilence }); }

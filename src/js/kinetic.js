@@ -5,7 +5,9 @@ import { lineAt } from './lyrics.js';
 import { S, curTrack, engine, settings, visuals } from './state.js';
 import { STYLES } from './theme.js';
 import { composeRows } from './pure.js';
-import { $, TAURI, UNKNOWN_ARTIST, clamp, esc, invoke } from './util.js';
+import { moodOf } from './mood.js';
+import { songTime as clock } from './songmap.js';
+import { $, TAURI, UNKNOWN_ARTIST, clamp, esc, fileSrc, invoke } from './util.js';
 import { setIcon } from './player.js';
 
 /**
@@ -53,15 +55,8 @@ export function charOf(id) {
   return STYLE_CHAR[id] || STYLE_CHAR[st.base] || 'bloom';
 }
 
-const K = { on: false, fs: false, raf: 0, li: -2, el: null, words: [], key: '', at: 0, et: 0, idleT: 0, gap: false, plain: '' };
+const K = { on: false, fs: false, raf: 0, li: -2, el: null, words: [], key: '', idleT: 0, gap: false, plain: '' };
 export const kinoOn = () => K.on;
-
-/** Время песни между сообщениями ядра (они приходят реже кадров). */
-function clock(now) {
-  const e = engine.time;
-  if (e !== K.et) { K.et = e; K.at = now; }
-  return e + (engine.playing ? Math.min(0.5, (now - K.at) / 1000) : 0);
-}
 
 export function toggleKino(on = !K.on) {
   if (on === K.on || (on && !S.nowOpen)) return;
@@ -74,10 +69,10 @@ export function toggleKino(on = !K.on) {
     let box = $('#kino');
     if (!box) {
       box = document.createElement('div'); box.id = 'kino'; box.dataset.noi18n = '';
-      box.innerHTML = '<div class="k-stage"></div><div class="k-gap"><i></i><i></i><i></i></div>';
+      box.innerHTML = '<div class="k-stage"></div><div class="k-gap"><i></i><i></i><i></i></div><div class="k-now"><span class="k-art"></span><div><b></b><span></span></div></div>';
       n.insertBefore(box, $('.now-bottom'));
     }
-    K.li = -2; K.key = ''; K.el = null; K.et = -1;
+    K.li = -2; K.key = ''; K.el = null; K.track = '';
     wake();
     K.raf = requestAnimationFrame(loop);
   } else {
@@ -114,20 +109,41 @@ export function initKino() {
 
 const mc = document.createElement('canvas').getContext('2d');
 
-function build(words, seed, kind, small = '') {
+/** Какой трек играет (1.39): обложка, название и исполнитель в углу — видно, и когда кнопки спрятались. */
+function nowTag(t, show) {
+  const el = $('#kino .k-now');
+  el.classList.toggle('show', !!t && show && settings.kinoTrack !== false);
+  const key = t ? `${t.path}|${t.title}|${t.artist}|${t.cover}` : '';
+  if (!t || key === K.track) return;
+  const put = () => {
+    el.querySelector('.k-art').style.backgroundImage = t.cover ? `url("${fileSrc(t.cover)}")` : 'none';
+    el.querySelector('b').textContent = t.title;
+    el.querySelector('b + span').textContent = t.artist || UNKNOWN_ARTIST;
+  };
+  // Первый раз — сразу, при смене трека — перелистнуть.
+  if (K.track && settings.animations !== false) {
+    el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 180, easing: 'ease-in' }).onfinish = () => { put(); el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
+  } else put();
+  K.track = key;
+}
+
+function build(words, seed, kind, small = '', mood = '') {
   const box = $('#kino'), stage = box.querySelector('.k-stage');
-  const C = CHARS[kind], cs = getComputedStyle($('#now-title'));
+  // Крик — на весь экран, ряды во всю ширину.
+  const loud = mood === 'scream';
+  const C = loud ? { ...CHARS[kind], just: true, max: 0.62, lead: 0.96, w: 0.94, rot: null } : CHARS[kind], cs = getComputedStyle($('#now-title'));
   const upper = cs.textTransform === 'uppercase';
   const txt = words.map((w) => (upper ? w.text.toLocaleUpperCase() : w.text).trim());
-  const weight = kind === 'burst' || kind === 'cut' || kind === 'clean' ? 800 : cs.fontWeight;
+  const weight = loud ? 800 : kind === 'burst' || kind === 'cut' || kind === 'clean' ? 800 : cs.fontWeight;
   const ls = parseFloat(cs.letterSpacing) / parseFloat(cs.fontSize) || 0;
   mc.font = `${weight} 100px ${cs.fontFamily}`;
   const widths = txt.map((t) => mc.measureText(t).width / 100 + Math.max(0, ls) * t.length + 0.04);
-  const W = box.clientWidth * (C.w || 0.8), H = box.clientHeight * (small ? 0.5 : 0.62);
+  const W = box.clientWidth * (C.w || 0.8), H = box.clientHeight * (small ? 0.5 : loud ? 0.8 : 0.62);
   const { rows, sizes } = composeRows(widths, 0.27 + Math.max(0, ls), W, H, { just: C.just, lead: C.lead, maxSize: box.clientHeight * C.max });
   const al = C.al[seed % C.al.length], rot = C.rot ? C.rot[seed % C.rot.length] : 0;
   const el = document.createElement('div');
-  el.className = `k-line k-${kind} k-${al}`;
+  el.className = `k-line k-${kind} k-${al}${mood ? ` m-${mood}` : ''}`;
+  const split = C.split || mood === 'sad'; // грустная строка стекает по буквам
   el.style.cssText = `width:${W}px;--rot:${rot}deg;font-weight:${weight};line-height:${C.lead}`;
   const spans = [];
   let li = 0;
@@ -142,8 +158,10 @@ function build(words, seed, kind, small = '') {
       w.style.setProperty('--i', wi);
       w.style.setProperty('--n', [...txt[wi]].length);
       w.style.setProperty('--r', (((wi * 7919 + seed * 104729) % 100) / 50 - 1).toFixed(2));
-      if (C.split) w.innerHTML = [...txt[wi]].map((c, q) => `<b style="--q:${q};--l:${li++}">${esc(c)}</b>`).join('');
+      if (split) w.innerHTML = [...txt[wi]].map((c, q) => `<b style="--q:${q};--l:${li++}">${esc(c)}</b>`).join('');
       else w.innerHTML = `<b>${esc(txt[wi])}</b>`;
+      // Злая строка трескается: два осколка лежат поверх слова и расходятся, когда оно спето.
+      if (mood === 'angry') w.insertAdjacentHTML('beforeend', `<i class="cr a">${esc(txt[wi])}</i><i class="cr b">${esc(txt[wi])}</i>`);
       row.append(w);
       spans.push({ el: w, t: words[wi].t, e: words[wi].e });
     }
@@ -161,7 +179,7 @@ function leave() {
   K.el = null; K.words = [];
   if (!old) return;
   old.classList.add('out');
-  setTimeout(() => old.remove(), 620);
+  setTimeout(() => old.remove(), /m-sad/.test(old.className) ? 1500 : /m-angry/.test(old.className) ? 850 : 620);
 }
 
 function plain(kind) {
@@ -186,6 +204,8 @@ function loop(now) {
   // Камера медленно подъезжает и вздрагивает на ударах.
   box.style.setProperty('--beat', visuals.pulse.toFixed(3));
   box.style.setProperty('--kick', Math.max(0, visuals.coverFx.kick).toFixed(3));
+  box.style.setProperty('--cam', $('#now').style.getPropertyValue('--cam') || 1);
+  nowTag(t, !!ly);
   if (!ly) {
     if (K.li !== -3) { K.li = -3; plain(kind); $('#kino .k-gap').classList.remove('show'); }
     K.words.forEach((w) => w.el.classList.add('in', 'on'));
@@ -194,7 +214,7 @@ function loop(now) {
   const i = lineAt(ly, at);
   const l = ly.lines[i];
   const next = ly.lines[i + 1];
-  const ws = l && l.text ? l.ws || [{ text: l.text, t: l.t, e: l.end }] : null;
+  const ws = l && l.text ? l.ws || l.text.match(/\S+\s*/g).map((text) => ({ text, t: l.t, e: l.end })) : null;
   const sungTo = ws ? ws[ws.length - 1].e : l ? l.t : 0;
   // Проигрыш: строка уходит, три точки ведут отсчёт до следующей.
   const until = next ? next.t - at : Infinity;
@@ -203,7 +223,7 @@ function loop(now) {
     if (gap) { if (!K.gap || K.li === -2) leave(); }
     else if (i !== K.li || K.gap) {
       const tr = settings.lyrTranslate && S.lyTr && S.lyTr.for === t.path && S.lyTr.lines ? S.lyTr.lines[i] : '';
-      build(ws.filter((w) => w.text.trim()), i, kind, tr && tr !== l.text ? tr : '');
+      build(ws.filter((w) => w.text.trim()), i, kind, tr && tr !== l.text ? tr : '', moodOf(l));
     }
     K.gap = gap; K.li = i;
   }
@@ -218,7 +238,7 @@ function loop(now) {
     const on = at >= w.t - 0.06;
     if (on !== w.on) { w.on = on; w.el.classList.toggle('in', on); }
     const cur = on && at < w.e;
-    if (cur !== w.cur) { w.cur = cur; w.el.classList.toggle('cur', cur); }
+    if (cur !== w.cur) { if (w.cur && on) w.el.classList.add('sung'); w.cur = cur; w.el.classList.toggle('cur', cur); }
   }
 }
 export const kinoState = () => K;

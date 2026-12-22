@@ -8,7 +8,7 @@ import { confirmModal, openModal, promptModal } from './dialogs.js';
 import { indexLrcFolder, relinkDialog } from './features.js';
 import { bindUi } from './handlers.js';
 import { applyDesktop, scan, watchFolders } from './library.js';
-import { closeNow, next, playTracks, prev, restoreResume, togglePlay, updateButtons, updateNowPlaying } from './player.js';
+import { closeNow, next, playTracks, prev, renderWave, restoreResume, togglePlay, updateButtons, updateNowPlaying } from './player.js';
 import { setAppIcon } from './settings.js';
 import { startTimeStyle } from './timestyle.js';
 import { normalizeSidebar, renderSidebar } from './sidebar.js';
@@ -31,6 +31,10 @@ import { applyMiniSkin, leaveMiniSkin } from './miniskins.js';
 import { initTips } from './tips.js';
 import { initWeather } from './weather.js';
 import { initHoliday } from './newyear.js';
+import { initMaps } from './songmap.js';
+import { initPrint } from './print.js';
+import { initMood } from './mood.js';
+import { initDj } from './djui.js';
 import { initStage, placeStage } from './stage.js';
 
 // Перевод интерфейса включается до первой отрисовки.
@@ -186,7 +190,11 @@ export async function init() {
   try { lib = await invoke('load_library'); } catch (e) { console.warn(e); }
   applyProxy(); // прокси для онлайн-функций (1.34) — до первых запросов в сеть
   initYandex(); // треки Яндекса из очереди и истории (1.29)
-  initBpmKey(); // темп и тональность (1.34)
+  initBpmKey();
+  initMaps();
+  initPrint(renderWave);
+  initMood();
+  initDj(); // темп и тональность (1.34)
   setLibrary(lib || []);
   render();
   restoreResume();

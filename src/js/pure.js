@@ -920,6 +920,7 @@ export const FIND_WORDS = {
   kar: 'голос вокал минус минусовка karaoke vocal instrumental',
   solo: 'акапелла вокал acapella vocals',
   kino: 'текст песни lyrics',
+  dj: 'сведение микс кроссфейд бит dj mix beatmatch',
   lyrics: 'слова lyrics',
   now: 'плеер обложка now playing',
   queue: 'список queue',
@@ -939,3 +940,196 @@ export const FIND_WORDS = {
   playlist: 'плейлист playlist',
   smart: 'подборка smart',
 };
+
+// ---------- Карта трека (1.39): режиссёр, диджей, почерк ----------
+
+const smooth = (x) => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v); };
+
+/** Громкость места `t` по карте, 0…1. */
+export function mapLevel(m, t) {
+  const en = m && m.en;
+  if (!en || !en.length) return 0.7;
+  const x = Math.max(0, Math.min(en.length - 1, t * 2 - 0.5)), i = Math.floor(x), f = x - i;
+  return (en[i] * (1 - f) + en[Math.min(en.length - 1, i + 1)] * f) / 255;
+}
+
+/**
+ * Режиссёр: что происходит в песне в момент `t`.
+ * hush — затишье перед дропом 0…1, boom — удар после него, build — насколько набралось нарастание,
+ * k — часть песни, en — её громкость, drop — номер дропа, который только что случился (-1 — нет).
+ */
+export function directorAt(m, t) {
+  const o = { k: 'verse', en: 0.8, hush: 0, boom: 0, build: 0, since: 99, p: 0, drop: -1, next: Infinity };
+  if (!m) return o;
+  const s = (m.sections || []).find((x) => t >= x.s && t < x.e);
+  if (s) {
+    o.k = s.k; o.en = s.en;
+    if (s.k === 'build') o.build = Math.min(1, (t - s.s) / Math.max(1, s.e - s.s));
+  }
+  // Затишье — четыре доли перед дропом, но не дольше 2,6 с.
+  const w = Math.max(1.2, Math.min(2.6, m.bpm > 0 ? 240 / m.bpm : 2));
+  (m.drops || []).forEach((d, i) => {
+    if (!(d.p >= 0.22)) return;
+    const left = d.t - t;
+    if (left > 0) {
+      o.next = Math.min(o.next, left);
+      if (left < w) { o.hush = smooth((w - left) / (w * 0.65)) * (0.55 + 0.45 * d.p); o.p = d.p; }
+    } else if (-left < 4 && -left < o.since) {
+      o.since = -left; o.drop = i; o.p = d.p;
+      o.boom = Math.exp(left * 1.5) * (0.5 + 0.5 * d.p);
+    }
+  });
+  return o;
+}
+
+/** Доли около `i`: средний период, с. */
+function period(b, i, n) {
+  const a = Math.max(0, Math.min(i, b.length - 9)), e = Math.min(b.length - 1, a + n);
+  return e > a ? (b[e] - b[a]) / (e - a) : 0;
+}
+
+/**
+ * Диджей: как свести трек `a` с треком `b`. Возвращает план для ядра (время в секундах) или null —
+ * тогда обычный кроссфейд. bars — длина сведения в тактах, end — где кончается звук `a`.
+ *
+ * Уходящий трек отдаёт место в начале концовки или последней фразы, новый входит так, чтобы его
+ * первая полная часть началась ровно в момент смены.
+ */
+export function djPlan(a, b, { now = 0, bars = 8, end = 0, stretch = 0.08 } = {}) {
+  if (!a || !b || !(a.beats || []).length || !(b.beats || []).length) return null;
+  if (!(a.steady >= 0.3) || !(b.steady >= 0.3) || a.dur < 45 || b.dur < 45) return null;
+  const A = a.beats, B = b.beats;
+  // Где трек `a` на самом деле кончается: дальше только затухание.
+  let stop = Math.min(a.dur, end > 0 ? end : a.dur);
+  for (let i = (a.en || []).length - 1; i >= 0; i--) if (a.en[i] >= 70) { stop = Math.min(stop, (i + 1) / 2); break; }
+  const down = (arr, bar) => arr.map((_, i) => i).filter((i) => i % 4 === (bar || 0) % 4);
+  const da = down(A, a.bar), db = down(B, b.bar);
+  if (da.length < 12 || db.length < 12) return null;
+  const pa = period(A, da[da.length - 6], 24), pb = period(B, db[0], 32);
+  if (!pa || !pb) return null;
+  // Половинный и двойной темп — тоже в такт.
+  const r = [pb / pa, (2 * pb) / pa, pb / (2 * pa)].reduce((x, y) => (Math.abs(Math.log(y)) < Math.abs(Math.log(x)) ? y : x));
+  const bpm = (m, p) => Math.round(60 / p) || Math.round(m.bpm);
+  const info = { bpmA: bpm(a, pa), bpmB: bpm(b, pb) };
+  // Граница, у которой удобно уйти: концовка или начало последней фразы.
+  const secs = a.sections || [], last = secs[secs.length - 1];
+  const out = last && last.k === 'outro' ? last.s : 0;
+  const near = (arr, list, t) => list.reduce((x, i) => (Math.abs(arr[i] - t) < Math.abs(arr[x] - t) ? i : x), list[0]);
+  // Первая полная часть нового трека.
+  const main = (b.sections || []).find((s) => s.s > 0 && s.en >= 0.6 && s.k !== 'build' && s.k !== 'intro');
+  const first = main && main.s < 50 ? near(B, db, main.s) : db[0];
+
+  if (Math.abs(r - 1) > stretch) {
+    // Темпы далеки: такт — уход в эхо, следующий — уже новый трек.
+    const bar = 4 * pa, cand = da.filter((i) => A[i] > now + 6 && A[i] + bar <= stop + 0.2 && A[i] > a.dur * 0.5);
+    if (!cand.length) return null;
+    const want = out && stop - out < 40 ? out - bar : stop - bar;
+    const i = near(A, cand, want);
+    return { ...info, kind: 'echo', echo: true, bars: 1, at: A[i], len: 2 * bar, swap: bar, beat: pa, from: B[B[first] <= 16 ? first : db[0]], ratio: 1, hold: 0, ramp: 0 };
+  }
+  for (const n of [...new Set([bars, bars / 2, 4])].filter((x) => x >= 4 && x <= bars)) {
+    const len = n * 4 * pa;
+    if (len > a.dur * 0.3) continue;
+    const half = n / 2;
+    // Фразы — по 4 такта от последней границы частей.
+    const edge = near(A, da, out || (last ? last.s : 0));
+    const at = da.filter((i) => ((i - edge) / 4 + half) % 4 === 0 && A[i] > now + 6 && A[i] + len <= stop + 0.3 && A[i] > a.dur * 0.5);
+    if (!at.length) continue;
+    // Уходим у концовки, если до конца не больше 40 с; иначе — в последней возможной фразе.
+    const want = out && stop - out < 40 ? out - len / 2 : stop - len;
+    const i = near(A, at, want);
+    const k = first - half * 4;
+    const from = B[k >= db[0] && B[k] <= 32 ? k : db[0]];
+    const ratio = Math.abs(r - 1) * len < 0.004 ? 1 : r;
+    return { ...info, kind: 'blend', echo: false, bars: n, at: A[i], len, swap: len / 2, beat: pa, from, ratio, hold: from + len * ratio, ramp: ratio === 1 ? 0 : 16 * pa };
+  }
+  return null;
+}
+
+/**
+ * Почерк трека: непрерывная рукописная строка из его звука. `p` — 600 чисел 0…255 (низ, середина,
+ * верх по 200). Каждая «буква» — петля: середина спектра задаёт её рост, бас — ширину и нажим пера,
+ * много верхов — вместо петли острый зубец. Тихие места — тонкая черта между словами. Наклон, шаг и
+ * чередование высоких букв у каждого трека свои. Возвращает контур SVG (заливка).
+ */
+export function printPath(p, w, h, { pitch = 0, fine = 14 } = {}) {
+  if (!p || p.length < 600 || !(w > 4)) return '';
+  const n = 200, at = (b, x) => {
+    const v = Math.max(0, Math.min(n - 1.001, x * n)), i = Math.floor(v), f = v - i;
+    return (p[b * n + i] * (1 - f) + p[b * n + i + 1] * f) / 255;
+  };
+  let seed = 7;
+  for (let i = 0; i < 600; i += 7) seed = (Math.imul(seed, 31) + p[i]) >>> 0;
+  const rnd = (i) => { const x = Math.sin((seed % 9973) * 0.13 + i * 12.9898) * 43758.5453; return x - Math.floor(x); };
+  const step = pitch || h * (0.24 + rnd(1) * 0.09), slant = 0.18 + rnd(2) * 0.4, round = 0.85 + rnd(3) * 0.5, every = 3 + Math.floor(rnd(4) * 4);
+  const base = h * 0.66, pts = [];
+  // Буквы: где стоит, какого роста и насколько петлистая.
+  const L = [];
+  for (let x = step * 0.6, i = 0; x < w - step * 0.4; i++) {
+    const u = x / w, lo = at(0, u), md = at(1, u), hi = at(2, u);
+    const loud = Math.min(1, md * 0.75 + lo * 0.35);
+    // Каждая третья–шестая буква высокая, часть уходит под строку — как «l» и «у».
+    const tall = i % every === 0 ? 1 : 0.5 + 0.28 * rnd(i + 20), under = rnd(i + 70) < 0.16;
+    const wide = step * (0.78 + lo * 0.55 + rnd(i + 40) * 0.25);
+    L.push({ x, wide, h: loud < 0.14 ? 0 : h * 0.56 * tall * (0.3 + 0.7 * Math.pow(loud, 1.15)), under, loop: Math.max(0, 1 - Math.max(0, hi - md * 0.55) * 1.5) * round, lo, press: 0.3 + lo * 0.95 });
+    x += wide;
+  }
+  if (!L.length) return '';
+  for (const q of L) {
+    for (let k = 0; k < fine; k++) {
+      const a = (k / fine) * Math.PI * 2, c = (1 - Math.cos(a)) / 2;
+      const up = q.under ? -0.55 : 1, y = c * q.h * up;
+      const x = q.x + (k / fine) * q.wide - Math.sin(a) * q.wide * 0.52 * q.loop * (q.h ? 1 : 0) + y * slant * 0.6;
+      // Нажим — на движении вниз.
+      const dn = Math.max(0, Math.sin(a) * -1) * (q.under ? -0.4 : 1);
+      pts.push([x, base - y, (0.34 + q.press * (0.3 + 0.75 * Math.max(0, dn))) * (h / 40) ** 0.6]);
+    }
+  }
+  const f = (v) => v.toFixed(1), up = [], dn = [];
+  // Нажим меняется плавно, иначе контур выходит рубленым.
+  for (let r = 0; r < 2; r++) for (let i = 1; i < pts.length - 1; i++) pts[i][2] = (pts[i - 1][2] + pts[i][2] * 2 + pts[i + 1][2]) / 4;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], q = pts[i];
+    const dx = c[0] - a[0], dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1, t = q[2];
+    up.push(`${f(q[0] - (dy / l) * t)} ${f(q[1] + (dx / l) * t)}`);
+    dn.push(`${f(q[0] + (dy / l) * t)} ${f(q[1] - (dx / l) * t)}`);
+  }
+  // Кусками, а не одним контуром: там, где петля пересекает себя, заливка не вычитается.
+  const out = [];
+  for (let i = 0; i + 1 < pts.length; i += fine) {
+    const e = Math.min(pts.length, i + fine + 1);
+    out.push(`M${up.slice(i, e).join('L')}L${dn.slice(i, e).reverse().join('L')}Z`);
+  }
+  return out.join('');
+}
+
+// ---------- Настроение строки (1.39) ----------
+
+const MOOD = {
+  sad: 'груст|печал|слез|слёз|плач|плак|боль|больно|одинок|один |одна |прощай|прости|тоск|холод|пуст|потер|уход|ушла|ушёл|ушел|умира|умер|смерт|дожд|осен|без тебя|разбит|скуча|cry|tear|lonely|alone|goodbye|pain |hurt|sorrow|sad |lost |empty|cold |rain |die |dying|death|gone|broken|miss you|without you|grave|fade',
+  angry: 'ненави|злост|злой|злая|ярост|гнев|убь|убив|кров|война|войн|враг|сдохн|бей|бить|разнес|разруш|ломай|сломай|драк|бешен|ад |в аду|hate|kill|blood|war |rage|fight|burn|destroy|hell |enemy|fuck|damn|smash|crush|bastard|bitch|angry|scream|violence|weapon|revenge',
+  tender: 'любл|любов|нежн|целу|поцелу|обним|мила|милый|сердц|рядом|навсегда|душа моя|тепл|тёпл|love |loving|kiss|tender|gentle|baby|darling|sweet|hold me|heart |forever|embrace|beautiful',
+  joy: 'счаст|радост|танц|праздн|весел|смех|смей|смея|ура|солнц|лето|летим|свобод|happy|joy|dance|dancing|party|sunshine|smile|laugh|celebrate|summer|free |freedom|alive|tonight',
+};
+const MOOD_RE = Object.fromEntries(Object.entries(MOOD).map(([k, v]) => [k, new RegExp(`(?:^|[^\\p{L}])(?:${v.split('|').map((x) => x.replace(/ $/, '(?!\\p{L})')).join('|')})`, 'giu')]));
+
+/**
+ * Настроение строки: 'scream' | 'angry' | 'sad' | 'tender' | 'joy' | ''. Судим по словам, знакам
+ * и по громкости песни в этом месте (en 0…1): «кричит» только то, что и звучит громко.
+ */
+export function lineMood(text, en = 0.7) {
+  const s = String(text || '').trim();
+  if (!s) return '';
+  const letters = s.replace(/[^\p{L}]/gu, '');
+  if (!letters) return '';
+  const back = /^\(.*\)$/.test(s);
+  const caps = letters.length > 3 && letters === letters.toLocaleUpperCase() && letters !== letters.toLocaleLowerCase();
+  const loud = (s.match(/!/g) || []).length, drawn = /([аеёиоуыэюяaeiouy])\1{2,}/iu.test(s);
+  if (!back && letters.length <= 40 && en > 0.6 && ((caps && loud) || loud >= 2 || (drawn && en > 0.75) || (loud && drawn))) return 'scream';
+  const n = {};
+  for (const k in MOOD_RE) n[k] = (s.match(MOOD_RE[k]) || []).length;
+  // Громкая музыка злее, тихая — грустнее.
+  const v = { sad: n.sad * (1.25 - en * 0.45), angry: n.angry * (0.55 + en * 0.7), tender: n.tender * 0.95, joy: n.joy * (0.6 + en * 0.45) };
+  const best = Object.keys(v).reduce((x, y) => (v[y] > v[x] ? y : x));
+  return v[best] >= 0.7 ? best : '';
+}

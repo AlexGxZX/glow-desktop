@@ -1410,7 +1410,7 @@ body[data-layout="deck"] .now-right .ly { font-size: 18px; line-height: 26px; }
 
 /* ---------- Форма обложек ---------- */
 .now-cover {
-  transform: perspective(900px) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(calc(var(--rz, 0deg) + var(--jr, 0deg))) scale(calc(1 + var(--pulse) * .045 + var(--kick, 0)));
+  transform: perspective(900px) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(calc(var(--rz, 0deg) + var(--jr, 0deg))) scale(calc((1 + var(--pulse) * .045 + var(--kick, 0)) * var(--cam, 1)));
   filter: brightness(calc(1 + var(--flash, 0) * .22));
   outline: calc(var(--flash, 0) * 3px) solid rgb(var(--accent-rgb) / calc(var(--flash, 0) * .9));
 }

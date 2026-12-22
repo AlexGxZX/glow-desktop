@@ -67,6 +67,8 @@ export class Visuals {
     this._spawnAcc = 0;
     // Реакция самой обложки: пружины для масштаба и поворота, вспышка яркости.
     this.coverStrength = 0.5;
+    // Режиссёр (1.39): calm — 0, когда всё замерло перед дропом; drive — размах в этой части песни.
+    this.calm = 1; this.drive = 1; this._t = 0; this.pdt = 1 / 60;
     this.coverFx = { kick: 0, jr: 0, flash: 0 };
     this._kick = { x: 0, v: 0 };
     this._rot = { x: 0, v: 0 };
@@ -118,9 +120,10 @@ export class Visuals {
 
   _loop(now) {
     if (!this.running) return;
-    const t = (now - this.t0) / 1000;
     this.dt = this._lastNow == null ? 1 / 60 : Math.min(0.05, (now - this._lastNow) / 1000);
     this._lastNow = now;
+    this.pdt = this.dt * (0.04 + 0.96 * this.calm);
+    this._t += this.pdt;
     const lv = this.engine.levels();
     // Звук выходит из колонок чуть позже анализа (особенно по Bluetooth) — задерживаем вспышки.
     const bb = lv.bandBeat || {};
@@ -129,16 +132,30 @@ export class Visuals {
       const q = this.beatQueue.shift();
       this._onBeat(q.s, q.bb);
     }
-    if (this.particlesOn && this.animations && this.theme && lv.level > 0.02) this._ambientSpawn(lv.level, this.dt);
+    if (this.particlesOn && this.animations && this.theme && lv.level > 0.02) this._ambientSpawn(lv.level, this.pdt);
     this.pulse *= Math.pow(0.9, this.dt * 60);
     this._coverStep(this.dt);
     this._voiceStep(this.dt);
     this.onPulse(this.pulse, lv);
-    this._draw(this.animations ? t : 0, lv);
+    this._draw(this.animations ? this._t : 0, lv);
     requestAnimationFrame(this._loop);
   }
 
+  /** Дроп: залп частиц, кольца, вспышка и толчок обложки. */
+  burst(p) {
+    this._kick.v += 1.6 * p * this.coverStrength * 2;
+    this._flash = 1;
+    if (!this.particlesOn || !this.animations || !this.theme) return;
+    const a = this.anchor(), n = Math.round(170 * p * this.partMul * ((PRESET[this.preset] || {}).count || 1));
+    for (let i = 0; i < n; i++) this._spawn(a, 260 + Math.random() * 760 * p, 1.1 + Math.random() * 1.1, 2 + Math.random() * 5.5);
+    this._cap();
+  }
+
   _onBeat(s, bb = {}) {
+    const g = this.calm * this.drive;
+    s *= g;
+    bb = { bass: (bb.bass || 0) * g, mid: (bb.mid || 0) * g, high: (bb.high || 0) * g };
+    if (g < 0.04) return;
     this.pulse = Math.min(1, this.pulse + s);
     this._coverImpulse(s, bb);
     if (bb.mid) {
@@ -402,7 +419,7 @@ export class Visuals {
 
     // Частицы в бит.
     if (this.parts.length) {
-      const dt = this.dt;
+      const dt = this.pdt;
       const damp = Math.pow(0.985, dt * 60);
       for (const p of this.parts) {
         p.life += dt; p.rot += dt * 2;

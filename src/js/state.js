@@ -46,6 +46,8 @@ export const DEFAULTS = {
   liveCover: true, livePower: 0.6, weather: 'off', weatherPower: 1, weatherPlace: null, wallMode: 'canvas', wallSort: 'name',
   // Свет и материал (1.37): единый свет, стекло (auto | all | off), живая краска (all | now | off), частицы, анимация, праздники.
   unilight: true, luxPower: 0.7, realGlass: 'auto', ink: 'all', inkPower: 0.7, coverDust: true, motionCovers: true, holiday: true, nyYear: 0,
+  // Glow понимает музыку (1.39): разбор медиатеки в фоне, режиссёр, почерк, буквы, настроение текста, трек в кинотексте, диджей.
+  mapAuto: true, director: true, trackPrint: true, letters: true, lyrMood: true, kinoTrack: true, dj: false, djBars: '8',
   // Подсказки (1.33): всплывашки, значки «?», точки «новое»; tipsTour — тур предложен; tipsSeen — погашенные точки.
   tipsHover: true, tipsHelp: true, tipsNew: true, tipsTour: false, tipsSeen: null,
   // bands — полосы параметрического эквалайзера (1.23), hp — профиль наушников AutoEQ; gains — старые 10 полос (для переноса).

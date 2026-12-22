@@ -75,7 +75,7 @@ body:is(.blur-ui, .liquid) :is(.wall-info, .wall-tip) { backdrop-filter: blur(22
 .now.kino :is(.now-top, .now-bottom) { z-index: 4; }
 #fx { transition: opacity .5s; }
 .now.kino.has-scene #fx, body.style-obsidian .now.kino #fx { opacity: .2; }
-.k-stage { position: absolute; inset: 56px 0 110px; display: grid; place-items: center; transform: scale(calc(1 + var(--beat) * .018 + var(--kick) * .12)); transform-style: preserve-3d; }
+.k-stage { position: absolute; inset: 56px 0 110px; display: grid; place-items: center; transform: scale(calc((1 + var(--beat) * .018 + var(--kick) * .12) * var(--cam, 1))); transform-style: preserve-3d; }
 .k-line { grid-area: 1 / 1; font-family: var(--font-display); letter-spacing: var(--dls, 0); color: var(--text); rotate: var(--rot, 0deg); text-align: center; transform-style: preserve-3d; animation: k-cam 9s linear both; }
 @keyframes k-cam { from { transform: scale(.985); } to { transform: scale(1.05); } }
 .k-line.k-left { text-align: left; } .k-line.k-right { text-align: right; }
