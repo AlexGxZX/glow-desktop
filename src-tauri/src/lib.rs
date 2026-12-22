@@ -32,6 +32,7 @@ mod cue;
 mod desktop;
 mod game;
 mod mpv;
+mod mxm;
 mod net;
 mod pad;
 mod proxy;
@@ -1641,6 +1642,7 @@ pub fn run() {
             game::init(app.handle());
             pad::start(app.handle());
             yandex::init(app.handle());
+            mxm::init(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1787,7 +1789,10 @@ pub fn run() {
             yandex::ym_album,
             yandex::ym_artist,
             proxy::proxy_set,
+            mxm::mxm_status,
+            mxm::mxm_check,
             net::lyrics_translate,
+            net::lyrics_candidates,
             audio::bpmkey::audio_bpmkey,
             video::video_scan,
             mpv::mpv_check,

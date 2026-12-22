@@ -1,0 +1,11 @@
+{
+  "_comment": "Glow Desktop reads this file once a day (since 1.34.1). musixmatch.enabled=false turns the source off in all installed copies; endpoints replace the built-in addresses (https://*.musixmatch.com/ only). note is shown in Settings.",
+  "musixmatch": {
+    "enabled": true,
+    "note": "",
+    "endpoints": [
+      { "host": "https://apic-desktop.musixmatch.com/ws/1.1/", "app_id": "web-desktop-app-v1.0" },
+      { "host": "https://apic.musixmatch.com/ws/1.1/", "app_id": "mac-ios-v2.0" }
+    ]
+  }
+}

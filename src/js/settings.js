@@ -15,7 +15,7 @@ import { prepareNext, prev, renderNowRight, renderWave } from './player.js';
 import { S, curTrack, editor, engine, flushNow, meta, saveSettings, settings, track } from './state.js';
 import { applyAudio, applyVisualSettings, refreshTheme, viewHead } from './ui.js';
 import { $, APP_VERSION, esc, invoke, toast, tracksWord } from './util.js';
-import { pendingScrobbles, scheduleFlush, updateDiscord } from './online.js';
+import { mxmStatusFill, pendingScrobbles, scheduleFlush, updateDiscord } from './online.js';
 import { render } from './views.js';
 import { comboLabel, hotkeyClashes, hotkeyMap } from './pure.js';
 import { smtcReset } from './game.js';
@@ -111,6 +111,12 @@ function deviceSelect() {
     box.innerHTML = `<option value="">${esc(tl('Системное по умолчанию'))}</option>` + names.map((n) => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
   }, 0);
   return `<select class="select" data-set="audioDevice" data-noi18n><option value="">${esc(tl('Системное по умолчанию'))}</option>${cur ? `<option selected value="${esc(cur)}">${esc(cur)}</option>` : ''}</select>`;
+}
+
+/** Состояние Musixmatch подставляется после отрисовки (1.34.1). */
+function mxmLater() {
+  if (settings.lyrMxm !== false) setTimeout(() => mxmStatusFill(), 0);
+  return '';
 }
 
 /** Сколько треков с темпом и тональностью и идёт ли подсчёт (1.34). */
@@ -289,6 +295,8 @@ export function renderSettings(c) {
       ${row('Без интернета', 'Glow не ходит в сеть совсем: ни тексты, ни обложки, ни скробблинг. Прослушивания копятся и уйдут, когда выключишь', tog('offline', settings.offline))}
       ${row('Тексты песен из интернета', 'Если у трека нет своего текста, Glow найдёт его в открытых базах и сохранит у себя — дальше он работает без сети. Синхронный текст важнее обычного', tog('onlineLyrics', settings.onlineLyrics))}
       ${settings.onlineLyrics ? `${row('LRCLIB', 'Открытая база синхронных текстов', tog('lyrLrclib', settings.lyrLrclib !== false))}
+      ${settings.ymOn ? row('Яндекс Музыка', 'Синхронные тексты из каталога Яндекса для любых треков, в том числе русских. Нужен вход в Яндекс Музыку', tog('lyrYandex', settings.lyrYandex !== false)) : ''}
+      ${row('Musixmatch', `Самая большая база синхронных текстов. Доступ неофициальный: иногда просит капчу и может перестать работать<span id="mxm-st" data-noi18n></span>${mxmLater()}`, `<span style="display:flex;gap:8px;align-items:center"><button class="btn" data-cmd="mxm-check" id="mxm-check" style="display:none">Проверить сейчас</button>${tog('lyrMxm', settings.lyrMxm !== false)}</span>`)}
       ${row('NetEase', 'Много синхронных текстов, в том числе русских и азиатских песен', tog('lyrNetease', settings.lyrNetease !== false))}
       ${row('lyrics.ovh', 'Обычный текст без времени строк — если синхронного нигде нет', tog('lyrOvh', settings.lyrOvh !== false))}` : ''}
       ${row('Обложки из интернета', 'Правый клик по альбому или треку → «Изменить название и обложку» → «Найти в интернете». Источники: iTunes, Deezer, MusicBrainz и Last.fm', '')}

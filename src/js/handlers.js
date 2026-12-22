@@ -25,7 +25,7 @@ import { go, goBack, render } from './views.js';
 import { yandexCmd, ymLogin, ymLogout } from './yandex.js';
 import { discoverMore } from './discover.js';
 import { BKQ, scheduleBk, stopBk } from './bpmkey.js';
-import { applyProxy } from './online.js';
+import { applyProxy, lyricsSearchDialog, mxmCheck } from './online.js';
 import { openClip, videoKey } from './video.js';
 import { bindMiniSkins, miniMenu } from './miniskins.js';
 import { startTour } from './tips.js';
@@ -245,6 +245,7 @@ export function bindUi() {
       else if (c.dataset.ncmd === 'lyrics-online') { if (settings.offline) toast('Включён режим без интернета — выключи его в Настройки → Онлайн'); else loadLyrics(true); }
       else if (c.dataset.ncmd === 'lyrics-wrong') { forgetOnlineLyrics(curTrack()).then(() => { toast('Этот текст больше не покажется. Можно ввести свой.'); loadLyrics(); }); }
       else if (c.dataset.ncmd === 'lyrics-tr') toggleTranslate();
+      else if (c.dataset.ncmd === 'lyrics-search') lyricsSearchDialog(curTrack(), () => loadLyrics());
       else if (c.dataset.ncmd === 'lyrics-pick') invoke('pick_lrc').then((p) => { if (p) { meta.lrcFiles[curTrack().path] = p; saveMeta(); loadLyrics(); } });
     }
   });
@@ -324,6 +325,7 @@ export async function onContentClick(e) {
       case 'smart-edit': smartEditor(key); break;
       case 'discover-more': discoverMore(); break;
       case 'proxy-apply': applyProxy(true); break;
+      case 'mxm-check': mxmCheck(); break;
       case 'bpm-scan': if (BKQ.running) stopBk(); else { settings.bpmAuto = true; saveSettings(); scheduleBk(0); } setTimeout(() => render($('#content').scrollTop), 50); break;
       case 'smart-del': {
         const sl = meta.smartLists.find((x) => x.id === key);

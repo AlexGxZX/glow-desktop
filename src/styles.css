@@ -2118,3 +2118,10 @@ body.mini .tips-offer, body.mini .tour { display: none; }
 .ym-search { display: flex; align-items: center; gap: 10px; margin: 4px 0 18px; padding: 0 14px; border-radius: 14px; background: rgb(var(--accent-rgb) / .08); border: 1px solid rgb(var(--accent-rgb) / .18); }
 .ym-search svg { width: 18px; height: 18px; opacity: .7; flex: none; }
 .ym-search .field { flex: 1; background: transparent; border: 0; box-shadow: none; height: 44px; padding: 0; }
+.lc-form { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 8px; margin: 12px 0; }
+.lc-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; }
+.lc-item { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgb(var(--accent-rgb) / .07); }
+.lc-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lc-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-prev { grid-column: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
+.lc-item .btn { grid-row: 1 / span 2; grid-column: 2; }

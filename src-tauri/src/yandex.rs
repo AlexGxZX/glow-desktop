@@ -636,6 +636,151 @@ pub async fn ym_artist(id: String) -> Result<Value, String> {
     .map_err(|e| e.to_string())?
 }
 
+// ---------- Тексты песен (1.34) ----------
+
+/// Ключ подписи запроса текста (как у приложений Яндекса).
+const LYRICS_SIGN_KEY: &str = "p93jhgh689SBReK6ghtw62";
+
+pub fn signed_in() -> bool {
+    AUTH.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
+
+/// Текст трека Яндекса: сначала синхронный (LRC), иначе обычный.
+fn lyrics_of(id: &str) -> Result<Option<(String, bool)>, String> {
+    for (fmt, synced) in [("LRC", true), ("TEXT", false)] {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            .to_string();
+        let mut mac = Hmac::<Sha256>::new_from_slice(LYRICS_SIGN_KEY.as_bytes()).expect("hmac");
+        mac.update(format!("{id}{ts}").as_bytes());
+        let sign = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
+        let Ok(v) = get(
+            &format!("/tracks/{id}/lyrics"),
+            &[
+                ("format", fmt),
+                ("timeStamp", ts.as_str()),
+                ("sign", sign.as_str()),
+            ],
+        ) else {
+            continue;
+        };
+        let Some(url) = v["downloadUrl"].as_str() else {
+            continue;
+        };
+        let text = agent()
+            .get(url)
+            .call()
+            .map_err(|e| e.to_string())?
+            .into_string()
+            .map_err(|e| e.to_string())?;
+        if !text.trim().is_empty() {
+            return Ok(Some((text, synced)));
+        }
+    }
+    Ok(None)
+}
+
+fn loose(s: &str) -> String {
+    let s = s.to_lowercase();
+    let cut = s.find(|c| c == '(' || c == '[').unwrap_or(s.len());
+    s[..cut].chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// Треки Яндекса по запросу, у которых есть текст: (id, исполнитель, название, длительность, есть синхронный).
+fn lyric_tracks(
+    artist: &str,
+    title: &str,
+) -> Result<Vec<(String, String, String, f64, bool)>, String> {
+    let q = format!("{artist} {title}");
+    let v = get(
+        "/search",
+        &[
+            ("text", q.trim()),
+            ("type", "track"),
+            ("page", "0"),
+            ("nocorrect", "false"),
+        ],
+    )?;
+    let mut out = Vec::new();
+    for t in v["tracks"]["results"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+    {
+        let li = &t["lyricsInfo"];
+        let sync = li["hasAvailableSyncLyrics"].as_bool().unwrap_or(false);
+        let text = li["hasAvailableTextLyrics"].as_bool().unwrap_or(false);
+        if !sync && !text {
+            continue;
+        }
+        let Some(id) = num_id(&t["id"]) else { continue };
+        let artists: Vec<&str> = t["artists"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|x| x["name"].as_str()).collect())
+            .unwrap_or_default();
+        out.push((
+            id,
+            artists.join(", "),
+            t["title"].as_str().unwrap_or("").to_string(),
+            t["durationMs"].as_f64().unwrap_or(0.0) / 1000.0,
+            sync,
+        ));
+    }
+    Ok(out)
+}
+
+/// Текст из Яндекс Музыки для любого трека (нужен вход). `id` — если это сам трек Яндекса.
+pub fn lyrics_find(
+    artist: &str,
+    title: &str,
+    duration: f64,
+    id: Option<&str>,
+) -> Result<Option<(String, bool)>, String> {
+    if let Some(id) = id {
+        return lyrics_of(id);
+    }
+    let want = loose(title);
+    let mut best: Option<(f64, String)> = None;
+    for (id, _, t, d, sync) in lyric_tracks(artist, title)? {
+        let got = loose(&t);
+        if want.is_empty()
+            || got.is_empty()
+            || !(got == want || got.contains(&want) || want.contains(&got))
+        {
+            continue;
+        }
+        if duration > 0.0 && d > 0.0 && (d - duration).abs() > 4.0 {
+            continue;
+        }
+        let score =
+            (d - duration).abs() * (duration > 0.0) as u8 as f64 + if sync { 0.0 } else { 100.0 };
+        if best.as_ref().map_or(true, |b| score < b.0) {
+            best = Some((score, id));
+        }
+    }
+    match best {
+        Some((_, id)) => lyrics_of(&id),
+        None => Ok(None),
+    }
+}
+
+/// Варианты для ручного выбора: до 4 треков с текстом.
+pub fn lyrics_candidates(artist: &str, title: &str) -> Vec<(String, String, f64, String, bool)> {
+    let mut out = Vec::new();
+    for (id, a, t, d, _) in lyric_tracks(artist, title)
+        .unwrap_or_default()
+        .into_iter()
+        .take(4)
+    {
+        if let Ok(Some((text, synced))) = lyrics_of(&id) {
+            out.push((a, t, d, text, synced));
+        }
+    }
+    out
+}
+
 // ---------- «Моя волна» ----------
 
 #[derive(Serialize)]

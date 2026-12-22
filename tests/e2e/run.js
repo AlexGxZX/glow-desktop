@@ -707,6 +707,13 @@ await scenario('1.34: открытия, перевод, караоке по сл
   check(await pg.$$eval('#ly .kw.on, #ly .kw.cur', (r) => r.length) > 0, 'слова не подсвечиваются');
   await pg.screenshot({ path: path.join(shots, 'lyrics-tr.png') });
   await pg.click('[data-ncmd="lyrics-tr"]');
+  // Ручной поиск текста: выбрать другой вариант.
+  await pg.click('[data-ncmd="lyrics-search"]');
+  await sleep(300);
+  check(await pg.$$eval('.lc-item', (r) => r.length) === 1, 'ручной поиск не показал варианты');
+  await pg.click('[data-lc-pick="0"]');
+  await sleep(400);
+  check((await pg.textContent('#now-right')).includes('Выбранный вручную'), 'выбранный текст не встал');
   await pg.keyboard.press('Escape');
   await sleep(300);
   // Прокси.
@@ -717,6 +724,19 @@ await scenario('1.34: открытия, перевод, караоке по сл
   await pg.click('[data-cmd="proxy-apply"]');
   await sleep(200);
   check(await pg.evaluate(() => window.__glowProxy) === '127.0.0.1:8080', 'прокси не передан ядру');
+  // Musixmatch на паузе после сбоя (1.34.1): статус и «Проверить сейчас».
+  await pg.evaluate(() => { window.__glowMxm = { state: 'paused', reason: 'просит капчу', until: Date.now() / 1000 + 3000, fails: 2, note: '' }; });
+  await pg.click('#sidebar [data-view="discover"]');
+  await sleep(200);
+  await pg.click('#sidebar [data-view="settings"]');
+  await sleep(200);
+  await pg.click('[data-settab="online"]');
+  await sleep(300);
+  check((await pg.textContent('#mxm-st')).includes('просит капчу'), 'нет статуса паузы Musixmatch');
+  check(await pg.isVisible('#mxm-check'), 'нет кнопки «Проверить сейчас»');
+  await pg.click('#mxm-check');
+  await sleep(300);
+  check(!(await pg.isVisible('#mxm-check')) && (await pg.textContent('#mxm-st')) === '', 'пауза Musixmatch не снялась');
 });
 
 await scenario('1.34: Яндекс Музыка — поиск, альбом, исполнитель, волна по исполнителю', async (pg) => {

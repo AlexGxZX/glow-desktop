@@ -283,7 +283,9 @@ pub async fn online_lyrics(
                 source,
             }));
         }
-        if let Ok(m) = fs::metadata(&miss) {
+        // 1.34: «не найдено» до 1.34 (пустой файл) не считаем — источников и вариантов поиска стало больше.
+        let new_miss = fs::read(&miss).map_or(false, |b| b == MISS_VER);
+        if let (true, Ok(m)) = (new_miss, fs::metadata(&miss)) {
             let fresh = m
                 .modified()
                 .ok()
@@ -295,7 +297,10 @@ pub async fn online_lyrics(
         }
     }
     let sources = sources.unwrap_or_else(|| vec!["lrclib".into()]);
-    let found = blocking(move || find_lyrics(&sources, &artist, &title, &album, duration)).await?;
+    let ym = crate::yandex::track_id(&path).map(String::from);
+    let found =
+        blocking(move || find_lyrics(&sources, &artist, &title, &album, duration, ym.as_deref()))
+            .await?;
     match found {
         Some((text, synced, source)) => {
             let _ = fs::write(&cache, &text);
@@ -309,7 +314,7 @@ pub async fn online_lyrics(
             }))
         }
         None => {
-            let _ = fs::write(&miss, b"");
+            let _ = fs::write(&miss, MISS_VER);
             Ok(None)
         }
     }
@@ -399,31 +404,250 @@ fn lrclib_find(
 
 /// Обходит источники по порядку: сначала ищем синхронный текст везде, потом обычный.
 /// Ошибка сети в одном источнике не мешает спросить остальные.
+const MISS_VER: &[u8] = b"2";
+
+/// 1.34: варианты запроса. Сначала как в тегах, потом очищенный: без номера трека в начале,
+/// без «(Remastered 2011)», «- Live», «feat. …», только первый исполнитель. Если исполнителя
+/// нет, а название вида «Исполнитель - Песня» (имя файла), — делим его.
+pub fn query_variants(artist: &str, title: &str) -> Vec<(String, String)> {
+    let (a0, t0) = (artist.trim(), title.trim());
+    let (mut a, mut t) = (a0.to_string(), t0.to_string());
+    // Номер трека в начале: «01 - », «01. », «1) ».
+    let tb = t.as_bytes();
+    let digits = tb.iter().take_while(|b| b.is_ascii_digit()).count();
+    if (1..=3).contains(&digits) && t.len() > digits + 2 {
+        let rest = t[digits..]
+            .trim_start_matches(|c: char| c == ' ' || c == '.' || c == '-' || c == '_' || c == ')');
+        if rest.len() < t.len() - digits && !rest.is_empty() {
+            t = rest.to_string();
+        }
+    }
+    if a.is_empty() || a.to_lowercase().contains("unknown") || a.contains("Неизвестн") {
+        if let Some((x, y)) = t.split_once(" - ").or_else(|| t.split_once(" – ")) {
+            a = x.trim().to_string();
+            t = y.trim().to_string();
+        }
+    }
+    // Скобки с версией, ремастером, участниками.
+    const NOISE: [&str; 16] = [
+        "remaster", "version", "edit", "mix", "live", "mono", "stereo", "deluxe", "bonus",
+        "explicit", "feat", "ft.", "radio", "original", "demo", "remix",
+    ];
+    let mut out = String::new();
+    let mut depth = 0usize;
+    let mut buf = String::new();
+    for c in t.chars() {
+        match c {
+            '(' | '[' => {
+                if depth == 0 {
+                    buf.clear();
+                }
+                depth += 1;
+                buf.push(c);
+            }
+            ')' | ']' if depth > 0 => {
+                depth -= 1;
+                buf.push(c);
+                if depth == 0 {
+                    let l = buf.to_lowercase();
+                    if !NOISE.iter().any(|n| l.contains(n)) {
+                        out.push_str(&buf);
+                    }
+                    buf.clear();
+                }
+            }
+            _ if depth > 0 => buf.push(c),
+            _ => out.push(c),
+        }
+    }
+    out.push_str(&buf);
+    let mut t2 = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    for sep in [" - ", " – ", " — "] {
+        if let Some((x, y)) = t2.split_once(sep) {
+            let l = y.to_lowercase();
+            if NOISE.iter().any(|n| l.contains(n))
+                || l.chars().any(|c| c.is_ascii_digit()) && l.len() < 25
+            {
+                t2 = x.trim().to_string();
+            }
+        }
+    }
+    let lower = t2.to_lowercase();
+    for f in [" feat. ", " feat ", " ft. ", " ft "] {
+        if let Some(i) = lower.find(f) {
+            t2 = t2[..i].trim().to_string();
+            break;
+        }
+    }
+    let a2 = {
+        let l = a.to_lowercase();
+        let mut cut = a.len();
+        for sep in [",", ";", " & ", " feat", " ft.", " x ", "/", " и "] {
+            if let Some(i) = l.find(sep) {
+                cut = cut.min(i);
+            }
+        }
+        a[..cut].trim().to_string()
+    };
+    let mut v = vec![(a0.to_string(), t0.to_string())];
+    for cand in [(a.clone(), t2.clone()), (a2.clone(), t2.clone())] {
+        if !cand.1.is_empty() && !v.contains(&cand) {
+            v.push(cand);
+        }
+    }
+    v
+}
+
 fn find_lyrics(
     sources: &[String],
     artist: &str,
     title: &str,
     album: &str,
     duration: f64,
+    ym_id: Option<&str>,
 ) -> Option<(String, bool, String)> {
     let mut plain: Option<(String, bool, String)> = None;
-    for s in sources {
-        let (r, name) = match s.as_str() {
-            "lrclib" => (lrclib_find(artist, title, album, duration), "LRCLIB"),
-            "netease" => (netease_find(artist, title, duration), "NetEase"),
-            "ovh" => (ovh_find(artist, title), "lyrics.ovh"),
-            _ => continue,
-        };
-        if let Ok(Some((text, synced))) = r {
-            if synced {
-                return Some((text, true, name.into()));
-            }
-            if plain.is_none() {
-                plain = Some((text, false, name.into()));
+    let variants = query_variants(artist, title);
+    for (vi, (artist, title)) in variants.iter().enumerate() {
+        // Альбом мешает очищенному запросу (у ремастера свой альбом).
+        let album = if vi == 0 { album } else { "" };
+        for s in sources {
+            let (r, name) = match s.as_str() {
+                "lrclib" => (lrclib_find(artist, title, album, duration), "LRCLIB"),
+                "yandex" if crate::yandex::signed_in() => (
+                    crate::yandex::lyrics_find(
+                        artist,
+                        title,
+                        duration,
+                        if vi == 0 { ym_id } else { None },
+                    ),
+                    "Яндекс Музыка",
+                ),
+                "musixmatch" => (crate::mxm::find(artist, title, duration), "Musixmatch"),
+                "netease" => (netease_find(artist, title, duration), "NetEase"),
+                "ovh" => (ovh_find(artist, title), "lyrics.ovh"),
+                _ => continue,
+            };
+            if let Ok(Some((text, synced))) = r {
+                if synced {
+                    return Some((text, true, name.into()));
+                }
+                if plain.is_none() {
+                    plain = Some((text, false, name.into()));
+                }
             }
         }
     }
     plain
+}
+
+/// Вариант текста для ручного выбора (1.34).
+#[derive(Serialize)]
+pub struct LyricsCandidate {
+    source: String,
+    artist: String,
+    title: String,
+    duration: f64,
+    synced: bool,
+    text: String,
+}
+
+fn lrclib_candidates(artist: &str, title: &str) -> Vec<LyricsCandidate> {
+    let q = format!("{artist} {title}");
+    let Ok(v) = get_json("https://lrclib.net/api/search", &[("q", q.trim())]) else {
+        return Vec::new();
+    };
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|it| {
+            let (text, synced) = pick_lyrics(it)?;
+            Some(LyricsCandidate {
+                source: "LRCLIB".into(),
+                artist: it["artistName"].as_str().unwrap_or("").into(),
+                title: it["trackName"].as_str().unwrap_or("").into(),
+                duration: it["duration"].as_f64().unwrap_or(0.0),
+                synced,
+                text,
+            })
+        })
+        .take(12)
+        .collect()
+}
+
+/// Ручной поиск: варианты из всех включённых источников, синхронные и близкие по длительности — выше.
+#[tauri::command]
+pub async fn lyrics_candidates(
+    artist: String,
+    title: String,
+    duration: f64,
+    sources: Vec<String>,
+) -> Result<Vec<LyricsCandidate>, String> {
+    blocking(move || {
+        let mut out = Vec::new();
+        if sources.iter().any(|s| s == "lrclib") {
+            out.extend(lrclib_candidates(&artist, &title));
+        }
+        if sources.iter().any(|s| s == "yandex") && crate::yandex::signed_in() {
+            for (a, t, d, text, synced) in crate::yandex::lyrics_candidates(&artist, &title) {
+                out.push(LyricsCandidate {
+                    source: "Яндекс Музыка".into(),
+                    artist: a,
+                    title: t,
+                    duration: d,
+                    synced,
+                    text,
+                });
+            }
+        }
+        if sources.iter().any(|s| s == "musixmatch") {
+            if let Ok(Some((text, synced))) = crate::mxm::find(&artist, &title, 0.0) {
+                out.push(LyricsCandidate {
+                    source: "Musixmatch".into(),
+                    artist: artist.clone(),
+                    title: title.clone(),
+                    duration: 0.0,
+                    synced,
+                    text,
+                });
+            }
+        }
+        if sources.iter().any(|s| s == "netease") {
+            if let Ok(Some((text, synced))) = netease_find(&artist, &title, 0.0) {
+                out.push(LyricsCandidate {
+                    source: "NetEase".into(),
+                    artist: artist.clone(),
+                    title: title.clone(),
+                    duration: 0.0,
+                    synced,
+                    text,
+                });
+            }
+        }
+        if sources.iter().any(|s| s == "ovh") {
+            if let Ok(Some((text, synced))) = ovh_find(&artist, &title) {
+                out.push(LyricsCandidate {
+                    source: "lyrics.ovh".into(),
+                    artist: artist.clone(),
+                    title: title.clone(),
+                    duration: 0.0,
+                    synced,
+                    text,
+                });
+            }
+        }
+        let score = |c: &LyricsCandidate| {
+            (if c.synced { 0.0 } else { 1000.0 })
+                + if duration > 0.0 && c.duration > 0.0 {
+                    (c.duration - duration).abs()
+                } else {
+                    30.0
+                }
+        };
+        out.sort_by(|a, b| score(a).total_cmp(&score(b)));
+        out
+    })
+    .await
 }
 
 /// Кодирование части пути URL (для lyrics.ovh: /v1/исполнитель/название).
@@ -449,7 +673,7 @@ fn loose(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-fn same_title(a: &str, b: &str) -> bool {
+pub(crate) fn same_title(a: &str, b: &str) -> bool {
     let (a, b) = (loose(a), loose(b));
     !a.is_empty() && !b.is_empty() && (a == b || a.contains(&b) || b.contains(&a))
 }
@@ -1265,6 +1489,20 @@ pub async fn trash_file(path: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lyrics_queries() {
+        let v = query_variants("Queen", "05. Bohemian Rhapsody (Remastered 2011)");
+        assert_eq!(v[1], ("Queen".to_string(), "Bohemian Rhapsody".to_string()));
+        let v = query_variants("", "Кино - Группа крови");
+        assert_eq!(v[1], ("Кино".to_string(), "Группа крови".to_string()));
+        let v = query_variants("A, B", "Song - Live at Wembley");
+        assert!(v.contains(&("A".to_string(), "Song".to_string())));
+        let v = query_variants("X", "Song (feat. Y) [Radio Edit]");
+        assert_eq!(v[1].1, "Song");
+        let v = query_variants("X", "Love (Acoustic)");
+        assert_eq!(v.len(), 1); // своё в скобках не трогаем
+    }
 
     #[test]
     fn translate_helpers() {

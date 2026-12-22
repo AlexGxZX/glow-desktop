@@ -51,8 +51,11 @@
         if (cmd === 'write_tags') { const t = { ...byPath.get(args.path) }; for (const [k, v] of Object.entries(args.edit)) if (v !== null && v !== undefined && k !== 'cover' && k !== 'remove_cover') t[k] = v; if (args.edit.cover) t.cover = args.edit.cover; if (args.edit.remove_cover) t.cover = null; byPath.set(t.path, t); return t; }
         if (cmd === 'online_lyrics') return sessionStorage.getItem('fakeLyrics') ? { text: '[00:00.50]Текст из LRCLIB\n[00:03.00]вторая строка', synced: true, cached: false } : null;
         // 1.34: перевод текста, темп и тональность, прокси.
+        if (cmd === 'lyrics_candidates') return [{ source: 'LRCLIB', artist: args.artist, title: args.title, duration: 12, synced: true, text: '[00:00.50]Выбранный вручную\n[00:02.00]строка' }];
         if (cmd === 'lyrics_translate') { window.__glowTr = args.to; return { lines: args.lines.map((l) => (l ? `EN ${l}` : '')), from: 'en', source: 'Google' }; }
         if (cmd === 'audio_bpmkey') { const n = [...args.path].reduce((x, c) => x + c.charCodeAt(0), 0); return { bpm: 90 + (n % 60), key: ['Am', 'C', 'Em', 'F#m'][n % 4], src: 'calc' }; }
+        if (cmd === 'mxm_status') return window.__glowMxm || { state: 'ok', reason: '', until: 0, fails: 0, note: '' };
+        if (cmd === 'mxm_check') { window.__glowMxm = null; return { state: 'ok', reason: '', until: 0, fails: 0, note: '' }; }
         if (cmd === 'proxy_set') { window.__glowProxy = args.spec; return args.spec ? 'http://' + args.spec : ''; }
         if (cmd.startsWith('ym_')) {
           const yt = (id, al, title) => ({ path: `ym:${id}:${al}`, ym: id, title, artist: 'Ya Artist', album: 'Ya Album', duration: 200, cover: null, folder: 'Яндекс Музыка', format: 'Яндекс', added: 0, ym_album: al, ym_artists: [['77', 'Ya Artist']] });

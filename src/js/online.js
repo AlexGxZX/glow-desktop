@@ -3,9 +3,10 @@
 // прослушивания копятся в очереди и уходят, когда связь появится.
 
 import { I } from './icons.js';
+import { t as tl } from './i18n.js';
 import { openModal } from './dialogs.js';
 import { S, engine, meta, saveMeta, saveSettings, settings } from './state.js';
-import { $, TAURI, UNKNOWN_ARTIST, esc, fileSrc, invoke, toast } from './util.js';
+import { $, TAURI, UNKNOWN_ARTIST, esc, fileSrc, fmt, invoke, toast } from './util.js';
 
 export const online = () => !settings.offline && navigator.onLine !== false;
 
@@ -15,6 +16,32 @@ invoke('lastfm_available').then((v) => { S.lfmAvail = !!v; }).catch(() => {});
 // ================= Прокси для онлайн-функций (1.34) =================
 
 /** Передать прокси ядру (при запуске и по кнопке «Применить» в настройках). */
+/** Состояние Musixmatch в настройках (1.34.1): пауза после сбоя или выключен удалённо. */
+export async function mxmStatusFill(st) {
+  const box = $('#mxm-st'), btn = $('#mxm-check');
+  if (!box) return;
+  try { st = st || await invoke('mxm_status'); } catch { return; }
+  let text = '';
+  if (st.state === 'off') text = tl('Сейчас выключен: источник сломался, ждём исправления.') + (st.note ? ' ' + st.note : '');
+  else if (st.state === 'paused') {
+    const min = Math.max(1, Math.ceil((st.until - Date.now() / 1000) / 60));
+    text = min < 90 ? tl(`На паузе после сбоя (${st.reason}). Попробую снова через ${min} мин.`) : tl(`На паузе после сбоя (${st.reason}). Попробую снова через ${Math.round(min / 60)} ч.`);
+  }
+  box.textContent = text ? ' ' + text : '';
+  if (btn) btn.style.display = text ? '' : 'none';
+}
+
+export async function mxmCheck() {
+  const btn = $('#mxm-check');
+  if (btn) btn.disabled = true;
+  try {
+    const st = await invoke('mxm_check');
+    toast(st.state === 'ok' ? 'Musixmatch снова работает' : 'Musixmatch пока недоступен');
+    await mxmStatusFill(st);
+  } catch (e) { toast(String(e)); }
+  if (btn) btn.disabled = false;
+}
+
 export async function applyProxy(fromUi = false) {
   if (fromUi) { const inp = $('#proxy-in'); if (inp) settings.proxy = inp.value.trim(); }
   try {
@@ -27,9 +54,51 @@ export async function applyProxy(fromUi = false) {
 
 // ================= Тексты =================
 
+/** 1.34: ручной поиск текста — свои исполнитель и название, варианты из всех источников, выбор. */
+export function lyricsSearchDialog(t, onPick) {
+  if (!t) return;
+  if (settings.offline) { toast('Включён режим без интернета — выключи его в Настройки → Онлайн'); return; }
+  const m = openModal(`<div class="modal-head"><div class="heading">Найти текст</div><button class="icon-btn" data-close>${I.close}</button></div>
+    <div class="caption">Поправь исполнителя или название, если в тегах они записаны иначе, и выбери подходящий текст.</div>
+    <div class="lc-form"><input class="field" id="lc-artist" placeholder="Исполнитель" spellcheck="false" data-noi18n><input class="field" id="lc-title" placeholder="Название" spellcheck="false" data-noi18n><button class="btn primary" id="lc-go">${I.search}Искать</button></div>
+    <div class="lc-list" id="lc-list"></div>`, { wide: true });
+  const el = m.el;
+  $('#lc-artist', el).value = t.artist && t.artist !== UNKNOWN_ARTIST ? t.artist : '';
+  $('#lc-title', el).value = t.title || '';
+  let found = [];
+  let req = 0;
+  const run = async () => {
+    const my = ++req;
+    const list = $('#lc-list', el);
+    list.innerHTML = `<div class="muted">Ищу…</div>`;
+    try {
+      found = await invoke('lyrics_candidates', { artist: $('#lc-artist', el).value.trim(), title: $('#lc-title', el).value.trim(), duration: t.duration || 0, sources: lyricsSources() });
+    } catch (e) { found = []; if (my === req) list.innerHTML = `<div class="muted">${esc(String(e))}</div>`; return; }
+    if (my !== req) return;
+    list.innerHTML = found.length ? found.map((c, i) => `<div class="lc-item" data-lc="${i}">
+        <div class="lc-head"><b data-noi18n>${esc(c.artist)} — ${esc(c.title)}</b><span class="caption">${esc(c.source)}${c.duration ? ' · ' + fmt(c.duration) : ''} · ${c.synced ? 'синхронный' : 'обычный'}</span></div>
+        <div class="lc-prev caption" data-noi18n>${esc(c.text.replace(/\[[^\]]*\]/g, '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 3).join(' / '))}</div>
+        <button class="btn" data-lc-pick="${i}">${I.check}Взять</button></div>`).join('') : '<div class="muted">Ничего не нашлось. Попробуй написать иначе.</div>';
+  };
+  $('#lc-go', el).onclick = run;
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.field')) run(); });
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lc-pick]');
+    if (!b) return;
+    const c = found[+b.dataset.lcPick];
+    if (!c) return;
+    meta.lyrics[t.path] = c.text;
+    saveMeta();
+    m.close();
+    toast(`Текст сохранён (${c.source})`, 1600);
+    onPick && onPick();
+  });
+  run();
+}
+
 /** Список включённых источников текстов, по порядку опроса. */
-export const lyricsSources = () => [['lrclib', 'lyrLrclib'], ['netease', 'lyrNetease'], ['ovh', 'lyrOvh']]
-  .filter(([, k]) => settings[k] !== false).map(([id]) => id);
+export const lyricsSources = () => [['lrclib', 'lyrLrclib'], ['yandex', 'lyrYandex'], ['musixmatch', 'lyrMxm'], ['netease', 'lyrNetease'], ['ovh', 'lyrOvh']]
+  .filter(([id, k]) => settings[k] !== false && (id !== 'yandex' || settings.ymOn)).map(([id]) => id);
 
 /** Текст из открытых баз для трека, у которого нет своего. force — искать заново, мимо кэша. */
 export async function fetchOnlineLyrics(t, force = false) {

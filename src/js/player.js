@@ -541,14 +541,14 @@ export function renderNowRight() {
         const trl = tr && tr.lines && tr.lines[i] && tr.lines[i] !== l.text ? `<div class="ly-tr">${esc(tr.lines[i])}</div>` : '';
         return `<div class="ly" data-li="${i}" data-t="${l.t}">${ws ? ws.map((w) => `<span class="kw">${esc(w.text)}</span>`).join('') : esc(l.text) || '♪'}${trl}</div>`;
       }).join('')}</div>`
-        + `<div class="ly-source caption">${S.lyricsOnline ? `Текст: ${esc(S.lyricsOnline)} · <button class="btn-text" data-ncmd="lyrics-wrong">не тот текст</button> · ` : ''}<button class="btn-text ly-tr-btn${settings.lyrTranslate ? ' on' : ''}" data-ncmd="lyrics-tr">${I.globe}${settings.lyrTranslate ? (tr && tr.busy ? 'Перевожу…' : 'Перевод включён') : 'Перевод'}</button>${tr && tr.source ? ` <span class="muted">· ${esc(tr.source)}</span>` : ''}</div>`;
+        + `<div class="ly-source caption">${S.lyricsOnline ? `Текст: ${esc(S.lyricsOnline)} · <button class="btn-text" data-ncmd="lyrics-wrong">не тот текст</button> · <button class="btn-text" data-ncmd="lyrics-search">выбрать другой</button> · ` : ''}<button class="btn-text ly-tr-btn${settings.lyrTranslate ? ' on' : ''}" data-ncmd="lyrics-tr">${I.globe}${settings.lyrTranslate ? (tr && tr.busy ? 'Перевожу…' : 'Перевод включён') : 'Перевод'}</button>${tr && tr.source ? ` <span class="muted">· ${esc(tr.source)}</span>` : ''}</div>`;
       S.lyIdx = -1;
       updateLyricsLine(true);
     } else if (S.lyricsSearching) {
       box.innerHTML = `<div class="lyrics-empty">${I.globe}<div>Ищу текст в интернете…</div></div>`;
     } else {
       box.innerHTML = `<div class="lyrics-empty">${I.lyrics}<div>Текста для этого трека нет</div>
-        <div class="actions" style="justify-content:center;margin:0"><button class="btn" data-ncmd="lyrics-online">${I.globe}Найти в интернете</button><button class="btn" data-ncmd="lyrics-edit">${I.edit}Ввести вручную</button><button class="btn" data-ncmd="lyrics-pick">${I.folder}Выбрать .lrc</button></div>
+        <div class="actions" style="justify-content:center;margin:0"><button class="btn" data-ncmd="lyrics-online">${I.globe}Найти в интернете</button><button class="btn" data-ncmd="lyrics-search">${I.search}Найти вручную</button><button class="btn" data-ncmd="lyrics-edit">${I.edit}Ввести вручную</button><button class="btn" data-ncmd="lyrics-pick">${I.folder}Выбрать .lrc</button></div>
         <div class="caption">Glow сам находит .lrc рядом с треком, текст в тегах${settings.onlineLyrics && !settings.offline ? ' и в открытых базах текстов' : ''}.</div></div>`;
     }
   } else {
