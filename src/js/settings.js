@@ -27,6 +27,8 @@ import { applyRemote } from './connect.js';
 import { hearingGroup } from './hearing.js';
 import { BKQ, BK, bkPending, scheduleBk, setBkProgress, stopBk } from './bpmkey.js';
 import { translateLyrics } from './player.js';
+import { styleMorph } from './morph.js';
+import { WEATHER, applyWeather, fetchWeather, weatherText } from './weather.js';
 
 // ================= Настройки =================
 
@@ -136,7 +138,7 @@ export const range = (key, min, max, step, val, label) => `<input type="range" d
 
 // Вкладки настроек: какая группа где. Группы без записи попадают во «Вид».
 const SET_TABS = [
-  ['look', 'Вид', 'palette', ['Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свечение и анимации', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
+  ['look', 'Вид', 'palette', ['Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свечение и анимации', 'Погода и сезон', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
   ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение', 'Защита слуха']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
   ['online', 'Онлайн', 'globe', ['Интернет', 'Прокси', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
@@ -241,6 +243,13 @@ export function renderSettings(c) {
       ${row('Живые детали стиля', 'Лучи у Aura, снег у Nordic, угли у Copper, светлячки у Soft Dark и другие — лёгкий слой поверх фона окна', tog('styleMotifs', settings.styleMotifs !== false))}
     </div></div>
 
+    <div class="set-group"><div class="heading">Погода и сезон</div><div class="set-card">
+      ${row('Что за окном', 'Дождь стекает по стеклу и преломляет обложку, снег ложится на панель, листья качаются на ветру', sel('weather', WEATHER))}
+      ${settings.weather === 'auto' ? row('Город', `<span id="wx-state" data-noi18n>${esc(weatherText())}</span>`, `<input class="hex wx-city" id="wx-city" placeholder="Название города" spellcheck="false" autocomplete="off"><button class="btn" data-cmd="wx-city">${I.search}Найти</button>`) : ''}
+      ${settings.weather !== 'off' ? row('Сила', 'Сколько капель, снега и листьев', range('weatherPower', 0.4, 1.6, 0.1, settings.weatherPower, Math.round(settings.weatherPower * 100) + '%')) : ''}
+      ${settings.weather === 'auto' ? '<div class="set-row caption">Погода — Open-Meteo.com. Glow отправляет туда только название города или его координаты. Когда нет осадков, показывается время года.</div>' : ''}
+    </div></div>
+
     ${profilesCard()}
     <div class="set-group"><div class="heading">Экран воспроизведения</div><div class="set-card">
       ${STYLES[settings.style] && STYLES[settings.style].user ? '<div class="set-row caption">У своего стиля экран плеера настраивается в редакторе стиля (слой «Экран плеера»). Ниже — настройки для остальных стилей.</div>' : ''}
@@ -248,6 +257,8 @@ export function renderSettings(c) {
       ${row('Фон', '', sel('backdrop', BACKDROPS))}
       ${row('Фон открытой песни', 'Цвет дизайна — цвет стиля, а не обложки. Размытая обложка при этом скрывается', sel('nowBg', { cover: 'Из обложки', design: 'Цвет дизайна' }))}
       ${row('Движение обложки', '«Бит» — обложка и свечение пульсируют на ударах баса', sel('coverMotion', MOTIONS))}
+      ${row('Живая обложка', 'Обложка делится на слои по глубине: передний план ходит за мышью и подаётся вперёд на басе. Не работает с «Ken Burns» и при низком качестве графики', tog('liveCover', settings.liveCover !== false))}
+      ${settings.liveCover !== false ? row('Глубина обложки', '', range('livePower', 0.1, 1, 0.05, settings.livePower, Math.round(settings.livePower * 100) + '%')) : ''}
       ${row('Караоке-подсветка', 'Текущая строка заполняется по мере пения; если в .lrc есть метки на словах, подсвечиваются слова', tog('karaoke', settings.karaoke !== false))}
       ${settings.karaoke !== false ? row('Караоке по словам', 'Подсвечивается каждое слово, даже если в тексте есть только время строк: Glow делит строку по слогам', tog('karaokeWords', settings.karaokeWords !== false)) : ''}
       ${row('Язык перевода текстов', 'Кнопка «Перевод» под текстом песни показывает перевод под каждой строкой. Перевод сохраняется у себя', sel('lyrTransLang', { auto: 'Как язык интерфейса', ru: 'Русский', en: 'English', uk: 'Українська', de: 'Deutsch', es: 'Español', fr: 'Français', it: 'Italiano', pt: 'Português', pl: 'Polski', tr: 'Türkçe', ja: '日本語', ko: '한국어', 'zh-CN': '中文' }))}
@@ -363,6 +374,7 @@ export function renderSettings(c) {
       <div><span class="kbd">Ctrl</span><span class="kbd">←</span><span class="kbd">→</span></div><div>Предыдущий / следующий трек</div>
       <div><span class="kbd">↑</span><span class="kbd">↓</span></div><div>Громкость</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">F</span></div><div>Поиск</div>
+      <div><span class="kbd">T</span></div><div>Кинотекст (F — во весь экран)</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">B</span></div><div>Показать / скрыть боковое меню</div>
       <div><span class="kbd">N</span></div><div>Экран воспроизведения</div>
       <div><span class="kbd">Q</span> <span class="kbd">S</span> <span class="kbd">R</span></div><div>Очередь, перемешать, повтор</div>
@@ -505,6 +517,10 @@ function padGroup() {
 
 export function afterSetting(key, rerender = true) {
   saveSettings();
+  // 1.36: стиль перетекает в стиль; если переход невозможен, меняем сразу, как раньше.
+  if (key === 'style' && styleMorph(async () => { await refreshTheme(); if (rerender && S.view.name === 'settings') render($('#content').scrollTop); })) return;
+  if (key === 'weather') fetchWeather(true);
+  if (key === 'weatherPower') applyWeather();
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
   if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'waveSeek'].includes(key)) { applyAudio(); prepareNext(); if (key === 'waveSeek') renderWave(); }
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }

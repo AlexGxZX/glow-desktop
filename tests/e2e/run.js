@@ -66,8 +66,9 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
 
 // ---------- сценарии ----------
-const browser = await chromium.launch({ executablePath: process.env.GLOW_CHROME || undefined, args: ['--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ executablePath: process.env.GLOW_CHROME || undefined, args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const results = [];
+let seen = 0;
 
 async function page(init) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ru-RU' });
@@ -88,6 +89,9 @@ const check = (ok, msg) => { if (!ok) throw new Error(msg); };
 async function scenario(name, fn, { init } = {}) {
   // GLOW_ONLY=часть_названия — только эти сценарии (для отладки).
   if (process.env.GLOW_ONLY && !name.includes(process.env.GLOW_ONLY)) return;
+  // GLOW_PART=2/4 — вторая четверть сценариев: части можно запускать одновременно.
+  const [part, parts] = (process.env.GLOW_PART || '1/1').split('/').map(Number);
+  if (seen++ % parts !== part - 1) return;
   const t0 = Date.now();
   let pg;
   try {
@@ -845,7 +849,7 @@ await scenario('облик у стилей разный', async (pg) => {
   const looks = new Set();
   for (const s of styles) {
     await pg.click(`[data-style="${s}"]`);
-    await sleep(30);
+    await pg.waitForFunction((id) => document.body.classList.contains(`style-${id}`), s); // 1.36: стиль меняется внутри перехода
     looks.add(await pg.evaluate(() => { const d = document.body.dataset; return [d.layout, d.cover, d.lib, d.play, getComputedStyle(document.body).getPropertyValue('--font-display')].join('|'); }));
   }
   check(looks.size >= styles.length - 1, `уникальных обликов ${looks.size} на ${styles.length} стилей`);
@@ -1109,6 +1113,125 @@ await scenario('защита слуха: статистика и настрой�
   await sleep(300);
   check((await pg.textContent('#hear')).includes('90%'), `доза за неделю: ${await pg.textContent('#hear')}`);
   await (await pg.$('#hear')).screenshot({ path: path.join(shots, 'hearing.png') });
+});
+
+await scenario('плавные переходы: плеер вырастает из строки, стиль перетекает (1.36)', async (pg) => {
+  await pg.click('.row[data-i="2"] .r-cover');
+  check(await pg.evaluate(() => document.querySelector('#now').classList.contains('morph')), 'обложка не полетела');
+  await sleep(900);
+  const s = await pg.evaluate(async () => ({ open: (await import('./js/state.js')).S.nowOpen, morph: document.querySelector('#now').classList.contains('morph') }));
+  check(s.open && !s.morph, `переход не закончился: ${JSON.stringify(s)}`);
+  await pg.keyboard.press('Escape');
+  await sleep(700);
+  check(!(await pg.evaluate(async () => (await import('./js/state.js')).S.nowOpen)), 'плеер не закрылся');
+  for (const style of ['swiss', 'light', 'aura']) await pg.evaluate(async (id) => {
+    const { settings } = await import('./js/state.js');
+    settings.style = id; (await import('./js/settings.js')).afterSetting('style');
+  }, style);
+  await sleep(1500);
+  const end = await pg.evaluate(() => [document.documentElement.className, document.body.classList.contains('style-aura')]);
+  check(!/\bvt/.test(end[0]) && end[1], `стиль: ${JSON.stringify(end)}`);
+  // Анимации выключены — всё открывается сразу.
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.animations = false; });
+  await pg.click('.row[data-i="1"] .r-cover');
+  check(await pg.evaluate(async () => (await import('./js/state.js')).S.nowOpen && !document.querySelector('#now').classList.contains('morph')), 'без анимаций переход не нужен');
+});
+
+await scenario('живая обложка: слои поверх картинки (1.36)', async (pg) => {
+  await pg.click('.row[data-i="1"] .r-cover');
+  await pg.waitForSelector('#now-cover .cv-live', { timeout: 5000 });
+  await sleep(700);
+  await pg.screenshot({ path: path.join(shots, 'livecover.png') });
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.liveCover = false; });
+  await sleep(300);
+  check(!(await pg.$('#now-cover .cv-live')), 'живая обложка не выключилась');
+});
+
+await scenario('стена обложек: полотно, полка, порядок (1.36)', async (pg) => {
+  await pg.click('#sidebar [data-view="wall"]');
+  await pg.waitForFunction(async () => (await import('./js/wall.js')).wallState().loaded >= 5, null, { timeout: 8000 });
+  await sleep(1200);
+  await pg.screenshot({ path: path.join(shots, 'wall.png') });
+  const at = await pg.evaluate(async () => {
+    const { W, drawn, originOf } = (await import('./js/wall.js')).wallState();
+    const o = originOf(drawn.reduce((a, b) => (Math.hypot(b.x, b.y) < Math.hypot(a.x, a.y) ? b : a)));
+    return { ...o, x0: W.x };
+  });
+  await pg.mouse.click(at.x, at.y);
+  await sleep(500);
+  check(await pg.evaluate(() => document.querySelector('#wall-info').classList.contains('show') && document.querySelector('#wall-name').textContent), 'альбом не выбрался');
+  await pg.mouse.move(at.x, at.y); await pg.mouse.down(); await pg.mouse.move(at.x - 200, at.y, { steps: 5 }); await pg.mouse.up();
+  check((await pg.evaluate(async () => (await import('./js/wall.js')).wallState().W.x)) > at.x0 + 0.3, 'стена не поехала за мышью');
+  await pg.selectOption('#wall-sort', 'color');
+  await sleep(400);
+  await pg.click('[data-wall="mode:shelf"]');
+  await sleep(1200);
+  await pg.screenshot({ path: path.join(shots, 'wall-shelf.png') });
+  await pg.click('[data-wall="open"]');
+  await sleep(600);
+  check(await pg.$('.vh-cover'), 'альбом не открылся');
+  await pg.click('#sidebar [data-view="wall"]');
+  await sleep(600);
+  await pg.click('[data-wall="play"]');
+  await sleep(700);
+  check(await pg.evaluate(async () => { const m = await import('./js/state.js'); return m.S.nowOpen && !!m.curTrack(); }), 'альбом не заиграл с полки');
+});
+
+await scenario('погода и сезон: город, снег, дождь (1.36)', async (pg) => {
+  check(!(await pg.$('#wx canvas')) || await pg.evaluate(async () => (await import('./js/state.js')).settings.weather === 'off'), 'погода включилась сама');
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.selectOption('[data-set="weather"]', 'auto');
+  await pg.fill('#wx-city', 'Пермь');
+  await pg.click('[data-cmd="wx-city"]');
+  await pg.click('#menu .mi');
+  await sleep(500);
+  check((await pg.textContent('#wx-state')).includes('Пермь: снег, -6°'), `погода: ${await pg.textContent('#wx-state')}`);
+  check(await pg.evaluate(() => window.__glowWx.lat === 58.01), 'не те координаты');
+  await pg.click('#sidebar [data-view="tracks"]');
+  await sleep(1500);
+  await pg.screenshot({ path: path.join(shots, 'weather-snow.png') });
+  for (const w of ['rain', 'storm', 'leaves', 'petals', 'summer', 'fog', 'season', 'off']) {
+    await pg.evaluate(async (v) => { (await import('./js/state.js')).settings.weather = v; (await import('./js/weather.js')).applyWeather(); }, w);
+    await sleep(250);
+  }
+});
+
+await scenario('подпись под текстом не ложится на кнопки плеера (1.36)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await pg.keyboard.press('n');
+  await pg.waitForSelector('.ly-source', { timeout: 5000 });
+  await sleep(700);
+  for (const [width, height] of [[960, 600], [1280, 800], [1920, 1080]]) {
+    await pg.setViewportSize({ width, height });
+    for (const lay of ['side', 'center', 'stage', 'cinema', 'magazine', 'deck']) {
+      const d = await pg.evaluate((l) => {
+        document.body.dataset.layout = l;
+        const y = (q) => document.querySelector(q).getBoundingClientRect();
+        return { over: y('.ly-source').bottom - y('.now-bottom').top, text: y('#ly').height };
+      }, lay);
+      if (width === 960) await pg.screenshot({ path: path.join(shots, `ly-${lay}.png`) });
+      check(d.over <= 1 && d.text > 60, `${lay} ${width}×${height}: ${JSON.stringify(d)}`);
+    }
+  }
+}, { init: `sessionStorage.setItem('fakeLyrics', '1')` });
+
+await scenario('кинотекст: у каждого стиля свой характер (1.36)', async (pg) => {
+  const no = await pg.evaluate(async () => {
+    const { STYLE_CHAR } = await import('./js/kinetic.js'), { STYLES } = await import('./js/theme.js');
+    return Object.keys(STYLES).filter((k) => !STYLES[k].user && !k.startsWith('__') && !STYLE_CHAR[k]);
+  });
+  check(!no.length, `стили без характера: ${no}`);
+  await pg.click('.row[data-i="0"] .r-cover');
+  await sleep(700);
+  await pg.keyboard.press('t');
+  await pg.waitForSelector('#kino .k-line .kw.in', { timeout: 5000 });
+  await sleep(500);
+  await pg.screenshot({ path: path.join(shots, 'kino.png') });
+  check(await pg.evaluate(() => [...document.querySelectorAll('#kino .k-line')].pop().getBoundingClientRect().width <= innerWidth), 'строка шире экрана');
+  await pg.keyboard.press('Escape');
+  await sleep(200);
+  const s = await pg.evaluate(async () => [(await import('./js/kinetic.js')).kinoOn(), (await import('./js/state.js')).S.nowOpen]);
+  check(!s[0] && s[1], `Esc должен закрыть только кинотекст: ${s}`);
 });
 
 await browser.close();

@@ -42,6 +42,7 @@ mod proxy;
 mod shelf;
 mod sync;
 mod video;
+mod weather;
 mod web;
 mod yandex;
 
@@ -1825,6 +1826,8 @@ pub fn run() {
             cast::cast_cmd,
             cast::cast_disconnect,
             net::catalog_fetch,
+            weather::weather_city,
+            weather::weather_now,
             web::web_info,
             web::web_set,
             web::web_forget,

@@ -2,6 +2,8 @@
 
 import { I } from './icons.js';
 import { closeNow } from './player.js';
+import { afterView, beforeView } from './morph.js';
+import { renderWall } from './wall.js';
 import { renderSettings, row } from './settings.js';
 import { evalSmart, ruleText } from './smart.js';
 import { S, SORTS, favs, meta, settings, sortTracks, stub, track } from './state.js';
@@ -22,7 +24,7 @@ import { renderDiscover } from './discover.js';
 
 export const VIEW_TITLES = {
   tracks: 'Треки', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
-  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка', discover: 'Открытия', connect: 'Подключения', catalog: 'Каталог',
+  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка', discover: 'Открытия', connect: 'Подключения', catalog: 'Каталог', wall: 'Стена обложек',
 };
 export const SMART = {
   recent: 'Недавно добавленные', most: 'Часто слушаю', rated: 'Лучшие по оценкам', forgotten: 'Давно не слушал',
@@ -31,16 +33,20 @@ export const SMART = {
 export function go(name, param = null, { replace = false } = {}) {
   if (!replace && (S.view.name !== name || S.view.param !== param)) S.back.push({ ...S.view, scroll: $('#content').scrollTop });
   if (S.back.length > 50) S.back.shift();
+  const m = S.nowOpen ? null : beforeView(S.view, { name, param });
   S.view = { name, param };
   if (S.nowOpen) closeNow();
   render(0);
+  afterView(m);
 }
 
 export function goBack() {
   const v = S.back.pop();
   if (!v) return;
+  const m = beforeView(S.view, v);
   S.view = { name: v.name, param: v.param };
   render(v.scroll || 0);
+  afterView(m);
 }
 
 export function markSidebar() {
@@ -56,6 +62,7 @@ export function render(scroll = 0) {
   S.viewList = [];
   const v = S.view;
   const libEmpty = !S.tracks.length;
+  c.classList.toggle('wall-on', v.name === 'wall' && !libEmpty);
   if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow', 'video', 'yandex', 'connect', 'catalog'].includes(v.name)) {
     c.innerHTML = S.scanning
       ? emptyHtml('refresh', 'Сканирую музыку…', 'Это первое сканирование, дальше будет быстрее.')
@@ -78,6 +85,7 @@ export const VIEWS = {
   discover(c) { renderDiscover(c); },
   connect(c) { renderConnect(c); },
   catalog(c) { renderCatalog(c); },
+  wall(c) { renderWall(c); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);
     c.innerHTML = viewHead({
@@ -88,7 +96,8 @@ export const VIEWS = {
   },
 
   albums(c) {
-    c.innerHTML = viewHead({ title: 'Альбомы', metaText: plural(S.albums.length, 'альбом', 'альбома', 'альбомов'), noCover: true, actions: false })
+    c.innerHTML = viewHead({ title: 'Альбомы', metaText: plural(S.albums.length, 'альбом', 'альбома', 'альбомов'), noCover: true, actions: false,
+      extra: `<button class="btn" data-go="wall">${I.wall}Стена обложек</button>` })
       + `<div class="grid">${S.albums.map(albumCard).join('')}</div>`;
   },
 

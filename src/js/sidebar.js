@@ -18,6 +18,7 @@ import { go, markSidebar, render } from './views.js';
 export const BUILTIN_NAV = {
   tracks: ['tracks', null, 'Треки', 'music'],
   albums: ['albums', null, 'Альбомы', 'album'],
+  wall: ['wall', null, 'Стена обложек', 'wall'],
   artists: ['artists', null, 'Исполнители', 'artist'],
   genres: ['genres', null, 'Жанры', 'genre'],
   folders: ['folders', null, 'Папки', 'folder'],
@@ -45,7 +46,7 @@ export function defaultSidebar(mode = 'full') {
   return {
     mode,
     groups: [
-      g('lib', 'Медиатека', ['tracks', 'albums', 'artists', 'genres', 'folders', 'video', 'yandex', 'sync', 'connect']),
+      g('lib', 'Медиатека', ['tracks', 'albums', 'wall', 'artists', 'genres', 'folders', 'video', 'yandex', 'sync', 'connect']),
       g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped', 'lab', 'flow', 'catalog']),
       g('smart', 'Подборки', ['discover', 'smart:recent', 'smart:most', 'smart:rated', 'smart:forgotten']),
       { id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] },
@@ -66,6 +67,9 @@ export function normalizeSidebar(sb) {
   for (const id of Object.keys(BUILTIN_NAV)) {
     if (seen.has(id)) continue;
     const target = (['wrapped', 'lab', 'flow', 'catalog'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
+    // 1.36: «Стена обложек» встаёт сразу после «Альбомов», где бы они ни были.
+    const al = id === 'wall' && sb.groups.find((g) => g.items.some((it) => it.id === 'albums'));
+    if (al) { al.items.splice(al.items.findIndex((it) => it.id === 'albums') + 1, 0, { id }); continue; }
     if (target) target.items.push({ id });
   }
   if (!sb.groups.some((g) => g.type === 'playlists')) sb.groups.push({ id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] });

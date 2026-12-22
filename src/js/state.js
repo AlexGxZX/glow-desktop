@@ -39,6 +39,8 @@ export const DEFAULTS = {
   // Сеть (1.35): пульт и стрим для телефона, треков от одного гостя; защита слуха; карточки.
   webRemote: false, partyLimit: 3, hearing: true, hearMax: '106', hearAll: false, hearCap: 'off',
   cardLook: 'glow', cardSize: 'story', cardLyric: true,
+  // Визуал (1.36): живая обложка, погода (off | auto | season | вид), город, стена обложек.
+  liveCover: true, livePower: 0.6, weather: 'off', weatherPower: 1, weatherPlace: null, wallMode: 'canvas', wallSort: 'name',
   // Подсказки (1.33): всплывашки, значки «?», точки «новое»; tipsTour — тур предложен; tipsSeen — погашенные точки.
   tipsHover: true, tipsHelp: true, tipsNew: true, tipsTour: false, tipsSeen: null,
   // bands — полосы параметрического эквалайзера (1.23), hp — профиль наушников AutoEQ; gains — старые 10 полос (для переноса).

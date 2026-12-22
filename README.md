@@ -101,6 +101,13 @@
 - Вывод на Chromecast и DLNA.
 - Каталог стилей и схем, карточки для сторис, защита слуха.
 
+**Визуал (1.36)**
+- Обложка из списка вырастает в экран плеера, стиль перетекает в стиль.
+- Стена обложек: бесконечное полотно или 3D-полка, порядок по цвету.
+- Погода и сезон: дождь на стекле, снег, листопад — по погоде за окном, по времени года или по желанию.
+- Кинотекст (T): строки песни на весь экран, у каждого стиля свой характер.
+- Живая обложка: слои, глубина, движение в такт.
+
 **Язык** — русский и английский интерфейс.
 
 **Windows**
@@ -182,6 +189,8 @@ Since 1.27 video speed keeps the EQ (pitch-preserving stretch in the core), plus
 Player-screen scenes replace the cover with a glowing vinyl record, a cassette, an LED matrix, liquid light or a glowing planet. The interface is available in English and Russian (Settings → Look → Language). Online extras: synced lyrics from LRCLIB, cover search, Last.fm and ListenBrainz scrobbling, Discord status.
 
 Built with Tauri 2 and Rust; the UI is plain HTML/CSS/JS. New in 1.15 (beta): a Sync screen that shows the PC and phone libraries side by side (marked PC / phone / both) and lets you copy or delete tracks on either device over home Wi-Fi, paired with a QR code; downloads go to Music/Glow. The Android side arrives in Glow for Android 2.0. Coming in 2.0: shared history, ratings and playlists, and a Rust audio engine. See the [roadmap](docs/ROADMAP.md).
+
+New in 1.36: covers grow into the player screen and styles flow into each other, a cover wall (endless canvas or 3D shelf), weather and seasons (rain on glass, snow, falling leaves), kinetic full-screen lyrics with a different character for every style, and live covers with depth.
 
 New in 1.35: the phone as a remote and a wireless player for the PC library (just a browser page, paired by QR), a shared guest queue with votes, Chromecast and DLNA output, a catalog of styles, story cards, weekly hearing protection and lyrics from Genius.
 

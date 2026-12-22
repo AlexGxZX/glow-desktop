@@ -12,6 +12,10 @@ import { updateMediaSession } from './main.js';
 import { gameNotify, smtcSync } from './game.js';
 import { LS, S, curTrack, engine, favs, isFav, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
+import { endShrink, growNow, shrinkNow, swapCover } from './morph.js';
+import { liveFrame, liveOff } from './livecover.js';
+import { kinoOn, toggleKino } from './kinetic.js';
+import { placeWeather } from './weather.js';
 import { closeVideo, videoMedia, videoOpen } from './video.js';
 import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from './yandex.js';
 import { $, LANG, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
@@ -310,10 +314,10 @@ export function updateNowPlaying() {
   const artist = t ? t.artist || UNKNOWN_ARTIST : '';
   $('#pb-title').textContent = title;
   $('#pb-artist').textContent = artist;
-  $('#pb-cover').innerHTML = t ? coverHtml(t.cover, true) : '';
+  swapCover($('#pb-cover'), t ? coverHtml(t.cover, true) : '');
   $('#now-title').textContent = title;
   $('#now-artist').textContent = t ? [artist, t.album].filter(Boolean).join(' — ') : '';
-  $('#now-cover').innerHTML = t ? coverHtml(t.cover, true) : '';
+  swapCover($('#now-cover'), t ? coverHtml(t.cover, true) : '');
   $('#now-src').textContent = t && t.album ? `Из альбома «${t.album}»` : 'Сейчас играет';
   $('#mini-title').textContent = title;
   $('#mini-artist').textContent = artist;
@@ -497,32 +501,40 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) star
 
 export function openNow(side) {
   if (side) { settings.nowSide = side; saveSettings(); }
-  if (!S.nowOpen) {
+  const opened = !S.nowOpen;
+  if (opened) {
     S.nowOpen = true;
     const n = $('#now');
     n.classList.remove('hidden', 'closing');
     document.body.classList.add('now-open');
+    placeWeather();
     visuals.start();
   }
   renderNowRight();
+  if (opened) growNow(); // 1.36: обложка вырастает из списка или нижней панели
 }
 
 export function closeNow() {
   if (!S.nowOpen) return;
   document.getElementById('lab-dock')?.remove(); // панель Design Lab живёт только поверх плеера
+  toggleKino(false);
   S.nowOpen = false;
   const n = $('#now');
-  n.classList.add('closing');
+  const morph = shrinkNow();
+  if (!morph) n.classList.add('closing');
   // Интерфейс под экраном плеера возвращаем сразу, чтобы он проступал во время закрытия.
   document.body.classList.remove('now-open');
-  setTimeout(() => { if (!S.nowOpen) { n.classList.add('hidden'); visuals.stop(); } }, 240);
+  setTimeout(() => { if (!S.nowOpen) { n.classList.add('hidden'); endShrink(); visuals.stop(); liveOff(); placeWeather(); } }, morph || 240);
 }
 
 visuals.anchor = () => {
+  // Кинотекст: обложки не видно, частицы летят из середины экрана.
+  if (kinoOn()) return { x: visuals.w / 2, y: visuals.h * 0.46, r: Math.min(visuals.w, visuals.h) * 0.24 };
   const c = $('#now-cover').getBoundingClientRect(), n = $('#now').getBoundingClientRect();
   return { x: c.left - n.left + c.width / 2, y: c.top - n.top + c.height / 2, r: c.width / 2 };
 };
-visuals.onPulse = (p) => {
+visuals.onPulse = (p, lv) => {
+  if (kinoOn()) liveOff(); else liveFrame(visuals.coverFx, lv, visuals.dt);
   if (vis().motion !== 'beat') return;
   const el = $('#now-cover');
   const fx = visuals.coverFx;

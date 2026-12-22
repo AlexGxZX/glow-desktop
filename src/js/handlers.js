@@ -29,6 +29,9 @@ import { applyProxy, lyricsSearchDialog, mxmCheck } from './online.js';
 import { openClip, videoKey } from './video.js';
 import { bindMiniSkins, miniMenu } from './miniskins.js';
 import { startTour } from './tips.js';
+import { setOrigin } from './morph.js';
+import { initKino, kinoFs, kinoOn, toggleKino } from './kinetic.js';
+import { pickCity } from './weather.js';
 
 // ================= Обработчики =================
 
@@ -151,7 +154,7 @@ export function bindUi() {
     const key = r.dataset.range;
     settings[key] = parseFloat(r.value);
     const lbl = $(`[data-range-v="${key}"]`, content);
-    const fmtR = { glow: (v) => Math.round(v * 100) + '%', glassAlpha: (v) => Math.round(v * 100) + '%', glassBlur: (v) => v + ' px', crossfade: (v) => (v ? v + ' с' : 'выкл'), partCount: (v) => Math.round(v * 100) + '%', beatSens: (v) => Math.round(v * 100) + '%', coverStrength: (v) => Math.round(v * 100) + '%', ringStrength: (v) => Math.round(v * 100) + '%' };
+    const fmtR = { weatherPower: (v) => Math.round(v * 100) + '%', livePower: (v) => Math.round(v * 100) + '%', glow: (v) => Math.round(v * 100) + '%', glassAlpha: (v) => Math.round(v * 100) + '%', glassBlur: (v) => v + ' px', crossfade: (v) => (v ? v + ' с' : 'выкл'), partCount: (v) => Math.round(v * 100) + '%', beatSens: (v) => Math.round(v * 100) + '%', coverStrength: (v) => Math.round(v * 100) + '%', ringStrength: (v) => Math.round(v * 100) + '%' };
     if (lbl) lbl.textContent = fmtR[key] ? fmtR[key](settings[key]) : settings[key] + ' мс';
     afterSetting(key, false);
   });
@@ -258,6 +261,8 @@ export function bindUi() {
   });
   $('#now-cover').addEventListener('wheel', (e) => { e.preventDefault(); e.deltaY > 0 ? next() : prev(); }, { passive: false });
 
+  initKino();
+
   // Мини-плеер: клик по обложке — открыть обычное окно с экраном воспроизведения.
   $('#mini-cover').addEventListener('dblclick', () => { setMini(false); openNow(); });
   // 1.32: ПКМ — скин, масштаб, «поверх окон»; кнопки и ручки скинов.
@@ -307,6 +312,15 @@ export async function onContentClick(e) {
     if (star) { setRating(tr.path, +star.dataset.star); return; }
     if (t.closest('[data-act="fav"]')) { toggleFav(tr.path); return; }
     if (t.closest('.r-playbtn')) { playTracks(S.viewList, i); return; }
+    // 1.36: щелчок по обложке в строке — трек играет, а обложка вырастает в экран плеера.
+    const rc = t.closest('.r-cover');
+    if (rc && !tr.missing) {
+      setOrigin(rc);
+      const cur = curTrack();
+      if (cur && cur.path === tr.path) { if (!engine.playing) togglePlay(); } else playTracks(S.viewList, i);
+      openNow();
+      return;
+    }
     selectRow(i);
     return;
   }
@@ -397,6 +411,11 @@ export async function onContentClick(e) {
         } catch (e2) { toast(`Не удалось восстановить: ${e2}`); }
         break;
       case 'tips-tour': startTour(); break;
+      case 'wx-city': {
+        const r = cmdEl.getBoundingClientRect();
+        pickCity($('#wx-city').value.trim(), r.left - 160, r.bottom + 6, () => { if (S.view.name === 'settings') render($('#content').scrollTop); });
+        break;
+      }
       case 'nav-edit': if (settings.sidebar.mode === 'hidden') settings.sidebar.mode = 'full'; startNavEdit(); break;
       case 'style-new': editor.open({ base: settings.style }); break;
       case 'style-import': importStyle(); break;
@@ -453,6 +472,7 @@ export function onKey(e) {
     if (!$('#menu').classList.contains('hidden')) { hideMenu(); return; }
     const m = topModal();
     if (m) { m._close(); return; }
+    if (kinoOn()) { toggleKino(false); return; }
     if (S.nowOpen) { closeNow(); return; }
     if (S.mini) return;
     if (typing) e.target.blur();
@@ -474,6 +494,8 @@ export function onKey(e) {
     case 'KeyR': cycleRepeat(); break;
     case 'KeyQ': toggleQueue(); break;
     case 'KeyN': if (S.nowOpen) closeNow(); else if (curTrack()) openNow(); break;
+    case 'KeyT': if (kinoOn()) toggleKino(false); else if (curTrack()) { if (!S.nowOpen) openNow(); toggleKino(true); } break;
+    case 'KeyF': if (kinoOn()) kinoFs(); break;
     case 'KeyV': if (curTrack()) openClip(curTrack()); break;
     case 'Enter': if (S.sel >= 0 && S.viewList[S.sel]) playTracks(S.viewList, S.sel); break;
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5':

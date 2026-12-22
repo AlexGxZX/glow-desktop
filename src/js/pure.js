@@ -758,3 +758,64 @@ export const hearHours = (db) => HEAR_WEEK / (4e-10 * Math.pow(10, db / 10));
 
 /** Громкость Glow (0…1, усиление = v²), при которой уровень упадёт с db до want. Громче не делаем. */
 export const hearLimit = (v, db, want) => (db > want ? v * Math.pow(10, (want - db) / 40) : v);
+
+// ---------- 1.36: стена обложек, кинотекст, погода ----------
+
+/** Какой альбом стоит в клетке (i, j) бесконечного полотна cols×rows. Соседние повторы сдвинуты. */
+export function wallIndex(i, j, cols, rows, n) {
+  const m = (a, b) => ((a % b) + b) % b;
+  const block = Math.floor(i / cols);
+  const row = m(j + block * Math.floor(rows / 2 + 1), rows);
+  // Последний ряд обычно неполный: пустые клетки занимает начало списка.
+  return (row * cols + m(i, cols)) % n;
+}
+
+/**
+ * Разбить слова на ряды для крупной строки. widths — ширины слов при кегле 1, space — пробела.
+ * just: каждый ряд растягивается на всю ширину своим кеглем; иначе кегль общий.
+ * Возвращает { rows: [[i…]…], sizes: [кегль ряда…] } — самый крупный вариант, который влезает в W×H.
+ */
+export function composeRows(widths, space, W, H, { just = false, lead = 1.08, maxRows = 5, maxSize = Infinity } = {}) {
+  const n = widths.length;
+  if (!n) return { rows: [], sizes: [] };
+  let best = null;
+  for (let r = 1; r <= Math.min(maxRows, n); r++) {
+    // Самый широкий ряд должен быть как можно уже: линейная разбивка динамикой.
+    const w = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += widths[i]; return s + space * (b - a - 1); };
+    const dp = Array.from({ length: r + 1 }, () => new Array(n + 1).fill(Infinity));
+    const cut = Array.from({ length: r + 1 }, () => new Array(n + 1).fill(0));
+    dp[0][0] = 0;
+    for (let k = 1; k <= r; k++) for (let e = k; e <= n; e++) for (let a = k - 1; a < e; a++) {
+      const v = Math.max(dp[k - 1][a], w(a, e));
+      if (v < dp[k][e]) { dp[k][e] = v; cut[k][e] = a; }
+    }
+    const rows = [];
+    for (let k = r, e = n; k > 0; k--) { const a = cut[k][e]; rows.unshift(Array.from({ length: e - a }, (_, i) => a + i)); e = a; }
+    const ww = rows.map((x) => w(x[0], x[x.length - 1] + 1));
+    let sizes;
+    if (just) {
+      const base = W / Math.max(...ww);
+      sizes = ww.map((x) => Math.min(W / x, base * 2.4, maxSize));
+      const h = sizes.reduce((a, b) => a + b * lead, 0);
+      if (h > H) sizes = sizes.map((x) => (x * H) / h);
+    } else sizes = ww.map(() => Math.min(W / Math.max(...ww), H / (r * lead), maxSize));
+    const score = sizes.reduce((a, s, i) => a + s * ww[i] * s, 0);
+    if (!best || score > best.score * 1.02) best = { rows, sizes, score };
+  }
+  return { rows: best.rows, sizes: best.sizes };
+}
+
+/** Код погоды WMO → что рисовать. null — ясно или облачно. */
+export function weatherKind(code) {
+  if (code === 45 || code === 48) return { kind: 'fog', power: 1 };
+  if (code >= 95) return { kind: 'storm', power: 1.2 };
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { kind: 'snow', power: { 71: 0.6, 73: 1, 75: 1.5, 77: 0.6, 85: 0.9, 86: 1.5 }[code] || 1 };
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { kind: 'rain', power: { 51: 0.4, 53: 0.5, 55: 0.7, 56: 0.5, 57: 0.7, 61: 0.7, 63: 1, 65: 1.5, 66: 0.7, 67: 1.3, 80: 0.8, 81: 1.1, 82: 1.6 }[code] || 1 };
+  return null;
+}
+
+/** Время года для месяца 0…11; в южном полушарии — наоборот. */
+export function seasonKind(month, lat = 50) {
+  const m = lat < 0 ? (month + 6) % 12 : month;
+  return m === 11 || m < 2 ? 'snow' : m < 5 ? 'petals' : m < 8 ? 'summer' : 'leaves';
+}

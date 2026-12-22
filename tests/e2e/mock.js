@@ -51,6 +51,8 @@
         if (cmd === 'write_tags') { const t = { ...byPath.get(args.path) }; for (const [k, v] of Object.entries(args.edit)) if (v !== null && v !== undefined && k !== 'cover' && k !== 'remove_cover') t[k] = v; if (args.edit.cover) t.cover = args.edit.cover; if (args.edit.remove_cover) t.cover = null; byPath.set(t.path, t); return t; }
         if (cmd === 'online_lyrics') return sessionStorage.getItem('fakeLyrics') ? { text: '[00:00.50]Текст из LRCLIB\n[00:03.00]вторая строка', synced: true, cached: false } : sessionStorage.getItem('lyrTried') ? { text: '', tried: [{ source: 'LRCLIB', error: '' }, { source: 'Musixmatch', error: 'просит капчу' }] } : null;
         // 1.34: перевод текста, темп и тональность, прокси.
+        if (cmd === 'weather_city') return [{ name: 'Пермь', area: 'Пермский край', country: 'Россия', lat: 58.01, lon: 56.25 }, { name: 'Пермь', area: 'Другой край', country: 'Россия', lat: 50, lon: 50 }];
+        if (cmd === 'weather_now') { window.__glowWx = args; return { code: 73, temp: -6.4 }; }
         if (cmd === 'lyrics_candidates') return [{ source: 'LRCLIB', artist: args.artist, title: args.title, duration: 12, synced: true, text: '[00:00.50]Выбранный вручную\n[00:02.00]строка' }];
         if (cmd === 'lyrics_translate') { window.__glowTr = args.to; return { lines: args.lines.map((l) => (l ? `EN ${l}` : '')), from: 'en', source: 'Google' }; }
         if (cmd === 'audio_bpmkey') { const n = [...args.path].reduce((x, c) => x + c.charCodeAt(0), 0); return { bpm: 90 + (n % 60), key: ['Am', 'C', 'Em', 'F#m'][n % 4], src: 'calc' }; }

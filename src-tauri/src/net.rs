@@ -284,16 +284,34 @@ impl OnlineLyrics {
 /// Сколько верить отметке «не найдено»: неделю, а если какой-то источник не ответил — час.
 /// lyrics.ovh не считаем: он часто лежит, и остальные источники его перекрывают.
 fn miss_ttl(tried: &[Tried]) -> u64 {
-    if tried.iter().any(|t| !t.error.is_empty() && t.source != "lyrics.ovh") {
+    if tried
+        .iter()
+        .any(|t| !t.error.is_empty() && t.source != "lyrics.ovh" && t.error != no_plus()) {
         3600
     } else {
         7 * 86400
     }
 }
 
+/// Заглушка вместо текста: «Подключите подписку на Плюс, чтобы видеть тексты песен» и похожие.
+/// Настоящая песня не бывает такой короткой и сразу с подпиской, Плюсом и «текстом».
+pub(crate) fn is_stub(text: &str) -> bool {
+    let t = strip_times(text).to_lowercase();
+    let has = |w: &[&str]| w.iter().any(|x| t.contains(x));
+    t.chars().count() < 300
+        && has(&["подписк", "подпиш", "subscri"])
+        && has(&["плюс", "plus", "premium", "премиум"])
+        && has(&["текст", "lyrics"])
+}
+
 /// Отметка «не найдено»: версия поиска и ответы источников. Отметки старых версий не считаются.
 fn parse_miss(b: &[u8]) -> Option<Vec<Tried>> {
     serde_json::from_slice(b.strip_prefix(MISS_VER)?).ok()
+}
+
+/// Ответ Яндекса, когда у аккаунта нет подписки. Это не сбой: спрашивать каждый час незачем.
+pub(crate) fn no_plus() -> &'static str {
+    crate::desktop::l("тексты только с подпиской Плюс", "lyrics need a Plus subscription")
 }
 
 /// Короткая причина сбоя вместо длинной ошибки с адресом запроса.
@@ -302,6 +320,9 @@ fn short_error(e: &str) -> String {
     if let Some(rest) = e.split("status code ").nth(1) {
         let code: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
         return format!("{} {code}", l("ошибка сервера", "server error"));
+    }
+    if e == no_plus() {
+        return e.to_string();
     }
     if let Some(m) = e.strip_prefix("Musixmatch: ").or_else(|| e.strip_prefix("Genius: ")) {
         return m.to_string();
@@ -362,7 +383,12 @@ pub async fn online_lyrics(
     let miss = cache.with_extension("none");
     let src_file = cache.with_extension("src");
     if !force {
-        if let Ok(text) = fs::read_to_string(&cache) {
+        // Заглушка, которую сохранили версии до 1.36: стираем и ищем текст заново.
+        let saved = fs::read_to_string(&cache).ok();
+        if saved.as_deref().map_or(false, is_stub) {
+            let _ = fs::remove_file(&cache);
+            let _ = fs::remove_file(&src_file);
+        } else if let Some(text) = saved {
             let synced = text.contains("[0") || text.contains("[1");
             let source = fs::read_to_string(&src_file).unwrap_or_else(|_| "LRCLIB".into());
             return Ok(Some(OnlineLyrics {
@@ -629,7 +655,7 @@ fn ask_source(
     ym_id: Option<&str>,
 ) -> Option<(Found, &'static str)> {
     use crate::lyrdb;
-    Some(match source {
+    let (found, name): (Found, &'static str) = match source {
         "lrclib" => (lrclib_find(artist, title, album, duration), "LRCLIB"),
         "yandex" if crate::yandex::signed_in() => {
             (crate::yandex::lyrics_find(artist, title, duration, ym_id), "Яндекс Музыка")
@@ -641,7 +667,8 @@ fn ask_source(
         "genius" => (crate::genius::find(artist, title), "Genius"),
         "ovh" => (ovh_find(artist, title), "lyrics.ovh"),
         _ => return None,
-    })
+    };
+    Some((found.map(|f| f.filter(|(text, _)| !is_stub(text))), name))
 }
 
 /// Genius и lyrics.ovh дают только обычный текст.
@@ -1742,6 +1769,18 @@ mod tests {
         assert!(short_error("https://lrclib.net/api/get?x=1: status code 503").ends_with(" 503"));
         assert!(!short_error("https://lrclib.net/api: Dns Failed").contains("lrclib"));
         assert_eq!(strip_times("[00:01.00]Раз <00:01.50>два\n[00:02.00]"), "Раз два");
+    }
+
+    #[test]
+    fn lyrics_stubs() {
+        assert!(is_stub("[00:00.00]Подключите подписку на Плюс, чтобы видеть тексты песен\n[00:05.00]♪"));
+        assert!(is_stub("Subscribe to Plus to see song lyrics"));
+        assert!(!is_stub("[00:01.00]Свет из окна\n[00:02.00]рисует на стенах"));
+        assert!(!is_stub("Плюс на минус, подпись под текстом"));
+        let long = "Подпишись, плюс текст\n".repeat(30);
+        assert!(!is_stub(&long));
+        let t = Tried { source: "Яндекс Музыка".into(), error: short_error(no_plus()) };
+        assert_eq!(miss_ttl(&[t]), 7 * 86400);
     }
 
     #[test]

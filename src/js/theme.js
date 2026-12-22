@@ -658,7 +658,8 @@ export function applyTheme(settings, palette) {
     '--outline': sch ? sch.outline : t.line,
     '--gblur': `${settings.glassBlur ?? 30}px`,
   };
-  setVars(root, vars, settings.animations !== false && settings.style !== '__edit');
+  // Когда стиль «перетекает» целиком (morph.js), цвета меняются сразу: плавность даёт сам переход.
+  setVars(root, vars, settings.animations !== false && settings.style !== '__edit' && !root.classList.contains('vt'));
 
   const b = document.body.classList;
   for (const id of Object.keys(STYLES)) b.toggle(`style-${id}`, id === settings.style);

@@ -645,14 +645,21 @@ pub fn signed_in() -> bool {
     AUTH.lock().unwrap_or_else(|e| e.into_inner()).is_some()
 }
 
+/// Яндекс ответил заглушкой «подключите Плюс»: до этого времени (секунды) тексты у него не просим.
+static NO_PLUS_UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Текст трека Яндекса: сначала синхронный (LRC), иначе обычный.
 fn lyrics_of(id: &str) -> Result<Option<(String, bool)>, String> {
+    use std::sync::atomic::Ordering::Relaxed;
     for (fmt, synced) in [("LRC", true), ("TEXT", false)] {
-        let ts = std::time::SystemTime::now()
+        let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
-            .as_secs()
-            .to_string();
+            .as_secs();
+        if now < NO_PLUS_UNTIL.load(Relaxed) {
+            return Err(crate::net::no_plus().into());
+        }
+        let ts = now.to_string();
         let mut mac = Hmac::<Sha256>::new_from_slice(LYRICS_SIGN_KEY.as_bytes()).expect("hmac");
         mac.update(format!("{id}{ts}").as_bytes());
         let sign = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
@@ -675,6 +682,10 @@ fn lyrics_of(id: &str) -> Result<Option<(String, bool)>, String> {
             .map_err(|e| e.to_string())?
             .into_string()
             .map_err(|e| e.to_string())?;
+        if crate::net::is_stub(&text) {
+            NO_PLUS_UNTIL.store(now + 6 * 3600, Relaxed);
+            return Err(crate::net::no_plus().into());
+        }
         if !text.trim().is_empty() {
             return Ok(Some((text, synced)));
         }

@@ -14,6 +14,7 @@ import { eqChain } from './peq.js';
 import { S, isFav, ambient, curTrack, engine, favs, meta, saveMeta, settings, track, vis, visuals } from './state.js';
 import { $, ROW, UNKNOWN_ARTIST, esc, fileSrc, fmt, fmtLong, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
+import { applyWeather } from './weather.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
 
 // ================= Тема =================
@@ -31,6 +32,7 @@ export async function refreshTheme() {
   applyPlayerLook(settings.playerLook ? normalizePlayer(settings.playerLook) : null);
   visuals.setTheme(backgroundTheme(S.theme));
   ambient.set(S.theme.fx || (settings.styleMotifs !== false ? S.theme.motif : null), S.theme, settings.animations);
+  applyWeather();
   startMeters();
   const bgUrl = url ? `url("${url}")` : 'none';
   $('#bg-art').style.backgroundImage = bgUrl;
