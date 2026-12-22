@@ -16,7 +16,7 @@ uniform sampler2D img, dep; uniform vec2 tilt; uniform float amp, kick, flash, t
 float D(vec2 u){ return texture(dep, u).r; }
 vec2 at(vec2 u, float d){ return u - tilt*(d-.35)*amp - (u-.5)*kick*(d*.9-.15); }
 void main(){
-  vec2 u = .5 + (v-.5)*(1. - amp*.75 - .02);
+  vec2 u = .5 + (v-.5)*(1. - amp*1.1);
   const int N = 20;
   float d = 1., pd = 1., ph = -1.;
   vec2 q = at(u, 1.);
@@ -46,6 +46,8 @@ const DN = 96;
 let cv = null, gl = null, prog = null, tImg = null, tDep = null;
 let key = '', ready = false, req = 0, dead = false;
 const tilt = { x: 0, y: 0, mx: 0, my: 0 };
+const turn = { x: 0, y: 0, soft: 0, was: '' };
+let grow = 0; // 0 — холст неотличим от картинки, 1 — глубина в полную силу
 
 window.addEventListener('pointermove', (e) => { tilt.mx = (e.clientX / innerWidth - 0.5) * 2; tilt.my = (e.clientY / innerHeight - 0.5) * 2; }, { passive: true });
 
@@ -54,6 +56,28 @@ export function liveWanted() {
   return !dead && settings.liveCover !== false && settings.animations !== false && settings.quality !== 'low'
     && vis().motion !== 'kenburns' && !$('#now').classList.contains('has-scene')
     && !(document.body.classList.contains('pl-on') && document.body.dataset.plMotion === 'rotate');
+}
+
+/**
+ * 1.37.2: за мышью поворачивается вся обложка — с рамкой, тенью и полями, а не только картинка внутри.
+ * Кадр: вызывается циклом экрана плеера. Полный наклон — у «Параллакса», у живой обложки — мягче.
+ */
+export function turnFrame(dt) {
+  const box = $('#now-cover'), now = $('#now');
+  const flat = settings.animations === false || now.classList.contains('has-scene') || dustBusy();
+  const live = liveWanted() ? 4 + (settings.livePower ?? 0.6) * 6 : 0;
+  const max = flat ? 0 : vis().motion === 'parallax' ? Math.max(11, live) : live;
+  // После полёта обложки наклон набирается плавно, а не рывком.
+  const step = Math.min(0.1, dt || 0.016);
+  turn.soft = now.classList.contains('morph') ? 0 : Math.min(1, turn.soft + step / 0.9); // в полёте наклон замирает
+  const k = 1 - Math.pow(0.0015, step * turn.soft * turn.soft);
+  turn.x += (Math.max(-1, Math.min(1, tilt.mx)) * max - turn.x) * k;
+  turn.y += (Math.max(-1, Math.min(1, tilt.my)) * -max - turn.y) * k;
+  const v = `${turn.x.toFixed(2)}deg`, w = `${turn.y.toFixed(2)}deg`;
+  if (turn.was === v + w) return;
+  turn.was = v + w;
+  box.style.setProperty('--tx', v);
+  box.style.setProperty('--ty', w);
 }
 
 function setup() {
@@ -100,7 +124,9 @@ export function liveFrame(fx, lv, dt) {
   if (url !== key) { key = url; load(url); }
   const img = box.querySelector(':scope > img:not(.cv-old)');
   if (!ready || !img || !img.complete) { if (cv.isConnected) cv.remove(); return; }
-  if (cv.parentNode !== box) img.after(cv);
+  if (cv.parentNode !== box) { img.after(cv); grow = 0; }
+  grow = Math.min(1, grow + Math.min(0.1, dt || 0.016) / 1.4);
+  const g = grow * grow * (3 - 2 * grow);
   // Холст ложится ровно на картинку: у полароида и рамок вокруг неё есть поля.
   const w = img.offsetWidth, h = img.offsetHeight;
   if (!w) return;
@@ -121,8 +147,9 @@ export function liveFrame(fx, lv, dt) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tImg); gl.uniform1i(prog.u('img'), 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tDep); gl.uniform1i(prog.u('dep'), 1);
   gl.uniform2f(prog.u('tilt'), tilt.x, tilt.y);
-  gl.uniform1f(prog.u('amp'), 0.02 + power * 0.075);
-  gl.uniform1f(prog.u('kick'), Math.max(-0.05, Math.min(0.22, fx.kick * 1.5)) * (0.4 + power));
+  // Обложка поворачивается целиком, поэтому слои внутри сдвигаются меньше: иначе картинка «отклеивается» от рамки.
+  gl.uniform1f(prog.u('amp'), (0.012 + power * 0.045) * g);
+  gl.uniform1f(prog.u('kick'), Math.max(-0.05, Math.min(0.22, fx.kick * 1.5)) * (0.4 + power) * g);
   gl.uniform1f(prog.u('flash'), fx.flash);
   const a = hexToRgb((S.theme && S.theme.accent) || '#7c5cff');
   gl.uniform3f(prog.u('acc'), a[0] / 255, a[1] / 255, a[2] / 255);

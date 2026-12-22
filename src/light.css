@@ -86,7 +86,6 @@ body.rglass .wall-info { bottom: calc(var(--bar) + 22px); }
 .cv-dust { position: fixed; pointer-events: none; z-index: 8; }
 #now > .cv-dust { position: absolute; z-index: 5; }
 .cv-wait { opacity: var(--wait, 0) !important; }
-:is(.now-cover, .pb-cover) { transition-property: transform, border-radius, box-shadow, background-color; }
 :is(.now-cover, .pb-cover):has(> .cv-wait) { background: transparent; box-shadow: none !important; }
 
 /* ---------- Анимированная обложка ---------- */

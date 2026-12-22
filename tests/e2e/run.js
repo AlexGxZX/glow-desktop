@@ -1155,6 +1155,51 @@ await scenario('живая обложка: слои поверх картинк�
   check(!(await pg.$('#now-cover .cv-live')), 'живая обложка не выключилась');
 });
 
+await scenario('наклон за мышью: поворачивается вся обложка с рамкой (1.37.2)', async (pg) => {
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.keyboard.press('n');
+  await sleep(1500);
+  const turned = async (x, min) => { await pg.mouse.move(x, 400); return pg.waitForFunction((m) => { const v = parseFloat(document.querySelector('#now-cover').style.getPropertyValue('--tx')); return m < 0 ? v < m : v > m; }, min, { timeout: 12000 }).then(() => true, () => false); };
+  for (const [m, min] of [['beat', 4], ['parallax', 8], ['breathe', 4]]) {
+    await pg.evaluate(async (v) => { (await import('./js/state.js')).settings.coverMotion = v; (await import('./js/settings.js')).afterSetting('coverMotion'); }, m);
+    check(await turned(40, -min) && await turned(1240, min), `${m}: обложка не поворачивается целиком`);
+    check((await pg.$eval('#now-cover', (e) => getComputedStyle(e).transform)).startsWith('matrix3d'), `${m}: нет поворота в объёме`);
+  }
+});
+
+await scenario('плеер открывается без скачка: обложка долетела и стоит (1.37.2)', async (pg) => {
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.coverMotion = 'none'; (await import('./js/settings.js')).afterSetting('coverMotion'); });
+  await pg.dblclick('.row[data-i="0"]');
+  for (const how of ['из строки', 'из нижней панели']) {
+    // Каждый кадр после посадки: экран на месте и непрозрачен, центр обложки не сдвигается.
+    await pg.evaluate(() => {
+      const n = document.querySelector('#now'), c = document.querySelector('#now-cover'), out = [];
+      let flew = false, till = 0;
+      window.__land = new Promise((done) => {
+        const f = () => {
+          if (n.classList.contains('morph')) flew = true;
+          else if (flew) {
+            till = till || performance.now() + 900;
+            const r = c.getBoundingClientRect(), s = getComputedStyle(n);
+            out.push({ y: r.top + r.height / 2, x: r.left + r.width / 2, top: n.getBoundingClientRect().top, o: +s.opacity });
+            if (performance.now() > till) { done(out); return; }
+          }
+          requestAnimationFrame(f);
+        };
+        requestAnimationFrame(f);
+      });
+    });
+    await pg.click(how === 'из строки' ? '.row[data-i="2"] .r-cover' : '#pb-cover');
+    const land = await Promise.race([pg.evaluate(() => window.__land), new Promise((r) => { setTimeout(r, 15000, []); })]);
+    const end = land[land.length - 1];
+    check(land.length > 2, `${how}: полёта обложки не было`);
+    const off = Math.max(...land.map((r) => Math.hypot(r.x - end.x, r.y - end.y)));
+    check(off < 7 && land.every((r) => r.o === 1 && Math.abs(r.top) < 0.5), `${how}: после посадки скачок ${off.toFixed(1)} px, ${JSON.stringify(land.find((r) => r.o < 1 || r.top) || {})}`);
+    await pg.keyboard.press('Escape');
+    await pg.waitForFunction(() => document.querySelector('#now').classList.contains('hidden'));
+  }
+});
+
 await scenario('стена обложек: полотно, полка, порядок (1.36)', async (pg) => {
   await pg.click('#sidebar [data-view="wall"]');
   await pg.waitForFunction(async () => (await import('./js/wall.js')).wallState().loaded >= 5, null, { timeout: 8000 });

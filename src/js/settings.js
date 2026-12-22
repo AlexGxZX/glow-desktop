@@ -270,7 +270,7 @@ export function renderSettings(c) {
       ${row('Фон', '', sel('backdrop', BACKDROPS))}
       ${row('Фон открытой песни', 'Цвет дизайна — цвет стиля, а не обложки. Размытая обложка при этом скрывается', sel('nowBg', { cover: 'Из обложки', design: 'Цвет дизайна' }))}
       ${row('Движение обложки', '«Бит» — обложка и свечение пульсируют на ударах баса', sel('coverMotion', MOTIONS))}
-      ${row('Живая обложка', 'Обложка делится на слои по глубине: передний план ходит за мышью и подаётся вперёд на басе. Не работает с «Ken Burns» и при низком качестве графики', tog('liveCover', settings.liveCover !== false))}
+      ${row('Живая обложка', 'Обложка делится на слои по глубине: вся обложка поворачивается за мышью, а передний план выступает и подаётся вперёд на басе. Не работает с «Ken Burns» и при низком качестве графики', tog('liveCover', settings.liveCover !== false))}
       ${settings.liveCover !== false ? row('Глубина обложки', '', range('livePower', 0.1, 1, 0.05, settings.livePower, Math.round(settings.livePower * 100) + '%')) : ''}
       ${row('Караоке-подсветка', 'Текущая строка заполняется по мере пения; если в .lrc есть метки на словах, подсвечиваются слова', tog('karaoke', settings.karaoke !== false))}
       ${settings.karaoke !== false ? row('Караоке по словам', 'Подсвечивается каждое слово, даже если в тексте есть только время строк: Glow делит строку по слогам', tog('karaokeWords', settings.karaokeWords !== false)) : ''}

@@ -1866,7 +1866,7 @@ export const EN = {
  "Сколько капель, снега и листьев": "How many drops, snowflakes and leaves",
  "Погода — Open-Meteo.com. Glow отправляет туда только название города или его координаты. Когда нет осадков, показывается время года.": "Weather by Open-Meteo.com. Glow only sends the city name or its coordinates. When it's dry, you see the season instead.",
  "Живая обложка": "Living cover",
- "Обложка делится на слои по глубине: передний план ходит за мышью и подаётся вперёд на басе. Не работает с «Ken Burns» и при низком качестве графики": "The cover is split into depth layers: the foreground follows the mouse and leans forward on the bass. Doesn't work with Ken Burns or at low graphics quality",
+ "Обложка делится на слои по глубине: вся обложка поворачивается за мышью, а передний план выступает и подаётся вперёд на басе. Не работает с «Ken Burns» и при низком качестве графики": "The cover is split into depth layers: the whole cover turns with the mouse while the foreground stands out and leans forward on the bass. Doesn't work with Ken Burns or at low graphics quality",
  "Глубина обложки": "Cover depth",
  "Стена обложек": "Cover wall",
  "«Как за окном» показывает настоящую погоду в выбранном городе, «По времени года» работает без интернета. Остальное — включить дождь или снег просто для настроения.": "“As outside” shows the real weather in the city you pick, “By season” works offline. The rest just turns on rain or snow for the mood.",

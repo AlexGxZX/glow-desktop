@@ -354,7 +354,6 @@ body.light .now-blur { filter: blur(90px) saturate(1.3) brightness(1.15); }
 @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.035); } }
 .now-cover.motion-kenburns img { animation: kenburns 24s ease-in-out infinite alternate; }
 @keyframes kenburns { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.18) translate(-4%, 3%); } }
-.now-cover.motion-parallax { transition: transform .25s var(--ease), border-radius .4s; }
 .now-meta { text-align: center; max-width: min(520px, 40vw); }
 .now-title { font: 700 28px/34px var(--font-display); letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .now-artist { color: var(--muted); margin-top: 4px; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1412,7 +1411,7 @@ body[data-layout="deck"] .now-right .ly { font-size: 18px; line-height: 26px; }
   filter: brightness(calc(1 + var(--flash, 0) * .22));
   outline: calc(var(--flash, 0) * 3px) solid rgb(var(--accent-rgb) / calc(var(--flash, 0) * .9));
 }
-@keyframes breathe { 0%,100% { transform: perspective(900px) rotateX(var(--tiltx, 0deg)) rotateY(var(--tilt, 0deg)) rotate(var(--rz, 0deg)) scale(1); } 50% { transform: perspective(900px) rotateX(var(--tiltx, 0deg)) rotateY(var(--tilt, 0deg)) rotate(var(--rz, 0deg)) scale(1.035); } }
+@keyframes breathe { 0%,100% { transform: perspective(900px) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(var(--rz, 0deg)) scale(1); } 50% { transform: perspective(900px) rotateX(calc(var(--ty) + var(--tiltx, 0deg))) rotateY(calc(var(--tx) + var(--tilt, 0deg))) rotate(var(--rz, 0deg)) scale(1.035); } }
 .now.has-scene .now-cover { -webkit-box-reflect: none !important; }
 
 /* Круг */

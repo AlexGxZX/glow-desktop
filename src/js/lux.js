@@ -20,7 +20,8 @@ void main(){
   vec2 c = src.xy, h = src.zw, e = p-c, q = abs(e)-h;
   float d = length(max(q,0.))+min(max(q.x,q.y),0.);
   // the cover itself is cut out by its real rounded corners; while it flies as particles, light fills the hole
-  vec2 qr = q+rad; float dr = length(max(qr,0.))+min(max(qr.x,qr.y),0.)-rad;
+  // light goes a little under the edge: the cover turns with the mouse, and its corners must not leave a dark frame behind
+  vec2 qr = q+rad+min(h.x,h.y)*.13; float dr = length(max(qr,0.))+min(max(qr.x,qr.y),0.)-rad;
   float outside = max(smoothstep(-3.,1.,dr), open*.55);
   // colour of the nearest edge, mixed with the whole cover further away
   vec2 uv = clamp(e/(h+max(d,0.)*.75)*.5+.5,.06,.94);

@@ -253,13 +253,6 @@ export function bindUi() {
       else if (c.dataset.ncmd === 'lyrics-pick') invoke('pick_lrc').then((p) => { if (p) { meta.lrcFiles[curTrack().path] = p; saveMeta(); loadLyrics(); } });
     }
   });
-  $('#now').addEventListener('mousemove', (e) => {
-    if (vis().motion !== 'parallax' || !settings.animations) return;
-    const x = e.clientX / window.innerWidth - 0.5, y = e.clientY / window.innerHeight - 0.5;
-    const c = $('#now-cover');
-    c.style.setProperty('--tx', `${(x * 14).toFixed(2)}deg`);
-    c.style.setProperty('--ty', `${(-y * 14).toFixed(2)}deg`);
-  });
   $('#now-cover').addEventListener('wheel', (e) => { e.preventDefault(); e.deltaY > 0 ? next() : prev(); }, { passive: false });
 
   initKino();

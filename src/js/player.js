@@ -13,7 +13,7 @@ import { gameNotify, smtcSync } from './game.js';
 import { LS, S, curTrack, engine, favs, isFav, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
 import { endShrink, growNow, shrinkNow, swapCover } from './morph.js';
-import { liveFrame, liveOff } from './livecover.js';
+import { liveFrame, liveOff, turnFrame } from './livecover.js';
 import { kinoOn, toggleKino } from './kinetic.js';
 import { placeWeather } from './weather.js';
 import { placeStage } from './stage.js';
@@ -539,6 +539,7 @@ visuals.anchor = () => {
 };
 visuals.onPulse = (p, lv) => {
   if (kinoOn()) liveOff(); else liveFrame(visuals.coverFx, lv, visuals.dt);
+  turnFrame(visuals.dt);
   if (vis().motion !== 'beat') return;
   const el = $('#now-cover');
   const fx = visuals.coverFx;

@@ -94,8 +94,6 @@ export function applyVisualSettings() {
   const c = $('#now-cover');
   for (const m of Object.keys(MOTIONS)) c.classList.toggle(`motion-${m}`, v.motion === m);
   c.style.setProperty('--pulse', 0);
-  c.style.setProperty('--tx', '0deg');
-  c.style.setProperty('--ty', '0deg');
 }
 
 export function applyAudio() {

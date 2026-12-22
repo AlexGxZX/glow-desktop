@@ -37,9 +37,14 @@ function fly(el, from, dur, back = false, extra = {}) {
   const w = el.offsetWidth || r.width;
   if (!w || !from) return null;
   const s = Math.max(0.02, from.w / w);
-  const far = { translate: `${from.x - r.left - r.width / 2}px ${from.y - r.top - r.height / 2}px`, scale: String(s), borderRadius: `${from.radius / s}px`, ...extra.far };
-  const own = { translate: '0px 0px', scale: '1', borderRadius: getComputedStyle(el).borderRadius, ...extra.own };
-  return el.animate(back ? [own, far] : [far, own], { duration: dur, easing: EASE, fill: back ? 'forwards' : 'none' });
+  const far = { scale: String(s), borderRadius: `${from.radius / s}px`, ...extra.far };
+  const own = { scale: '1', borderRadius: getComputedStyle(el).borderRadius, ...extra.own };
+  const how = { duration: dur, easing: EASE, fill: back ? 'forwards' : 'none' };
+  const run = (a, b, o) => el.animate(back ? [b, a] : [a, b], o);
+  // Сдвиг прибавляется к собственному (обложка «Космоса» парит), иначе в конце полёта она прыгала бы на своё место.
+  const move = run({ translate: `${from.x - r.left - r.width / 2}px ${from.y - r.top - r.height / 2}px` }, { translate: '0px 0px' }, { ...how, composite: 'add' });
+  const main = run(far, own, how);
+  return { cancel() { move.cancel(); main.cancel(); } };
 }
 
 const parts = () => ['.now-top', '#now-title', '#now-artist', '#now-tech', '.now-acts', '#now-right', '.now-bottom', '#fx', '#now-blur', '#wx'].map((q) => $(q, $('#now'))).filter(Boolean);
@@ -50,13 +55,15 @@ export function growNow() {
   const from = origin || spot($('#pb-cover'));
   origin = null;
   const n = $('#now'), cover = $('#now-cover');
+  n.classList.remove('grown');
   if (!motionOn() || !from || !cover.offsetWidth) return;
-  n.classList.add('morph');
+  // grown остаётся до закрытия: без него в конце полёта заново запускалось обычное появление экрана (now-in).
+  n.classList.add('morph', 'grown');
   const scene = n.classList.contains('has-scene');
   const D = 520;
   // Со сценой (винил, кассета) обложка долетает и растворяется в ней.
   const main = fly(cover, from, D, false, scene ? { far: { opacity: 1 }, own: { opacity: 0 } } : {});
-  if (!main) { n.classList.remove('morph'); return; }
+  if (!main) { n.classList.remove('morph', 'grown'); return; }
   live.push(main);
   live.push(n.animate({ backgroundColor: ['transparent', getComputedStyle(n).backgroundColor] }, { duration: 300, easing: 'ease-out' }));
   live.push($('#app').animate([{ opacity: 1, visibility: 'visible' }, { opacity: 0, visibility: 'visible' }], { duration: 300 }));
