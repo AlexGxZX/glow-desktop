@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -153,7 +153,7 @@ fn with_config<T>(app: &AppHandle, f: impl FnOnce(&mut Config) -> T) -> T {
 }
 
 /// 128 бит случайности из ключей `RandomState` (их ОС выдаёт при запуске).
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     use std::collections::hash_map::RandomState;
     use std::hash::{BuildHasher, Hasher};
     let nanos = std::time::SystemTime::now()
@@ -170,27 +170,63 @@ fn new_token() -> String {
         .collect()
 }
 
-fn pc_name() -> String {
+pub(crate) fn pc_name() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "Glow PC".into())
 }
 
-/// Адрес ПК в домашней сети: интерфейс, через который ушёл бы пакет наружу.
-/// UDP-«соединение» ничего не отправляет.
-fn local_ip() -> Option<IpAddr> {
-    for target in ["8.8.8.8:80", "192.168.1.1:80", "10.0.0.1:80"] {
-        if let Ok(s) = UdpSocket::bind("0.0.0.0:0") {
-            if s.connect(target).is_ok() {
-                if let Ok(a) = s.local_addr() {
-                    if !a.ip().is_loopback() && !a.ip().is_unspecified() {
-                        return Some(a.ip());
-                    }
-                }
+/// Адрес интерфейса, через который ушёл бы пакет к `target`. Ничего не отправляется.
+pub(crate) fn route_ip(target: &str) -> Option<IpAddr> {
+    let s = UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect(target).ok()?;
+    let ip = s.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+}
+
+/// Насколько адрес похож на домашнюю сеть: меньше — лучше. С включённым VPN пакеты наружу
+/// идут через его адаптер, и раньше в QR попадал адрес VPN, недоступный телефону.
+fn lan_rank(ip: Ipv4Addr, prefix: u8, default: bool) -> Option<u32> {
+    let o = ip.octets();
+    let class = match o {
+        // VirtualBox Host-Only.
+        [192, 168, 56, _] => 60,
+        [192, 168, ..] => 0,
+        [10, ..] => 20,
+        [172, 16..=31, ..] => 30,
+        _ => return None,
+    };
+    // Туннели VPN раздают сети из одного-двух адресов.
+    let tunnel = if prefix >= 30 { 100 } else { 0 };
+    Some(class + tunnel + if default { 0 } else { 5 })
+}
+
+/// Адреса ПК в домашней сети, лучший — первый.
+pub(crate) fn lan_ips() -> Vec<IpAddr> {
+    let def = route_ip("8.8.8.8:80");
+    let mut v: Vec<(u32, IpAddr)> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|i| match i.addr {
+            if_addrs::IfAddr::V4(a) => {
+                let p = u32::from(a.netmask).count_ones() as u8;
+                let ip = IpAddr::V4(a.ip);
+                lan_rank(a.ip, p, def == Some(ip)).map(|r| (r, ip))
             }
-        }
+            _ => None,
+        })
+        .collect();
+    v.sort_by_key(|x| x.0);
+    v.dedup_by_key(|x| x.1);
+    let mut out: Vec<IpAddr> = v.into_iter().map(|x| x.1).collect();
+    if out.is_empty() {
+        out.extend(def.or_else(|| route_ip("192.168.1.1:80")));
     }
-    None
+    out
+}
+
+fn local_ip() -> Option<IpAddr> {
+    lan_ips().into_iter().next()
 }
 
 /// Папка для скачанного: «Музыка/Glow».
@@ -238,7 +274,7 @@ fn pair_link(ip: &str, port: u16, token: &str, name: &str) -> String {
     )
 }
 
-fn url_enc(s: &str) -> String {
+pub(crate) fn url_enc(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
@@ -250,7 +286,7 @@ fn url_enc(s: &str) -> String {
     out
 }
 
-fn url_dec(s: &str) -> String {
+pub(crate) fn url_dec(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -270,7 +306,7 @@ fn url_dec(s: &str) -> String {
 }
 
 /// QR-код ссылки сопряжения в виде SVG (чёрное на белом, с полями).
-fn qr_svg(text: &str) -> String {
+pub(crate) fn qr_svg(text: &str) -> String {
     let Ok(code) = qrcode::QrCode::new(text.as_bytes()) else {
         return String::new();
     };
@@ -346,7 +382,7 @@ fn pc_videos(app: &AppHandle) -> Option<Vec<(Value, String)>> {
 
 // ---------- Медиатека ПК для телефона ----------
 
-fn track_id(path: &str) -> String {
+pub(crate) fn track_id(path: &str) -> String {
     super::hash_bytes(super::norm(path).as_bytes())
 }
 
@@ -470,15 +506,15 @@ fn same_exists(p: &Path, size: u64) -> bool {
 
 // ---------- HTTP-сервер ----------
 
-struct Req {
-    method: String,
-    path: String,
-    query: HashMap<String, String>,
-    headers: HashMap<String, String>,
-    ip: IpAddr,
+pub(crate) struct Req {
+    pub method: String,
+    pub path: String,
+    pub query: HashMap<String, String>,
+    pub headers: HashMap<String, String>,
+    pub ip: IpAddr,
 }
 
-fn read_head(r: &mut BufReader<TcpStream>, ip: IpAddr) -> io::Result<Req> {
+pub(crate) fn read_head(r: &mut BufReader<TcpStream>, ip: IpAddr) -> io::Result<Req> {
     let mut first = String::new();
     let mut total = r.read_line(&mut first)?;
     let mut it = first.split_whitespace();
@@ -521,19 +557,24 @@ fn read_head(r: &mut BufReader<TcpStream>, ip: IpAddr) -> io::Result<Req> {
 fn status_text(code: u16) -> &'static str {
     match code {
         200 => "OK",
+        206 => "Partial Content",
+        304 => "Not Modified",
         400 => "Bad Request",
         401 => "Unauthorized",
+        403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
         413 => "Payload Too Large",
         415 => "Unsupported Media Type",
+        416 => "Range Not Satisfiable",
+        429 => "Too Many Requests",
         503 => "Service Unavailable",
         507 => "Insufficient Storage",
         _ => "Error",
     }
 }
 
-fn send_head(s: &mut TcpStream, code: u16, ctype: &str, len: u64, extra: &str) -> io::Result<()> {
+pub(crate) fn send_head(s: &mut TcpStream, code: u16, ctype: &str, len: u64, extra: &str) -> io::Result<()> {
     write!(
         s,
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n",
@@ -545,7 +586,7 @@ fn send_head(s: &mut TcpStream, code: u16, ctype: &str, len: u64, extra: &str) -
     )
 }
 
-fn send_json(s: &mut TcpStream, code: u16, v: &Value) -> io::Result<()> {
+pub(crate) fn send_json(s: &mut TcpStream, code: u16, v: &Value) -> io::Result<()> {
     let body = serde_json::to_vec(v).unwrap_or_default();
     send_head(
         s,
@@ -558,18 +599,18 @@ fn send_json(s: &mut TcpStream, code: u16, v: &Value) -> io::Result<()> {
     s.flush()
 }
 
-fn err_json(s: &mut TcpStream, code: u16, msg: &str) -> io::Result<()> {
+pub(crate) fn err_json(s: &mut TcpStream, code: u16, msg: &str) -> io::Result<()> {
     send_json(s, code, &json!({ "error": msg }))
 }
 
-fn content_len(req: &Req) -> u64 {
+pub(crate) fn content_len(req: &Req) -> u64 {
     req.headers
         .get("content-length")
         .and_then(|v| v.parse().ok())
         .unwrap_or(0)
 }
 
-fn read_json(r: &mut BufReader<TcpStream>, req: &Req) -> Option<Value> {
+pub(crate) fn read_json(r: &mut BufReader<TcpStream>, req: &Req) -> Option<Value> {
     let len = content_len(req);
     if len == 0 || len > MAX_JSON {
         return None;
@@ -609,6 +650,10 @@ fn handle(app: &AppHandle, stream: TcpStream) -> io::Result<()> {
         return err_json(&mut out, 401, "bad token");
     }
     let route = req.path.trim_end_matches('/');
+    // Стрим медиатеки и пульт (1.35) — те же методы, что у страницы в браузере телефона.
+    if let Some(res) = crate::web::api(app, &mut r, &mut out, &req, crate::web::Role::Owner) {
+        return res;
+    }
     match (req.method.as_str(), route) {
         ("GET", "/glow/v1/hello") => send_json(&mut out, 200, &hello(app)),
         ("POST", "/glow/v1/pair") => {
@@ -777,22 +822,27 @@ fn handle(app: &AppHandle, stream: TcpStream) -> io::Result<()> {
 
 // ---------- Данные (история, оценки, избранное, плейлисты) ----------
 
-/// Ожидающий ответа интерфейса запрос: id и канал для ответа.
-static DATA_WAIT: Mutex<Option<(u64, mpsc::Sender<String>)>> = Mutex::new(None);
+/// Запросы, которые ждут ответа интерфейса: id и канал для ответа. С 1.35 их может быть
+/// несколько сразу (телефон, гости общей очереди).
+static DATA_WAIT: Mutex<Vec<(u64, mpsc::Sender<String>)>> = Mutex::new(Vec::new());
 static NEXT_ASK: AtomicU64 = AtomicU64::new(1);
 
 /// Попросить интерфейс собрать (kind = get) или слить (kind = merge) данные. Ждём до 10 с.
-fn ask_js(app: &AppHandle, kind: &str, body: Value) -> Option<String> {
+pub(crate) fn ask_js(app: &AppHandle, kind: &str, body: Value) -> Option<String> {
     let id = NEXT_ASK.fetch_add(1, Ordering::SeqCst);
     let (tx, rx) = mpsc::channel();
-    *DATA_WAIT.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, tx));
-    app.emit("sync-data", json!({ "id": id, "kind": kind, "body": body }))
-        .ok()?;
-    let res = rx.recv_timeout(Duration::from_secs(10)).ok();
-    let mut w = DATA_WAIT.lock().unwrap_or_else(|e| e.into_inner());
-    if matches!(&*w, Some((i, _)) if *i == id) {
-        *w = None;
-    }
+    DATA_WAIT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((id, tx));
+    let sent = app.emit("sync-data", json!({ "id": id, "kind": kind, "body": body }));
+    let res = sent
+        .ok()
+        .and_then(|_| rx.recv_timeout(Duration::from_secs(10)).ok());
+    DATA_WAIT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(i, _)| *i != id);
     res
 }
 
@@ -800,10 +850,8 @@ fn ask_js(app: &AppHandle, kind: &str, body: Value) -> Option<String> {
 #[tauri::command]
 pub fn sync_data_reply(id: u64, doc: String) {
     let w = DATA_WAIT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((i, tx)) = &*w {
-        if *i == id {
-            let _ = tx.send(doc);
-        }
+    if let Some((_, tx)) = w.iter().find(|(i, _)| *i == id) {
+        let _ = tx.send(doc);
     }
 }
 
@@ -1495,7 +1543,18 @@ mod tests {
         assert_eq!(safe_part("COM1.mp3", "x"), "_COM1.mp3");
         assert_eq!(safe_part("Song. ", "x"), "Song");
         let p = dest_for(Path::new("/m"), "", "../..", "a.mp3");
-        assert!(!p.to_string_lossy().contains(".."));
+        // «../..» становится обычным именем папки: подняться выше нельзя.
+        assert!(!p.components().any(|c| c == std::path::Component::ParentDir));
+    }
+
+    #[test]
+    fn home_network_beats_vpn() {
+        let r = |ip: [u8; 4], p, d| lan_rank(ip.into(), p, d).unwrap();
+        assert!(r([192, 168, 1, 5], 24, false) < r([10, 8, 0, 2], 24, true));
+        assert!(r([10, 0, 0, 7], 24, true) < r([172, 19, 0, 1], 30, true));
+        assert!(r([10, 0, 0, 7], 24, true) < r([192, 168, 56, 1], 24, false));
+        assert!(lan_rank([8, 8, 8, 8].into(), 24, true).is_none());
+        assert!(lan_rank([169, 254, 1, 1].into(), 16, false).is_none());
     }
 
     #[test]

@@ -37,6 +37,7 @@ export class CoreEngine extends EventTarget {
   constructor(srcOf) {
     super();
     this.web = new Engine(srcOf);
+    this.casting = null; // CastEngine, пока звук идёт на Chromecast или DLNA (1.35)
     this.useRust = true; // настройка «Звуковое ядро»
     this.mode = 'rust'; // кто играет текущий трек: 'rust' или 'web'
     this.device = '';
@@ -72,13 +73,7 @@ export class CoreEngine extends EventTarget {
     this._visBusy = false;
 
     // События старого движка пропускаем наружу, только когда играет он.
-    for (const type of ['statechange', 'timeupdate', 'advanced', 'ended', 'error']) {
-      this.web.addEventListener(type, (e) => {
-        if (this.mode !== 'web') return;
-        if (type === 'advanced') this.track = e.detail;
-        this.dispatchEvent(e.detail !== undefined ? new CustomEvent(type, { detail: e.detail }) : new Event(type));
-      });
-    }
+    this._forward(this.web);
     if (TAURI && TAURI.event) {
       TAURI.event.listen('audio-time', (e) => this._onTime(e.payload || {}));
       TAURI.event.listen('audio-advanced', (e) => this._onAdvanced(e.payload || {}));
@@ -86,6 +81,43 @@ export class CoreEngine extends EventTarget {
       TAURI.event.listen('audio-state', () => this.dispatchEvent(new Event('statechange')));
       TAURI.event.listen('audio-device', () => this._reload());
     }
+  }
+
+  /** События движка-исполнителя (браузер или устройство в сети) — наружу, только пока играет он. */
+  _forward(web) {
+    for (const type of ['statechange', 'timeupdate', 'advanced', 'ended', 'error']) {
+      web.addEventListener(type, (e) => {
+        if (this.mode !== 'web' || this.web !== web) return;
+        if (type === 'advanced') this.track = e.detail;
+        this.dispatchEvent(e.detail !== undefined && e.detail !== null && e instanceof CustomEvent ? new CustomEvent(type, { detail: e.detail }) : new Event(type));
+      });
+    }
+  }
+
+  /**
+   * Вывод на устройство в сети (1.35): cast — CastEngine или null (вернуть звук на ПК).
+   * Текущий трек продолжается с того же места; `play` — играть ли после возврата.
+   */
+  setCast(cast, play = this.playing) {
+    const t = this.track, at = this.time;
+    if (cast) {
+      if (this.mode === 'rust') { if (this._open) this._cmd('audio_pause').catch(() => {}); } else this.web.pause();
+      this._playing = false;
+      this._next = 0;
+      this.nextTrack = null;
+      if (!this.casting) this._local = this.web;
+      this.casting = cast;
+      this.web = cast;
+      this._forward(cast);
+      cast.setLoop(this.loop);
+    } else if (this.casting) {
+      this.casting = null;
+      this.web = this._local;
+      this.mode = 'rust';
+      this._playing = false;
+    } else return;
+    if (t) this.load(t, { autoplay: play, startAt: at });
+    else this.dispatchEvent(new Event('statechange'));
   }
 
   get rust() { return this.mode === 'rust'; }
@@ -184,6 +216,7 @@ export class CoreEngine extends EventTarget {
     this._dur = track.duration || 0;
     this._resetBeats();
     this._needWave(track);
+    if (this.casting) { this._toWeb(track, autoplay, startAt); return; }
     // Трек из CUE — кусок общего файла, трек Яндекса — поток: их играет только ядро.
     this._ensure(coreOnly(track)).then((ok) => {
       if (id !== this._cur) return;
@@ -298,6 +331,7 @@ export class CoreEngine extends EventTarget {
     rust = !!rust;
     if (rust === this.useRust) return;
     this.useRust = rust;
+    if (this.casting) return; // играет устройство в сети; настройка сработает после отключения
     const t = this.track, at = this.time, play = this.playing;
     if (!rust) {
       if (t && coreOnly(t)) return; // трек из CUE или Яндекса доиграет ядро

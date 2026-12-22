@@ -687,3 +687,74 @@ export function discoverPicks(tracks, { plays = {}, last = {}, ratings = {}, fav
   }
   return out;
 }
+
+// ================= Общая очередь (1.35) =================
+
+/** Порядок общей очереди: больше голосов — раньше, при равенстве — кто раньше добавлен. */
+export const partySort = (items) => items.slice().sort((a, b) => b.votes.length - a.votes.length || a.at - b.at);
+
+/**
+ * Действие гостя: добавить трек, проголосовать, снять голос, убрать свой трек.
+ * items — [{ path, by, name, votes: [гость], at }]. limit — сколько треков одного гостя ждут сразу.
+ * Возвращает { items, error?, voted? }; исходный список не меняется.
+ */
+export function partyOp(items, { op, path, guest, name = '', at = 0 }, limit = 3) {
+  const i = items.findIndex((x) => x.path === path);
+  const it = items[i];
+  const put = (votes) => partySort(items.map((x) => (x === it ? { ...x, votes } : x)));
+  if (op === 'add' && !it) {
+    if (items.filter((x) => x.by === guest).length >= limit) return { items, error: 'limit' };
+    return { items: partySort([...items, { path, by: guest, name, votes: [guest], at }]) };
+  }
+  if (!it) return { items, error: 'gone' };
+  if (op === 'add' || op === 'vote') return it.votes.includes(guest) ? { items, voted: true } : { items: put([...it.votes, guest]), voted: true };
+  if (op === 'unvote') return { items: put(it.votes.filter((g) => g !== guest)) };
+  if (op === 'remove') return it.by === guest ? { items: items.filter((x) => x !== it) } : { items, error: 'foreign' };
+  return { items, error: 'op' };
+}
+
+/** Очередь плеера, где сразу после текущего трека идут треки гостей в их порядке. */
+export function partyQueue(queue, qi, items) {
+  const paths = items.map((x) => x.path);
+  const own = new Set(paths);
+  return [...queue.slice(0, qi + 1), ...paths, ...queue.slice(qi + 1).filter((p) => !own.has(p))];
+}
+
+// ================= Защита слуха (1.35) =================
+
+/** Норма ВОЗ/МСЭ H.870 для взрослых: 80 дБА 40 часов в неделю, в Па²·ч: 0,04 Па² × 40 = 1,6 (0 дБ — 20 мкПа). */
+export const HEAR_WEEK = 40 * Math.pow(10, 80 / 10) * 4e-10;
+
+/** Уровень у уха, дБА: средний квадрат сигнала, громкость Windows (дБ) и предел наушников (дБ при полной шкале). */
+export const hearLevel = (ms, sysDb, maxDb) => (ms > 0 ? 10 * Math.log10(ms) + (sysDb || 0) + maxDb : 0);
+
+/** Доза в Па²·ч за secs секунд на уровне db. Тише 60 дБА слуху не вредит — не считаем. */
+export const hearDose = (db, secs) => (db < 60 ? 0 : 4e-10 * Math.pow(10, db / 10) * (secs / 3600));
+
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Добавить дозу к дню. days — { 'ГГГГ-ММ-ДД': { e: доза, s: секунды } }, хранятся последние 60 дней. */
+export function hearAdd(days, now, e, s) {
+  const k = dayKey(now), d = days[k] || { e: 0, s: 0 };
+  const out = { ...days, [k]: { e: d.e + e, s: d.s + s } };
+  for (const x of Object.keys(out).sort().slice(0, -60)) delete out[x];
+  return out;
+}
+
+/** Итог за последние 7 дней: { pct, secs, db, days: [{ key, date, pct, secs }] }, старый день — первый. */
+export function hearWeek(days, now) {
+  const list = [];
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const d = days[dayKey(date)] || { e: 0, s: 0 };
+    list.push({ key: dayKey(date), date, e: d.e, pct: d.e / HEAR_WEEK * 100, secs: d.s });
+  }
+  const e = list.reduce((a, d) => a + d.e, 0), secs = list.reduce((a, d) => a + d.secs, 0);
+  return { pct: e / HEAR_WEEK * 100, secs, db: e > 0 && secs > 0 ? 10 * Math.log10(e / (secs / 3600) / 4e-10) : 0, days: list };
+}
+
+/** Сколько часов в неделю безопасно на уровне db. */
+export const hearHours = (db) => HEAR_WEEK / (4e-10 * Math.pow(10, db / 10));
+
+/** Громкость Glow (0…1, усиление = v²), при которой уровень упадёт с db до want. Громче не делаем. */
+export const hearLimit = (v, db, want) => (db > want ? v * Math.pow(10, (want - db) / 40) : v);

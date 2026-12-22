@@ -8,6 +8,7 @@ import { S, curTrack, favs, isFav, meta, saveMeta, saveSettings, setLibrary, set
 import { coverHtml, refreshTheme, starsHtml } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
+import { openCard } from './npcard.js';
 import { clipFor, openClip } from './video.js';
 import { pickOnlineCover } from './online.js';
 import { ymFind, ymSignedIn, ymTrackMenuCmd, ymTrackMenuItems } from './yandex.js';
@@ -58,6 +59,7 @@ export function trackMenu(e, t, ctx = {}) {
     ${settings.ymOn && ymSignedIn() ? `<button class="mi" data-m="ym-find">${I.ymwave}Найти в Яндекс Музыке</button>` : ''}`}
     ${t.ym ? '' : `<button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>`}
     <button class="mi" data-m="lyrics">${I.lyrics}Текст песни…</button>
+    ${t.missing ? '' : `<button class="mi" data-m="card">${I.postcard}Карточка для сторис…</button>`}
     ${clipFor(t) ? `<button class="mi" data-m="clip">${I.clip}Смотреть клип</button>` : ''}
     ${t.ym ? '' : `<button class="mi" data-m="info">${I.info}Информация о файле</button>
     <button class="mi" data-m="reveal">${I.folder}Показать в папке</button>`}`}
@@ -78,6 +80,7 @@ export function trackMenu(e, t, ctx = {}) {
     else if (cmd === 'album') go('album', t._album);
     else if (cmd === 'artist') go('artist', t.artist || UNKNOWN_ARTIST);
     else if (cmd === 'lyrics') lyricsEditor(t);
+    else if (cmd === 'card') openCard(t);
     else if (cmd === 'tags') tagEditor([t]);
     else if (cmd === 'info') fileInfo(t);
     else if (cmd === 'reveal') invoke('reveal', { path: t.path });

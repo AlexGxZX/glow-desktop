@@ -1,6 +1,6 @@
 [package]
 name = "glow"
-version = "1.34.1"
+version = "1.35.0"
 description = "Glow — музыкальный плеер для ПК"
 edition = "2021"
 
@@ -41,6 +41,11 @@ ebur128 = "0.1"
 hmac = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
+# Вывод на Chromecast (1.35): TLS до приёмника (rustls уже есть у ureq), поиск в сети по mDNS, адреса ПК.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+mdns-sd = { version = "0.23", default-features = false }
+if-addrs = "0.15"
+socket2 = "0.6"
 
 [profile.release]
 opt-level = 3
@@ -56,6 +61,10 @@ windows = { version = "0.58", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Media_MediaFoundation",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_Devices_FunctionDiscovery",
+  "Win32_UI_Shell_PropertiesSystem",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",
   "Win32_Storage_FileSystem",

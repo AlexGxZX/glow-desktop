@@ -4,6 +4,7 @@
 
 import { I } from './icons.js';
 import { confirmModal } from './dialogs.js';
+import { partyFromPhone, webLists } from './connect.js';
 import { t } from './i18n.js';
 import { scan, watchFolders } from './library.js';
 import { applyDataDoc, fmtSize, groupSyncItems, mergeLibraries, pcDataDoc } from './pure.js';
@@ -603,6 +604,9 @@ export async function initSync() {
       // Видео (1.27): список с позициями и позиция, до которой досмотрели на телефоне.
       else if (kind === 'videos') doc = await videosForPhone();
       else if (kind === 'video-pos') doc = await videoPosFromPhone(body);
+      // Телефон в браузере (1.35): плейлисты и общая очередь.
+      else if (kind === 'web-lists') doc = webLists();
+      else if (kind === 'party') doc = partyFromPhone(body);
       else {
         const n = mergeData(body);
         const msg = dataSummary(n);

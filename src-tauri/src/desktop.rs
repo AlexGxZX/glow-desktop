@@ -119,6 +119,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 // Даём окну долю секунды, чтобы сохранить очередь и настройки.
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(350));
+                    crate::cast::shutdown();
                     app.exit(0);
                 });
             }

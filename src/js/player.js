@@ -92,6 +92,7 @@ export function prepareNext() {
 }
 
 export function afterQueueChange() {
+  S.onPush && S.onPush();
   maybeExtend();
   prepareNext();
   renderQueue();
@@ -339,6 +340,7 @@ export function updateStars() {
 export function setIcon(el, name) { if (el && el._ico !== name) { el.innerHTML = I[name]; el._ico = name; } }
 
 export function updateButtons() {
+  S.onPush && S.onPush(); // состояние для телефонов (1.35)
   const pl = engine.playing ? 'pause' : 'play';
   document.body.classList.toggle('playing', engine.playing);
   ['#c-play', '#n-play', '#m-play'].forEach((s) => setIcon($(s), pl));
@@ -547,7 +549,7 @@ export function renderNowRight() {
     } else if (S.lyricsSearching) {
       box.innerHTML = `<div class="lyrics-empty">${I.globe}<div>Ищу текст в интернете…</div></div>`;
     } else {
-      box.innerHTML = `<div class="lyrics-empty">${I.lyrics}<div>Текста для этого трека нет</div>
+      box.innerHTML = `<div class="lyrics-empty">${I.lyrics}<div>Текста для этого трека нет</div>${triedHtml()}
         <div class="actions" style="justify-content:center;margin:0"><button class="btn" data-ncmd="lyrics-online">${I.globe}Найти в интернете</button><button class="btn" data-ncmd="lyrics-search">${I.search}Найти вручную</button><button class="btn" data-ncmd="lyrics-edit">${I.edit}Ввести вручную</button><button class="btn" data-ncmd="lyrics-pick">${I.folder}Выбрать .lrc</button></div>
         <div class="caption">Glow сам находит .lrc рядом с треком, текст в тегах${settings.onlineLyrics && !settings.offline ? ' и в открытых базах текстов' : ''}.</div></div>`;
     }
@@ -563,10 +565,16 @@ export function renderNowRight() {
   $('#now-lyrics').classList.toggle('on', settings.nowSide === 'lyrics');
 }
 
+/** Что ответили источники, если текст не нашёлся (1.35): видно, где его нет, а где сбой. */
+function triedHtml() {
+  if (!S.lyricsTried) return '';
+  return `<div class="ly-tried caption">${S.lyricsTried.map((x) => `<span${x.error ? ' class="err"' : ''}>${esc(x.source)}: ${x.error ? esc(x.error) : 'не нашёл'}</span>`).join('')}</div>`;
+}
+
 export let lyReq = 0;
 export async function loadLyrics(force = false) {
   const t = curTrack();
-  S.lyrics = null; S.lyricsFor = null; S.lyIdx = -1; S.lyricsOnline = false; S.lyricsSearching = false;
+  S.lyrics = null; S.lyricsFor = null; S.lyIdx = -1; S.lyricsOnline = false; S.lyricsSearching = false; S.lyricsTried = null;
   if (!t || t.missing) return;
   const req = ++lyReq;
   let text = meta.lyrics[t.path] || null;
@@ -577,13 +585,14 @@ export async function loadLyrics(force = false) {
   } catch { text = null; }
   if (req !== lyReq) return;
   if (!text && settings.onlineLyrics && !settings.offline) {
-    // Своего текста нет — спросим открытые базы (LRCLIB, NetEase, lyrics.ovh). Найденное сохраняется, второй раз в сеть не пойдём.
+    // Своего текста нет — спросим открытые базы (LRCLIB, NetEase, Genius…). Найденное сохраняется, второй раз в сеть не пойдём.
     S.lyricsSearching = true;
     if (S.nowOpen && settings.nowSide === 'lyrics') renderNowRight();
     const r = await fetchOnlineLyrics(t, force);
     if (req !== lyReq) return;
     S.lyricsSearching = false;
-    if (r) { text = r.text; S.lyricsOnline = r.source || 'LRCLIB'; }
+    if (r && !r.text) S.lyricsTried = r.tried;
+    if (r && r.text) { text = r.text; S.lyricsOnline = r.source || 'LRCLIB'; }
   }
   S.lyrics = parseLrc(text || '');
   if (S.lyrics && S.lyrics.synced) for (const l of S.lyrics.lines) l.ws = l.words ? wordEnds(l) : estimateWords(l);

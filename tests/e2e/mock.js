@@ -49,7 +49,7 @@
         if (cmd === 'store_delete') { const f = JSON.parse(sessionStorage.getItem('mockFiles') || '{}'); delete f[args.key]; sessionStorage.setItem('mockFiles', JSON.stringify(f)); return null; }
         if (cmd === 'pick_cover' || cmd === 'pick_image') return 'C:\\covers\\c4.jpg';
         if (cmd === 'write_tags') { const t = { ...byPath.get(args.path) }; for (const [k, v] of Object.entries(args.edit)) if (v !== null && v !== undefined && k !== 'cover' && k !== 'remove_cover') t[k] = v; if (args.edit.cover) t.cover = args.edit.cover; if (args.edit.remove_cover) t.cover = null; byPath.set(t.path, t); return t; }
-        if (cmd === 'online_lyrics') return sessionStorage.getItem('fakeLyrics') ? { text: '[00:00.50]Текст из LRCLIB\n[00:03.00]вторая строка', synced: true, cached: false } : null;
+        if (cmd === 'online_lyrics') return sessionStorage.getItem('fakeLyrics') ? { text: '[00:00.50]Текст из LRCLIB\n[00:03.00]вторая строка', synced: true, cached: false } : sessionStorage.getItem('lyrTried') ? { text: '', tried: [{ source: 'LRCLIB', error: '' }, { source: 'Musixmatch', error: 'просит капчу' }] } : null;
         // 1.34: перевод текста, темп и тональность, прокси.
         if (cmd === 'lyrics_candidates') return [{ source: 'LRCLIB', artist: args.artist, title: args.title, duration: 12, synced: true, text: '[00:00.50]Выбранный вручную\n[00:02.00]строка' }];
         if (cmd === 'lyrics_translate') { window.__glowTr = args.to; return { lines: args.lines.map((l) => (l ? `EN ${l}` : '')), from: 'en', source: 'Google' }; }
@@ -102,6 +102,21 @@
           }
           return null;
         }
+        // 1.35: пульт, общая очередь, вывод на устройства, защита слуха, каталог.
+        if (cmd.startsWith('web_')) {
+          const w = window.__glowWeb ||= { remote: false, party: false };
+          if (cmd === 'web_state') { window.__glowWebDoc = args.doc; return null; }
+          if (cmd === 'web_set') { if (args.remote !== null) w.remote = args.remote; if (args.party !== null) w.party = args.party; }
+          const qr = '<svg viewBox="0 0 4 4"><rect width="4" height="4" fill="#fff"/><path d="M1 1h2v2h-2z"/></svg>';
+          const l = (k) => [{ ip: '192.168.1.5', url: `http://192.168.1.5:47632/#${k}`, qr }, { ip: '10.0.0.2', url: `http://10.0.0.2:47632/#${k}`, qr }];
+          return { ...w, port: 47632, error: '', links: w.remote ? l('k=1') : [], guests: w.party ? l('g=1') : [] };
+        }
+        if (cmd === 'cast_discover') return [{ id: 'c1', name: 'Колонка в зале', kind: 'cast', model: 'Nest Audio' }, { id: 'd1', name: 'Телевизор', kind: 'dlna', model: 'X90' }];
+        if (cmd === 'cast_connect') return { volume: 0.4 };
+        if (cmd === 'cast_load') { window.__glowCast = args.load; const n = args.load.n; setTimeout(() => window.__glowEmit('cast-status', { n, state: 'playing', t: args.load.start, volume: 0.4 }), 30); return null; }
+        if (cmd === 'cast_cmd') { (window.__glowCastCmds ||= []).push(args); return null; }
+        if (cmd === 'catalog_fetch') throw new Error('нет сети');
+        if (cmd === 'save_image') { window.__glowImage = args; return true; }
         if (cmd === 'set_global_hotkeys') { window.__glowHotkeys = args; return []; }
         if (cmd === 'overlay_show') { window.__glowOverlay = args; return true; }
         if (cmd === 'smtc_update') { window.__glowSmtc = args; if (args.title) window.__glowSmtcTrack = args; return null; }

@@ -19,12 +19,14 @@ mod decode;
 mod dsd;
 mod dsp;
 mod ffmpeg;
+pub mod hearing;
 #[cfg(windows)]
 mod mf;
 mod pipeline;
 pub mod vcore;
 mod vis;
 mod wave;
+pub mod wavout;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -398,6 +400,8 @@ struct Mixer {
     muted: bool,
     fade: Option<(u64, u64)>,
     dsp: dsp::Dsp,
+    /// Защита слуха (1.35): громкость на выходе.
+    ear: hearing::Meter,
     tap: Vec<f32>,
     tap_at: usize,
     tmp: Vec<f32>,
@@ -424,6 +428,7 @@ impl Mixer {
             muted: false,
             fade: None,
             dsp: dsp::Dsp::new(48000),
+            ear: hearing::Meter::new(48000),
             tap: vec![0.0; TAP * 2],
             tap_at: 0,
             tmp: Vec::new(),
@@ -436,6 +441,7 @@ impl Mixer {
     fn set_rate(&mut self, rate: u32) {
         self.rate = rate;
         self.dsp.set_rate(rate);
+        self.ear = hearing::Meter::new(rate);
         self.vol_k = (-1.0 / (0.015 * rate as f32)).exp();
     }
 
@@ -549,6 +555,7 @@ impl Mixer {
             f[0] = (f[0] * g).clamp(-1.0, 1.0);
             f[1] = (f[1] * g).clamp(-1.0, 1.0);
         }
+        self.ear.feed(out);
         if let Some((0, _)) = self.fade {
             self.fade = None;
             self.paused = true;
@@ -1198,6 +1205,9 @@ impl Info {
     }
     pub fn bits(&self) -> u32 {
         self.bits
+    }
+    pub fn codec(&self) -> &str {
+        &self.codec
     }
 }
 

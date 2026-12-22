@@ -22,6 +22,8 @@ import { initBpmKey } from './bpmkey.js';
 import { initYandex } from './yandex.js';
 import { initDrop, openFiles } from './collection.js';
 import { initSync } from './sync.js';
+import { initConnect } from './connect.js';
+import { initHearing } from './hearing.js';
 import { initPad } from './pad.js';
 import { applyMiniSkin, leaveMiniSkin } from './miniskins.js';
 import { initTips } from './tips.js';
@@ -195,6 +197,8 @@ export async function init() {
   invoke('open_files_take').then((p) => openFiles(p, { cold: true })).catch(() => {});
   if (TAURI) TAURI.event.listen('open-files', (e) => openFiles(e.payload || []));
   initSync();
+  initConnect();
+  initHearing();
   initPad();
   initTips();
   startTimeStyle();

@@ -29,6 +29,7 @@ struct VMixer {
     vol_k: f32,
     muted: bool,
     dsp: dsp::Dsp,
+    ear: super::hearing::Meter,
     /// Ночной режим из настроек музыки; «Чёткие диалоги» включают его и без них.
     night_user: bool,
     dialog: bool,
@@ -38,6 +39,7 @@ impl VMixer {
     fn set_rate(&mut self, rate: u32) {
         self.rate = rate;
         self.dsp.set_rate(rate);
+        self.ear = super::hearing::Meter::new(rate);
         self.vol_k = (-1.0 / (0.015 * rate as f32)).exp();
     }
 
@@ -66,6 +68,7 @@ impl VMixer {
             f[0] = (f[0] * g).clamp(-1.0, 1.0);
             f[1] = (f[1] * g).clamp(-1.0, 1.0);
         }
+        self.ear.feed(out);
     }
 }
 
@@ -230,6 +233,7 @@ fn open() -> Result<(Arc<Mutex<VMixer>>, u32), String> {
             vol_k: 0.0,
             muted: m.muted,
             dsp: d,
+            ear: super::hearing::Meter::new(m.rate),
             night_user,
             dialog: false,
         };

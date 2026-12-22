@@ -5,6 +5,13 @@ const f = (body) =>
   `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">${body}</svg>`;
 
 export const I = {
+  // Сеть, карточки, слух (1.35)
+  cast: s('<path d="M3 8.5V6a1.5 1.5 0 0 1 1.5-1.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.500 1.500H14"/><path d="M3 12.500a7 7 0 0 1 7 7"/><path d="M3 16a3.500 3.500 0 0 1 3.500 3.500"/>'),
+  speaker: s('<rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="14.500" r="3.200"/><path d="M12 7h.01"/>'),
+  users: s('<circle cx="9" cy="8.500" r="3"/><path d="M3.500 19c.400-3.300 2.500-5 5.500-5s5.100 1.700 5.500 5"/><path d="M15.500 6a2.700 2.700 0 0 1 0 5.200"/><path d="M17 14.300c2 .500 3.200 2.100 3.500 4.700"/>'),
+  copy: s('<rect x="8.500" y="8.500" width="11" height="11" rx="2"/><path d="M15.500 8.500V6a1.500 1.500 0 0 0-1.500-1.500H6A1.500 1.500 0 0 0 4.500 6v8A1.500 1.500 0 0 0 6 15.500h2.500"/>'),
+  up: s('<path d="M12 19V6"/><path d="M6.500 11 12 5.500l5.500 5.500"/>'),
+  store: s('<rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="4" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><path d="M16.500 13.500v6M13.500 16.500h6"/>'),
   // Видео (1.26)
   // Видео (1.27)
   speech: s('<path d="M4 5.5h16v10H11l-4.5 3.5v-3.5H4z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/>'),

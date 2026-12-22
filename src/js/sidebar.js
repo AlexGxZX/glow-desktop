@@ -28,8 +28,10 @@ export const BUILTIN_NAV = {
   stats: ['stats', null, 'Статистика', 'stats'],
   wrapped: ['wrapped', null, 'Итоги года', 'star'],
   sync: ['sync', null, 'Синхронизация', 'phone'],
+  connect: ['connect', null, 'Подключения', 'cast'],
   lab: ['lab', null, 'Design Lab', 'palette'],
   flow: ['flow', null, 'Glow Flow', 'flow'],
+  catalog: ['catalog', null, 'Каталог', 'store'],
   discover: ['discover', null, 'Открытия', 'compass'],
   'smart:recent': ['smart', 'recent', 'Недавно добавленные', 'smart'],
   'smart:most': ['smart', 'most', 'Часто слушаю', 'smart'],
@@ -43,8 +45,8 @@ export function defaultSidebar(mode = 'full') {
   return {
     mode,
     groups: [
-      g('lib', 'Медиатека', ['tracks', 'albums', 'artists', 'genres', 'folders', 'video', 'yandex', 'sync']),
-      g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped', 'lab', 'flow']),
+      g('lib', 'Медиатека', ['tracks', 'albums', 'artists', 'genres', 'folders', 'video', 'yandex', 'sync', 'connect']),
+      g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped', 'lab', 'flow', 'catalog']),
       g('smart', 'Подборки', ['discover', 'smart:recent', 'smart:most', 'smart:rated', 'smart:forgotten']),
       { id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] },
     ],
@@ -63,7 +65,7 @@ export function normalizeSidebar(sb) {
   // Новые встроенные пункты: «Итоги года» — в «Моё», остальные — в первую группу.
   for (const id of Object.keys(BUILTIN_NAV)) {
     if (seen.has(id)) continue;
-    const target = (['wrapped', 'lab', 'flow'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
+    const target = (['wrapped', 'lab', 'flow', 'catalog'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
     if (target) target.items.push({ id });
   }
   if (!sb.groups.some((g) => g.type === 'playlists')) sb.groups.push({ id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] });

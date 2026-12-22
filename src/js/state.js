@@ -28,7 +28,7 @@ export const DEFAULTS = {
   contrast: 'standard', md3Dynamic: false, md3Seed: '#6750a4', appIcon: 'glow',
   md3Variant: 'tonal', md3Mode: 'dark', glassBlur: 30, glassAlpha: 0.14, glassTint: false, glassLens: false,
   crossfade: 0, lyricsFolder: '', rgAuto: true, closeToTray: false, globalHotkeys: true, mediaKeys: false, hotkeys: {}, gameOverlay: 'games', gameOverlayPos: 'tr', gameSmtc: true, pad: true, padMod: 'View', watchFolders: true, autoUpdate: true, lang: 'auto', scene: 'auto',
-  offline: false, onlineLyrics: true, lyrLrclib: true, lyrNetease: true, lyrOvh: true, lyrYandex: true, lyrMxm: true, lfmSession: '', lfmUser: '', lbToken: '', lbUser: '', discord: false, discordCover: true,
+  offline: false, onlineLyrics: true, lyrLrclib: true, lyrNetease: true, lyrOvh: true, lyrGenius: true, lyrYandex: true, lyrMxm: true, lfmSession: '', lfmUser: '', lbToken: '', lbUser: '', discord: false, discordCover: true,
   backdrop: 'glow', coverMotion: 'beat', particles: true, partPreset: 'style', quality: 'medium', visualProfiles: [], karaoke: true, todOn: false, todFrom: 22, todTo: 7, todStyle: 'aura', partCount: 1, beatSens: 0.3, coverStrength: 0.5, ringStrength: 0.5, nowBg: 'cover', beatDelay: 0, nowSide: 'lyrics',
   audioCore: 'rust', audioDevice: '', trimSilence: true,
   mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true,
@@ -36,6 +36,9 @@ export const DEFAULTS = {
   volume: 0.8, muted: false, sort: 'title',
   // Мини-плеер (1.32): скин (classic — прежний вид), масштаб, поверх окон, экран DISP.
   miniSkin: 'classic', miniScale: 1, miniTop: true, miniDisp: 0, miniSkinHint: false,
+  // Сеть (1.35): пульт и стрим для телефона, треков от одного гостя; защита слуха; карточки.
+  webRemote: false, partyLimit: 3, hearing: true, hearMax: '106', hearAll: false, hearCap: 'off',
+  cardLook: 'glow', cardSize: 'story', cardLyric: true,
   // Подсказки (1.33): всплывашки, значки «?», точки «новое»; tipsTour — тур предложен; tipsSeen — погашенные точки.
   tipsHover: true, tipsHelp: true, tipsNew: true, tipsTour: false, tipsSeen: null,
   // bands — полосы параметрического эквалайзера (1.23), hp — профиль наушников AutoEQ; gains — старые 10 полос (для переноса).

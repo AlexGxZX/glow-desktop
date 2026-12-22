@@ -13,13 +13,16 @@ import { renderLab } from './lab.js';
 import { renderFlow } from './flow.js';
 import { renderVideos } from './video.js';
 import { renderYandex } from './yandex.js';
+import { renderConnect } from './connect.js';
+import { renderCatalog } from './catalog.js';
+import { hearingCard } from './hearing.js';
 import { renderDiscover } from './discover.js';
 
 // ================= Навигация =================
 
 export const VIEW_TITLES = {
   tracks: 'Треки', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
-  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка', discover: 'Открытия',
+  favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка', discover: 'Открытия', connect: 'Подключения', catalog: 'Каталог',
 };
 export const SMART = {
   recent: 'Недавно добавленные', most: 'Часто слушаю', rated: 'Лучшие по оценкам', forgotten: 'Давно не слушал',
@@ -53,7 +56,7 @@ export function render(scroll = 0) {
   S.viewList = [];
   const v = S.view;
   const libEmpty = !S.tracks.length;
-  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow', 'video', 'yandex'].includes(v.name)) {
+  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow', 'video', 'yandex', 'connect', 'catalog'].includes(v.name)) {
     c.innerHTML = S.scanning
       ? emptyHtml('refresh', 'Сканирую музыку…', 'Это первое сканирование, дальше будет быстрее.')
       : emptyHtml('folder', 'Добавь папку с музыкой', 'Glow найдёт треки, обложки и теги во всех вложенных папках.',
@@ -73,6 +76,8 @@ export const VIEWS = {
   video(c) { renderVideos(c); },
   yandex(c, p) { renderYandex(c, p); },
   discover(c) { renderDiscover(c); },
+  connect(c) { renderConnect(c); },
+  catalog(c) { renderCatalog(c); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);
     c.innerHTML = viewHead({
@@ -190,6 +195,7 @@ export const VIEWS = {
         <div class="stat"><div class="overline">Исполнителей</div><div class="v">${S.artists.length}</div></div>
         <div class="stat"><div class="overline">Вся медиатека</div><div class="v">${fmtLong(libTime)}</div></div>
       </div>
+      ${hearingCard()}
       <div class="section-title heading">Топ исполнителей</div>
       ${topArtists.length ? `<div class="bars">${topArtists.map(([a, n]) => `<div class="bar-row"><div class="name lrow" style="height:auto;padding:0" data-go="artist" data-key="${esc(a)}">${esc(a)}</div><div class="bar-track"><div style="width:${(n / maxA) * 100}%"></div></div><div class="caption">${n}</div></div>`).join('')}</div>` : '<div class="muted">Пока нет прослушиваний.</div>'}
       <div class="section-title heading">Топ треков</div><div id="tl"></div>`;

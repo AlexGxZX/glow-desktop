@@ -986,6 +986,118 @@ await scenario('обновление: кнопка в настройках по�
   await pg.click('#upd-skip');
 });
 
+await scenario('тексты: видно, что ответил каждый источник (1.35)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await sleep(300);
+  await pg.click('#pb-cover');
+  await sleep(500);
+  if (!(await pg.$('.ly-tried'))) { await pg.click('#now-lyrics'); await sleep(300); }
+  const t = await pg.textContent('.ly-tried');
+  check(t.includes('LRCLIB: не нашёл') && t.includes('Musixmatch: просит капчу'), `ответы источников: ${t}`);
+  await pg.screenshot({ path: path.join(shots, 'lyrics-tried.png') });
+}, { init: "sessionStorage.setItem('lyrTried', '1')" });
+
+await scenario('подключения: пульт и общая очередь (1.35)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await sleep(300);
+  await pg.click('#sidebar [data-view="connect"]');
+  await sleep(200);
+  await pg.click('.con-card:nth-of-type(1) .toggle, #con .con-card .toggle');
+  await sleep(300);
+  check(await pg.$('#con .sy-qr svg'), 'нет QR пульта');
+  await pg.click('[data-con="ip"]');
+  await sleep(150);
+  check((await pg.textContent('#con')).includes('10.0.0.2'), 'второй адрес не показан');
+  await pg.click('[data-con="party"]');
+  await sleep(400);
+  const doc = await pg.evaluate(() => window.__glowWebDoc);
+  check(doc && doc.track && doc.party, 'состояние не ушло на телефон');
+  // Команда с телефона и треки гостей.
+  await pg.evaluate(() => window.__glowEmit('web-cmd', { cmd: 'pause' }));
+  await sleep(300);
+  check(!(await pg.evaluate(() => document.body.classList.contains('playing'))), 'пауза с телефона не сработала');
+  const r = await pg.evaluate(async () => {
+    const m = await import('./js/connect.js'), { S } = await import('./js/state.js');
+    const p = S.tracks.map((t) => t.path);
+    m.partyFromPhone({ op: 'add', path: p[20], guest: 'a', name: 'Аня' });
+    m.partyFromPhone({ op: 'add', path: p[30], guest: 'b', name: 'Борис' });
+    m.partyFromPhone({ op: 'vote', path: p[30], guest: 'a' });
+    return S.queue.slice(S.qi + 1, S.qi + 3).join() === [p[30], p[20]].join();
+  });
+  check(r, 'треки гостей не встали после текущего по голосам');
+  await sleep(200);
+  check((await pg.$$('.con-pi')).length === 2, 'список гостей не показан');
+  await pg.screenshot({ path: path.join(shots, 'connect.png'), fullPage: true });
+});
+
+await scenario('вывод на Chromecast и возврат на ПК (1.35)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await sleep(400);
+  await pg.click('#b-cast');
+  await sleep(400);
+  await pg.screenshot({ path: path.join(shots, 'cast-menu.png') });
+  await pg.click('[data-m="d:c1"]');
+  await sleep(500);
+  check(await pg.evaluate(() => window.__glowCast && window.__glowCast.play && document.body.classList.contains('casting')), 'трек не ушёл на устройство');
+  const n = await pg.evaluate(() => window.__glowCast.n);
+  await pg.evaluate((k) => window.__glowEmit('cast-status', { n: k, state: 'ended', t: 12 }), n);
+  await sleep(400);
+  check(await pg.evaluate((k) => window.__glowCast.n > k, n), 'следующий трек не загрузился');
+  await pg.click('#b-cast');
+  await sleep(200);
+  await pg.click('[data-m="pc"]');
+  await sleep(300);
+  check(!(await pg.evaluate(() => document.body.classList.contains('casting'))), 'звук не вернулся на ПК');
+});
+
+await scenario('каталог: применить стиль, тему и схему (1.35)', async (pg) => {
+  await pg.click('#sidebar [data-view="catalog"]');
+  await sleep(600);
+  await pg.screenshot({ path: path.join(shots, 'catalog.png'), fullPage: true });
+  const kinds = await pg.evaluate(async () => {
+    const m = await import('./js/catalog.js'), doc = await (await fetch('data/catalog.json')).json();
+    const list = m.readCatalog(doc);
+    return { all: doc.items.length, ok: list.length, kinds: [...new Set(list.map((x) => x.kind))].length };
+  });
+  check(kinds.all === kinds.ok && kinds.kinds === 4, `каталог: ${JSON.stringify(kinds)}`);
+  for (const k of ['style', 'player', 'theme', 'flow']) {
+    await pg.click('#sidebar [data-view="catalog"]');
+    await sleep(150);
+    await pg.click(`[data-catk="${k}"]`);
+    await sleep(150);
+    await pg.click('[data-cat="use"]');
+    await sleep(400);
+    if (k === 'theme') check(await pg.$('[data-ltab="phone"].on'), 'тема не открылась на вкладке телефона');
+    await pg.screenshot({ path: path.join(shots, `catalog-${k}.png`) });
+  }
+});
+
+await scenario('карточка для сторис: виды, размеры, сохранение (1.35)', async (pg) => {
+  await pg.click('.row[data-i="1"]', { button: 'right' });
+  await pg.click('#menu .mi:has-text("Карточка для сторис")');
+  await sleep(500);
+  for (const look of ['glow', 'vinyl', 'poster']) for (const size of ['story', 'square', 'wide']) {
+    await pg.click(`[data-npc="cardLook"][data-v="${look}"]`);
+    await pg.click(`[data-npc="cardSize"][data-v="${size}"]`);
+    await sleep(120);
+    fs.writeFileSync(path.join(shots, `card-${look}-${size}.png`), Buffer.from((await pg.evaluate(() => document.querySelector('#npc').toDataURL('image/png'))).split(',')[1], 'base64'));
+  }
+  await pg.click('#npc-save');
+  await sleep(500);
+  check(await pg.evaluate(() => window.__glowImage && window.__glowImage.data.length > 10000), 'PNG не сохранён');
+});
+
+await scenario('защита слуха: статистика и настройки (1.35)', async (pg) => {
+  await pg.evaluate(async () => {
+    const { LS } = await import('./js/state.js'), k = new Date();
+    LS.set('hearing', { days: { [`${k.getFullYear()}-${String(k.getMonth() + 1).padStart(2, '0')}-${String(k.getDate()).padStart(2, '0')}`]: { e: 1.44, s: 36000 } }, warned: 1 });
+  });
+  await pg.click('#sidebar [data-view="stats"]');
+  await sleep(300);
+  check((await pg.textContent('#hear')).includes('90%'), `доза за неделю: ${await pg.textContent('#hear')}`);
+  await (await pg.$('#hear')).screenshot({ path: path.join(shots, 'hearing.png') });
+});
+
 await browser.close();
 server.close();
 const bad = results.filter((r) => !r.ok);

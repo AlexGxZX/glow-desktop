@@ -249,6 +249,12 @@ fn status(v: &Value) -> u64 {
     v.pointer("/message/header/status_code").and_then(Value::as_u64).unwrap_or(0)
 }
 
+/// 1.35: вместо отказа Musixmatch может выдать ключ из одних нулей. С ним сервер отвечает «200»,
+/// но на любой запрос отдаёт чужую песню с бессмысленным текстом. Это отказ, а не «не найдено».
+fn fake_token(tok: &str) -> bool {
+    tok.is_empty() || tok.starts_with("UpgradeOnly") || tok.chars().all(|c| c == '0')
+}
+
 fn token(ep: &Endpoint) -> Result<String, Hard> {
     if let Some((h, t)) = TOKEN.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         if h == ep.host {
@@ -257,12 +263,12 @@ fn token(ep: &Endpoint) -> Result<String, Hard> {
     }
     let v = get(ep, "token.get", &[("user_language", "en")])?;
     let tok = v.pointer("/message/body/user_token").and_then(Value::as_str).unwrap_or("");
-    if status(&v) != 200 || tok.is_empty() || tok.starts_with("UpgradeOnly") {
+    if status(&v) != 200 || fake_token(tok) {
         let hint = v.pointer("/message/header/hint").and_then(Value::as_str).unwrap_or("");
         return Err(Hard(if hint == "captcha" {
             crate::desktop::l("просит капчу", "asks for a captcha").into()
         } else {
-            format!("{} ({})", crate::desktop::l("не дал доступ", "access denied"), status(&v))
+            denied_text(status(&v), "")
         }));
     }
     *TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((ep.host.clone(), tok.to_string()));
@@ -279,8 +285,37 @@ pub fn plain(body: &str) -> String {
     body[..cut].trim_end().trim_end_matches("...").trim_end().to_string()
 }
 
+/// 1.35: общий ответ «200», а внутри отказ на поиск трека (капча, лимит, старый токен).
+/// Раньше это выглядело как «не найдено». Возвращает (код, подсказка).
+fn denied(v: &Value) -> Option<(u64, String)> {
+    let h = v.pointer("/message/body/macro_calls/matcher.track.get/message/header")?;
+    let st = h.get("status_code").and_then(Value::as_u64)?;
+    let hint = h.get("hint").and_then(Value::as_str).unwrap_or("");
+    (st != 200 && st != 404).then(|| (st, hint.to_string()))
+}
+
+fn denied_text(st: u64, hint: &str) -> String {
+    if hint == "captcha" {
+        crate::desktop::l("просит капчу", "asks for a captcha").into()
+    } else if st == 200 {
+        crate::desktop::l("не дал доступ", "access denied").into()
+    } else {
+        format!("{} ({st})", crate::desktop::l("не дал доступ", "access denied"))
+    }
+}
+
+/// Исполнитель тот же. Разные алфавиты («Кино» и «Kino») сравнить нельзя — верим названию.
+fn same_artist(theirs: &str, ours: &str) -> bool {
+    let latin = |s: &str| s.chars().any(|c| c.is_ascii_alphabetic());
+    ours.trim().is_empty()
+        || theirs.is_empty()
+        || latin(theirs) != latin(ours)
+        || crate::net::same_title(theirs, ours)
+        || crate::net::same_title(ours.split([',', ';', '&', '/']).next().unwrap_or(""), theirs)
+}
+
 /// Разбор ответа macro.subtitles.get. Err — формат изменился.
-pub fn parse_macro(v: &Value, title: &str) -> Result<Option<(String, bool)>, String> {
+pub fn parse_macro(v: &Value, artist: &str, title: &str) -> Result<Option<(String, bool)>, String> {
     let calls = v.pointer("/message/body/macro_calls").ok_or_else(bad_format)?;
     let matcher = calls.get("matcher.track.get").ok_or_else(bad_format)?;
     let tr = matcher.pointer("/message/body/track").cloned().unwrap_or(Value::Null);
@@ -289,7 +324,8 @@ pub fn parse_macro(v: &Value, title: &str) -> Result<Option<(String, bool)>, Str
     }
     // Нашёлся не тот трек — не берём.
     let name = tr["track_name"].as_str().unwrap_or("");
-    if !crate::net::same_title(name, title) {
+    let who = tr["artist_name"].as_str().unwrap_or("");
+    if !crate::net::same_title(name, title) || !same_artist(who, artist) {
         return Ok(None);
     }
     if tr["instrumental"].as_u64() == Some(1) {
@@ -336,30 +372,37 @@ fn search(ep: &Endpoint, artist: &str, title: &str, duration: f64) -> Result<Opt
                 drop_token();
                 continue;
             }
-            200 => return parse_macro(&v, title).map_err(Hard),
+            200 => match denied(&v) {
+                None => return parse_macro(&v, artist, title).map_err(Hard),
+                Some((401, hint)) if attempt == 0 && hint != "captcha" => {
+                    drop_token();
+                    continue;
+                }
+                Some((st, hint)) => {
+                    drop_token();
+                    return Err(Hard(denied_text(st, &hint)));
+                }
+            },
             404 => return Ok(None),
             st => {
                 drop_token();
                 let hint = v.pointer("/message/header/hint").and_then(Value::as_str).unwrap_or("");
-                return Err(Hard(if hint == "captcha" {
-                    crate::desktop::l("просит капчу", "asks for a captcha").into()
-                } else {
-                    format!("{} ({st})", crate::desktop::l("не дал доступ", "access denied"))
-                }));
+                return Err(Hard(denied_text(st, hint)));
             }
         }
     }
     Err(Hard(crate::desktop::l("не дал доступ", "access denied").into()))
 }
 
-fn usable() -> bool {
-    with(|s| s.enabled != Some(false) && s.until <= now_secs())
-}
-
-/// Поиск текста. Пока источник на паузе или выключен удалённо — тихо `Ok(None)`.
+/// Поиск текста. Выключен удалённо — тихо `Ok(None)`, на паузе — ошибка с причиной последнего сбоя.
 pub fn find(artist: &str, title: &str, duration: f64) -> Result<Option<(String, bool)>, String> {
-    if title.trim().is_empty() || !usable() {
+    let (off, paused, reason) =
+        with(|s| (s.enabled == Some(false), s.until > now_secs(), s.reason.clone()));
+    if title.trim().is_empty() || off {
         return Ok(None);
+    }
+    if paused {
+        return Err(format!("Musixmatch: {reason}"));
     }
     let eps = endpoints();
     let start = with(|s| s.ep) % eps.len();
@@ -451,6 +494,13 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn zero_token_is_refusal() {
+        assert!(fake_token(&"0".repeat(56)));
+        assert!(fake_token("") && fake_token("UpgradeOnlyUpgradeOnly"));
+        assert!(!fake_token("2001a0b0c0"));
+    }
+
+    #[test]
     fn plain_cut() {
         assert_eq!(
             plain("a\nb\n...\n\n******* This Lyrics is NOT for Commercial use *******\n(1)"),
@@ -485,8 +535,16 @@ mod tests {
     #[test]
     fn macro_shape() {
         // Формат сменился — это сбой, а не «не найдено».
-        assert!(parse_macro(&json!({"message": {"body": {}}}), "x").is_err());
+        assert!(parse_macro(&json!({"message": {"body": {}}}), "a", "x").is_err());
         let nf = json!({"message": {"body": {"macro_calls": {"matcher.track.get": {"message": {"body": ""}}}}}});
-        assert_eq!(parse_macro(&nf, "x").unwrap(), None);
+        assert_eq!(parse_macro(&nf, "a", "x").unwrap(), None);
+        assert!(same_artist("Кино", "Kino")); // другой алфавит сравнить нельзя
+        assert!(same_artist("Queen feat. X", "queen") && !same_artist("Drake", "Queen"));
+        // Отказ внутри успешного ответа — сбой, 404 — «не найдено».
+        let inner = |st: u64, hint: &str| json!({"message": {"body": {"macro_calls": {"matcher.track.get":
+            {"message": {"header": {"status_code": st, "hint": hint}, "body": ""}}}}}});
+        assert_eq!(denied(&inner(401, "captcha")), Some((401, "captcha".into())));
+        assert_eq!(denied(&inner(404, "")), None);
+        assert_eq!(denied(&inner(200, "")), None);
     }
 }

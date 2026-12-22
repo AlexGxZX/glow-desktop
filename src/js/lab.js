@@ -410,6 +410,8 @@ export function phoneMock(t) {
 // ================= Экран Design Lab =================
 
 let tab = 'pc';
+/** Какую вкладку показать при открытии Design Lab (каталог открывает «Телефон»). */
+export const openLabTab = (id) => { tab = id; };
 
 function renderLabIfOpen() {
   const c = $('#content');

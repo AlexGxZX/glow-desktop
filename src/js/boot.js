@@ -4,7 +4,7 @@
 // localStorage с ключом glow.* сразу записывается обратно в файл.
 
 const T = window.__TAURI__;
-const KEYS = ['settings', 'meta', 'resume', 'customStyles', 'styleDraft'];
+const KEYS = ['settings', 'meta', 'resume', 'customStyles', 'styleDraft', 'hearing'];
 const chains = {};
 
 function persist(key, value) {

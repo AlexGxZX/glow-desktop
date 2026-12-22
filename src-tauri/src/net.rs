@@ -43,7 +43,7 @@ fn agent() -> ureq::Agent {
     })
 }
 
-fn get_json(url: &str, query: &[(&str, &str)]) -> Result<Value, String> {
+pub(crate) fn get_json(url: &str, query: &[(&str, &str)]) -> Result<Value, String> {
     let mut req = agent().get(url);
     for (k, v) in query {
         req = req.query(k, v);
@@ -55,7 +55,7 @@ fn get_json(url: &str, query: &[(&str, &str)]) -> Result<Value, String> {
     }
 }
 
-fn get_bytes(url: &str, limit: u64) -> Result<Vec<u8>, String> {
+pub(crate) fn get_bytes(url: &str, limit: u64) -> Result<Vec<u8>, String> {
     let r = agent().get(url).call().map_err(|e| e.to_string())?;
     let mut buf = Vec::new();
     r.into_reader()
@@ -63,6 +63,16 @@ fn get_bytes(url: &str, limit: u64) -> Result<Vec<u8>, String> {
         .read_to_end(&mut buf)
         .map_err(|e| e.to_string())?;
     Ok(buf)
+}
+
+/// Каталог тем и схем (1.35): свежий список из репозитория Glow. Без сети остаётся встроенный.
+#[tauri::command]
+pub async fn catalog_fetch() -> Result<String, String> {
+    const URL: &str =
+        "https://raw.githubusercontent.com/AlexGxZX/glow-desktop/main/src/data/catalog.json";
+    blocking(|| get_bytes(URL, 2 * 1024 * 1024))
+        .await?
+        .and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()))
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
@@ -239,15 +249,94 @@ pub async fn lyrics_translate(
     Ok(t)
 }
 
-// =============== Тексты: LRCLIB, NetEase, lyrics.ovh ===============
+// =============== Тексты: LRCLIB, NetEase, Genius, lyrics.ovh ===============
 
 #[derive(Serialize)]
 pub struct OnlineLyrics {
     text: String,
     synced: bool,
     cached: bool,
-    /// Откуда текст: LRCLIB, NetEase, lyrics.ovh (1.18).
+    /// Откуда текст: LRCLIB, NetEase, Genius, lyrics.ovh.
     source: String,
+    /// Текст не нашёлся: что ответил каждый источник (1.35).
+    tried: Vec<Tried>,
+}
+
+/// Ответ источника при неудачном поиске. Пустая причина — «нет такого текста», иначе сбой.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Tried {
+    source: String,
+    error: String,
+}
+
+impl OnlineLyrics {
+    fn missed(tried: Vec<Tried>, cached: bool) -> Self {
+        OnlineLyrics {
+            text: String::new(),
+            synced: false,
+            cached,
+            source: String::new(),
+            tried,
+        }
+    }
+}
+
+/// Сколько верить отметке «не найдено»: неделю, а если какой-то источник не ответил — час.
+/// lyrics.ovh не считаем: он часто лежит, и остальные источники его перекрывают.
+fn miss_ttl(tried: &[Tried]) -> u64 {
+    if tried.iter().any(|t| !t.error.is_empty() && t.source != "lyrics.ovh") {
+        3600
+    } else {
+        7 * 86400
+    }
+}
+
+/// Отметка «не найдено»: версия поиска и ответы источников. Отметки старых версий не считаются.
+fn parse_miss(b: &[u8]) -> Option<Vec<Tried>> {
+    serde_json::from_slice(b.strip_prefix(MISS_VER)?).ok()
+}
+
+/// Короткая причина сбоя вместо длинной ошибки с адресом запроса.
+fn short_error(e: &str) -> String {
+    use crate::desktop::l;
+    if let Some(rest) = e.split("status code ").nth(1) {
+        let code: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        return format!("{} {code}", l("ошибка сервера", "server error"));
+    }
+    if let Some(m) = e.strip_prefix("Musixmatch: ").or_else(|| e.strip_prefix("Genius: ")) {
+        return m.to_string();
+    }
+    let low = e.to_lowercase();
+    if low.contains("timed out") || low.contains("timeout") {
+        return l("не отвечает", "not responding").into();
+    }
+    if low.contains("http") || low.contains("dns") || low.contains("connect") {
+        return l("нет связи", "no connection").into();
+    }
+    e.chars().take(80).collect()
+}
+
+/// Текст без меток времени: для версии песни другой длины синхронизация не подходит.
+fn strip_times(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let mut out = String::new();
+            let mut close = None;
+            for c in line.chars() {
+                match (close, c) {
+                    (None, '[') => close = Some(']'),
+                    (None, '<') => close = Some('>'),
+                    (Some(x), c) if c == x => close = None,
+                    (Some(_), _) => {}
+                    (None, c) => out.push(c),
+                }
+            }
+            out.trim().to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
 }
 
 fn lyrics_cache(app: &AppHandle, path: &str) -> PathBuf {
@@ -281,18 +370,18 @@ pub async fn online_lyrics(
                 synced,
                 cached: true,
                 source,
+                tried: Vec::new(),
             }));
         }
-        // 1.34: «не найдено» до 1.34 (пустой файл) не считаем — источников и вариантов поиска стало больше.
-        let new_miss = fs::read(&miss).map_or(false, |b| b == MISS_VER);
-        if let (true, Ok(m)) = (new_miss, fs::metadata(&miss)) {
+        let old = fs::read(&miss).ok().and_then(|b| parse_miss(&b));
+        if let (Some(tried), Ok(m)) = (old, fs::metadata(&miss)) {
             let fresh = m
                 .modified()
                 .ok()
                 .and_then(|t| t.elapsed().ok())
-                .map_or(false, |e| e.as_secs() < 7 * 86400);
+                .map_or(false, |e| e.as_secs() < miss_ttl(&tried));
             if fresh {
-                return Ok(None);
+                return Ok(Some(OnlineLyrics::missed(tried, true)));
             }
         }
     }
@@ -302,7 +391,7 @@ pub async fn online_lyrics(
         blocking(move || find_lyrics(&sources, &artist, &title, &album, duration, ym.as_deref()))
             .await?;
     match found {
-        Some((text, synced, source)) => {
+        Ok((text, synced, source)) => {
             let _ = fs::write(&cache, &text);
             let _ = fs::write(&src_file, &source);
             let _ = fs::remove_file(&miss);
@@ -311,11 +400,14 @@ pub async fn online_lyrics(
                 synced,
                 cached: false,
                 source,
+                tried: Vec::new(),
             }))
         }
-        None => {
-            let _ = fs::write(&miss, MISS_VER);
-            Ok(None)
+        Err(tried) => {
+            let mut mark = MISS_VER.to_vec();
+            mark.extend(serde_json::to_vec(&tried).unwrap_or_default());
+            let _ = fs::write(&miss, mark);
+            Ok(Some(OnlineLyrics::missed(tried, false)))
         }
     }
 }
@@ -343,6 +435,44 @@ fn pick_lyrics(v: &Value) -> Option<(String, bool)> {
         .map(|s| (s.to_string(), false))
 }
 
+/// Лучший вариант из поиска LRCLIB (той же длины) и запасной — та же песня другой длины.
+fn lrclib_pick(
+    v: &Value,
+    artist: &str,
+    title: &str,
+    duration: f64,
+) -> (Option<(f64, String, bool)>, Option<(f64, String)>) {
+    let mut best: Option<(f64, String, bool)> = None;
+    // 1.35: та же песня другой длины (другое издание): слова те же, а время строк не подходит.
+    let mut other: Option<(f64, String)> = None;
+    for item in v.as_array().into_iter().flatten() {
+        let d = item.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
+        if duration > 0.0 && (d - duration).abs() > 4.0 {
+            let name = item.get("trackName").and_then(Value::as_str).unwrap_or("");
+            let who = item.get("artistName").and_then(Value::as_str).unwrap_or("");
+            let diff = (d - duration).abs();
+            if diff <= 60.0
+                && item.get("instrumental").and_then(Value::as_bool) != Some(true)
+                && same_title(name, title)
+                && same_title(who, artist)
+                && other.as_ref().map_or(true, |o| diff < o.0)
+            {
+                if let Some((text, _)) = pick_lyrics(item) {
+                    other = Some((diff, strip_times(&text)));
+                }
+            }
+            continue;
+        }
+        if let Some((text, synced)) = pick_lyrics(item) {
+            let score = (d - duration).abs() + if synced { 0.0 } else { 100.0 };
+            if best.as_ref().map_or(true, |b| score < b.0) {
+                best = Some((score, text, synced));
+            }
+        }
+    }
+    (best, other)
+}
+
 fn lrclib_find(
     artist: &str,
     title: &str,
@@ -368,19 +498,7 @@ fn lrclib_find(
         "https://lrclib.net/api/search",
         &[("track_name", title), ("artist_name", artist)],
     )?;
-    let mut best: Option<(f64, String, bool)> = None;
-    for item in v.as_array().into_iter().flatten() {
-        let d = item.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
-        if duration > 0.0 && (d - duration).abs() > 4.0 {
-            continue;
-        }
-        if let Some((text, synced)) = pick_lyrics(item) {
-            let score = (d - duration).abs() + if synced { 0.0 } else { 100.0 };
-            if best.as_ref().map_or(true, |b| score < b.0) {
-                best = Some((score, text, synced));
-            }
-        }
-    }
+    let (mut best, other) = lrclib_pick(&v, artist, title, duration);
     if best.is_none() {
         // 3. Свободный поиск одной строкой: выручает, когда исполнитель записан иначе.
         let q = format!("{} {}", artist, title);
@@ -399,12 +517,13 @@ fn lrclib_find(
             }
         }
     }
-    Ok(best.map(|(_, t, s)| (t, s)))
+    Ok(best
+        .map(|(_, t, s)| (t, s))
+        .or_else(|| other.filter(|o| !o.1.is_empty()).map(|o| (o.1, false))))
 }
 
-/// Обходит источники по порядку: сначала ищем синхронный текст везде, потом обычный.
-/// Ошибка сети в одном источнике не мешает спросить остальные.
-const MISS_VER: &[u8] = b"2";
+/// Версия поиска в отметке «не найдено».
+const MISS_VER: &[u8] = b"3";
 
 /// 1.34: варианты запроса. Сначала как в тегах, потом очищенный: без номера трека в начале,
 /// без «(Remastered 2011)», «- Live», «feat. …», только первый исполнитель. Если исполнителя
@@ -498,6 +617,8 @@ pub fn query_variants(artist: &str, title: &str) -> Vec<(String, String)> {
     v
 }
 
+/// Обходит источники по порядку: сначала ищем синхронный текст везде, потом обычный.
+/// Сбой одного источника не мешает спросить остальные. Err — что ответил каждый.
 fn find_lyrics(
     sources: &[String],
     artist: &str,
@@ -505,13 +626,23 @@ fn find_lyrics(
     album: &str,
     duration: f64,
     ym_id: Option<&str>,
-) -> Option<(String, bool, String)> {
+) -> Result<(String, bool, String), Vec<Tried>> {
+    let mut tried: Vec<Tried> = Vec::new();
+    let mut failed: Vec<&String> = Vec::new();
     let mut plain: Option<(String, bool, String)> = None;
     let variants = query_variants(artist, title);
     for (vi, (artist, title)) in variants.iter().enumerate() {
         // Альбом мешает очищенному запросу (у ремастера свой альбом).
         let album = if vi == 0 { album } else { "" };
         for s in sources {
+            // Источник уже не ответил — не ждём его ещё раз на каждом варианте запроса.
+            if failed.contains(&s) {
+                continue;
+            }
+            // Genius и lyrics.ovh дают только обычный текст: если он уже есть, спрашивать незачем.
+            if plain.is_some() && (s == "genius" || s == "ovh") {
+                continue;
+            }
             let (r, name) = match s.as_str() {
                 "lrclib" => (lrclib_find(artist, title, album, duration), "LRCLIB"),
                 "yandex" if crate::yandex::signed_in() => (
@@ -525,20 +656,32 @@ fn find_lyrics(
                 ),
                 "musixmatch" => (crate::mxm::find(artist, title, duration), "Musixmatch"),
                 "netease" => (netease_find(artist, title, duration), "NetEase"),
+                "genius" => (crate::genius::find(artist, title), "Genius"),
                 "ovh" => (ovh_find(artist, title), "lyrics.ovh"),
                 _ => continue,
             };
-            if let Ok(Some((text, synced))) = r {
-                if synced {
-                    return Some((text, true, name.into()));
+            let error = match r {
+                Ok(Some((text, true))) => return Ok((text, true, name.into())),
+                Ok(Some((text, false))) => {
+                    if plain.is_none() {
+                        plain = Some((text, false, name.into()));
+                    }
+                    String::new()
                 }
-                if plain.is_none() {
-                    plain = Some((text, false, name.into()));
+                Ok(None) => String::new(),
+                Err(e) => {
+                    failed.push(s);
+                    short_error(&e)
                 }
+            };
+            match tried.iter_mut().find(|t| t.source == name) {
+                Some(t) if t.error.is_empty() => t.error = error,
+                Some(_) => {}
+                None => tried.push(Tried { source: name.into(), error }),
             }
         }
     }
-    plain
+    plain.ok_or(tried)
 }
 
 /// Вариант текста для ручного выбора (1.34).
@@ -622,6 +765,20 @@ pub async fn lyrics_candidates(
                     synced,
                     text,
                 });
+            }
+        }
+        if sources.iter().any(|s| s == "genius") {
+            for h in crate::genius::search(&artist, &title).unwrap_or_default().iter().take(3) {
+                if let Ok(text) = crate::genius::lyrics(h) {
+                    out.push(LyricsCandidate {
+                        source: "Genius".into(),
+                        artist: h.artist.clone(),
+                        title: h.title.clone(),
+                        duration: 0.0,
+                        synced: false,
+                        text,
+                    });
+                }
             }
         }
         if sources.iter().any(|s| s == "ovh") {
@@ -1489,6 +1646,35 @@ pub async fn trash_file(path: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lrclib_other_length() {
+        let v = serde_json::json!([
+            {"trackName": "Song", "artistName": "Band", "duration": 200.0, "syncedLyrics": "[00:01.00]раз"},
+            {"trackName": "Song", "artistName": "Other", "duration": 212.0, "syncedLyrics": "[00:01.00]чужое"},
+        ]);
+        let (best, _) = lrclib_pick(&v, "Band", "Song", 202.0);
+        assert_eq!(best.unwrap().1, "[00:01.00]раз");
+        let (best, other) = lrclib_pick(&v, "Band", "Song", 220.0);
+        assert!(best.is_none());
+        assert_eq!(other.unwrap().1, "раз");
+        assert!(lrclib_pick(&v, "Band", "Song", 400.0).1.is_none());
+    }
+
+    #[test]
+    fn lyrics_misses() {
+        let t = |s: &str, e: &str| Tried { source: s.into(), error: e.into() };
+        assert_eq!(miss_ttl(&[t("LRCLIB", ""), t("lyrics.ovh", "x")]), 7 * 86400);
+        assert_eq!(miss_ttl(&[t("LRCLIB", ""), t("Musixmatch", "x")]), 3600);
+        assert_eq!(parse_miss(b""), None);
+        assert_eq!(parse_miss(b"2"), None); // отметка 1.34.1
+        let mut m = MISS_VER.to_vec();
+        m.extend(serde_json::to_vec(&vec![t("LRCLIB", "e")]).unwrap());
+        assert_eq!(parse_miss(&m), Some(vec![t("LRCLIB", "e")]));
+        assert!(short_error("https://lrclib.net/api/get?x=1: status code 503").ends_with(" 503"));
+        assert!(!short_error("https://lrclib.net/api: Dns Failed").contains("lrclib"));
+        assert_eq!(strip_times("[00:01.00]Раз <00:01.50>два\n[00:02.00]"), "Раз два");
+    }
 
     #[test]
     fn lyrics_queries() {

@@ -23,6 +23,8 @@ import { padEnable } from './pad.js';
 import { renderSidebar } from './sidebar.js';
 import { ymAccountText, ymSignedIn } from './yandex.js';
 import { applyTips } from './tips.js';
+import { applyRemote } from './connect.js';
+import { hearingGroup } from './hearing.js';
 import { BKQ, BK, bkPending, scheduleBk, setBkProgress, stopBk } from './bpmkey.js';
 import { translateLyrics } from './player.js';
 
@@ -135,7 +137,7 @@ export const range = (key, min, max, step, val, label) => `<input type="range" d
 // Вкладки настроек: какая группа где. Группы без записи попадают во «Вид».
 const SET_TABS = [
   ['look', 'Вид', 'palette', ['Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свечение и анимации', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
-  ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение']],
+  ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение', 'Защита слуха']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
   ['online', 'Онлайн', 'globe', ['Интернет', 'Прокси', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
   ['system', 'Система', 'settings', ['Игровой режим', 'Подсказки', 'Трей и панель задач', 'Горячие клавиши', 'Обмен с Android', 'Данные и резервные копии']],
@@ -298,6 +300,7 @@ export function renderSettings(c) {
       ${settings.ymOn ? row('Яндекс Музыка', 'Синхронные тексты из каталога Яндекса для любых треков, в том числе русских. Нужен вход в Яндекс Музыку', tog('lyrYandex', settings.lyrYandex !== false)) : ''}
       ${row('Musixmatch', `Самая большая база синхронных текстов. Доступ неофициальный: иногда просит капчу и может перестать работать<span id="mxm-st" data-noi18n></span>${mxmLater()}`, `<span style="display:flex;gap:8px;align-items:center"><button class="btn" data-cmd="mxm-check" id="mxm-check" style="display:none">Проверить сейчас</button>${tog('lyrMxm', settings.lyrMxm !== false)}</span>`)}
       ${row('NetEase', 'Много синхронных текстов, в том числе русских и азиатских песен', tog('lyrNetease', settings.lyrNetease !== false))}
+      ${row('Genius', 'Огромная база обычных текстов без времени строк, в том числе русских и рэпа. Спрашивается, если синхронного текста нигде нет', tog('lyrGenius', settings.lyrGenius !== false))}
       ${row('lyrics.ovh', 'Обычный текст без времени строк — если синхронного нигде нет', tog('lyrOvh', settings.lyrOvh !== false))}` : ''}
       ${row('Обложки из интернета', 'Правый клик по альбому или треку → «Изменить название и обложку» → «Найти в интернете». Источники: iTunes, Deezer, MusicBrainz и Last.fm', '')}
     </div></div>
@@ -324,6 +327,8 @@ export function renderSettings(c) {
       ${row('Статус «Слушает» в Discord', 'Друзья видят трек, исполнителя и сколько осталось. Нужен запущенный Discord на этом компьютере', tog('discord', settings.discord))}
       ${row('Обложка в статусе', 'Glow ищет обложку альбома в iTunes, чтобы Discord её показал. Без этого — значок Glow', tog('discordCover', settings.discordCover))}
     </div></div>
+
+    ${hearingGroup()}
 
     <div class="set-group"><div class="heading">Обмен с Android</div><div class="set-card">
       ${row('Файл обмена .glowsync', 'Плейлисты, избранное, оценки, счётчики и история. Треки сопоставляются по исполнителю и названию, поэтому пути к файлам на телефоне и ПК могут отличаться', `<button class="btn" data-cmd="sync-export">${I.folder}Экспорт</button><button class="btn" data-cmd="sync-import">${I.refresh}Импорт</button>`)}
@@ -503,6 +508,7 @@ export function afterSetting(key, rerender = true) {
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();
   if (key === 'ymOn') renderSidebar();
+  if (key === 'webRemote') { applyRemote(); return; }
   if (key === 'bpmAuto') { if (settings.bpmAuto) scheduleBk(0); else stopBk(); }
   if (['showBpm'].includes(key)) S.vl && S.vl.refresh();
   if (key === 'karaokeWords' || key === 'lyrTransLang') { S.lyTr = null; if (S.nowOpen) renderNowRight(); if (settings.lyrTranslate) translateLyrics(); }

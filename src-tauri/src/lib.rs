@@ -28,9 +28,11 @@ use tauri_plugin_dialog::DialogExt;
 
 mod asr;
 mod audio;
+mod cast;
 mod cue;
 mod desktop;
 mod game;
+mod genius;
 mod mpv;
 mod mxm;
 mod net;
@@ -39,6 +41,7 @@ mod proxy;
 mod shelf;
 mod sync;
 mod video;
+mod web;
 mod yandex;
 
 const AUDIO_EXT: &[&str] = &[
@@ -148,7 +151,7 @@ fn data_dir(app: &AppHandle) -> PathBuf {
 // ---------- Хранилище настроек в файлах ----------
 
 /// Что хранится: настройки, избранное/оценки/плейлисты/история, очередь, свои стили, черновик стиля.
-const STORE_KEYS: &[&str] = &["settings", "meta", "resume", "customStyles", "styleDraft"];
+const STORE_KEYS: &[&str] = &["settings", "meta", "resume", "customStyles", "styleDraft", "hearing"];
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 
 fn store_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
@@ -1468,6 +1471,7 @@ fn win_close(window: WebviewWindow) {
     } else {
         // 1.26.1: закрыть только окно мало — скрытое окно всплывашки (1.24) держало Glow
         // в трее. Окно уже всё сохранило — выходим целиком.
+        cast::shutdown();
         window.app_handle().exit(0);
     }
 }
@@ -1659,6 +1663,7 @@ pub fn run() {
                     let app = window.app_handle().clone();
                     std::thread::spawn(move || {
                         std::thread::sleep(std::time::Duration::from_millis(350));
+                        cast::shutdown();
                         app.exit(0);
                     });
                 }
@@ -1812,6 +1817,17 @@ pub fn run() {
             asr::asr_start,
             asr::asr_stop,
             asr::asr_pos,
+            audio::hearing::audio_dose,
+            cast::cast_discover,
+            cast::cast_connect,
+            cast::cast_load,
+            cast::cast_cmd,
+            cast::cast_disconnect,
+            net::catalog_fetch,
+            web::web_info,
+            web::web_set,
+            web::web_forget,
+            web::web_state,
             win_fullscreen,
             win_pip
         ])
