@@ -702,7 +702,7 @@ await scenario('1.34: открытия, перевод, караоке по сл
   check(bpms.every((b, i) => !i || b >= bpms[i - 1]), 'сортировка по темпу неверна: ' + bpms.join(','));
   await pg.selectOption('select[data-set="sort"]', 'title');
   // Перевод и караоке по словам (текст без меток слов — из «LRCLIB»).
-  await pg.evaluate(() => sessionStorage.setItem('fakeLyrics', '1'));
+  await pg.evaluate(async () => { sessionStorage.setItem('fakeLyrics', '1'); const { S, engine } = await import('./js/state.js'); S.repeat = 'one'; engine.setLoop(true); }); // трек 12 с: на медленной машине он успевал смениться
   await pg.dblclick('.row[data-i="0"]');
   await sleep(300);
   await pg.keyboard.press('n');
@@ -1117,8 +1117,9 @@ await scenario('защита слуха: статистика и настрой�
 });
 
 await scenario('плавные переходы: плеер вырастает из строки, стиль перетекает (1.36)', async (pg) => {
+  await pg.evaluate(() => { const n = document.querySelector('#now'); new MutationObserver(() => { if (n.classList.contains('morph')) window.__flew = true; }).observe(n, { attributes: true }); });
   await pg.click('.row[data-i="2"] .r-cover');
-  check(await pg.evaluate(() => document.querySelector('#now').classList.contains('morph')), 'обложка не полетела');
+  await pg.waitForFunction(() => window.__flew, null, { timeout: 5000 }).catch(() => { throw new Error('обложка не полетела'); });
   await sleep(900);
   const s = await pg.evaluate(async () => ({ open: (await import('./js/state.js')).S.nowOpen, morph: document.querySelector('#now').classList.contains('morph') }));
   check(s.open && !s.morph, `переход не закончился: ${JSON.stringify(s)}`);

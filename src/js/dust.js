@@ -111,7 +111,8 @@ function start(box, img, ia, ib) {
     Object.assign(D.cv.style, { left: `${r.left - side * pad}px`, top: `${r.top - side * pad}px`, width: `${w}px`, height: `${w}px`, opacity: q > 0.93 ? String((1 - q) / 0.07) : '1' });
     const W = Math.round(w * dpr);
     if (D.cv.width !== W) { D.cv.width = W; D.cv.height = W; }
-    if (q > 0.86) img.classList.remove('cv-wait');
+    // Картинку проявляет сам полёт, а не CSS: на медленном ПК частицы не исчезнут раньше, чем она видна.
+    img.style.setProperty('--wait', Math.max(0, Math.min(1, (q - 0.86) / 0.07)).toFixed(3));
     gl.viewport(0, 0, W, W);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const P = D.prog;
@@ -124,7 +125,7 @@ function start(box, img, ia, ib) {
     if (q < 1) D.raf = requestAnimationFrame(frame);
     else stop();
   };
-  D.end = ((f) => () => { img.classList.remove('cv-wait'); f && f(); })(D.end);
+  D.end = ((f) => () => { img.classList.remove('cv-wait'); img.style.removeProperty('--wait'); f && f(); })(D.end);
   frame(t0);
 }
 export const dustBusy = () => !!D.raf;
