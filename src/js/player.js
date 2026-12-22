@@ -16,6 +16,8 @@ import { endShrink, growNow, shrinkNow, swapCover } from './morph.js';
 import { liveFrame, liveOff } from './livecover.js';
 import { kinoOn, toggleKino } from './kinetic.js';
 import { placeWeather } from './weather.js';
+import { placeStage } from './stage.js';
+import { syncMotion } from './motion.js';
 import { closeVideo, videoMedia, videoOpen } from './video.js';
 import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from './yandex.js';
 import { $, LANG, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
@@ -331,6 +333,7 @@ export function updateNowPlaying() {
   }
   document.body.classList.toggle('has-track', !!t);
   document.title = t ? `${title} — ${artist}` : 'Glow';
+  syncMotion();
   updateStars();
   updateButtons();
   updateProgress();
@@ -509,6 +512,7 @@ export function openNow(side) {
     document.body.classList.add('now-open');
     placeWeather();
     visuals.start();
+    placeStage();
   }
   renderNowRight();
   if (opened) growNow(); // 1.36: обложка вырастает из списка или нижней панели
@@ -524,7 +528,7 @@ export function closeNow() {
   if (!morph) n.classList.add('closing');
   // Интерфейс под экраном плеера возвращаем сразу, чтобы он проступал во время закрытия.
   document.body.classList.remove('now-open');
-  setTimeout(() => { if (!S.nowOpen) { n.classList.add('hidden'); endShrink(); visuals.stop(); liveOff(); placeWeather(); } }, morph || 240);
+  setTimeout(() => { if (!S.nowOpen) { n.classList.add('hidden'); endShrink(); visuals.stop(); liveOff(); placeWeather(); placeStage(); } }, morph || 240);
 }
 
 visuals.anchor = () => {

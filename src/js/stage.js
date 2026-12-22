@@ -1,0 +1,26 @@
+// Glow для ПК — stage.js (1.37): свет, краска, стекло и анимированная обложка переезжают вместе —
+// между окном, экраном плеера и мини-плеером.
+
+import { refreshArt } from './art.js';
+import { glassScan, initGlass } from './glass.js';
+import { initInk, place as placeInk } from './ink.js';
+import { initLux, placeLux } from './lux.js';
+import { initMotion, syncMotion } from './motion.js';
+
+export function placeStage() {
+  refreshArt();
+  glassScan();
+  placeInk();
+  placeLux();
+  syncMotion();
+}
+
+/** Видео, кинотекст и стена обложек занимают весь экран: слои под ними убираем и возвращаем сами. */
+export function initStage() {
+  const key = () => ['body.vid-open', '#now.kino', '#content.wall-on'].map((q) => !!document.querySelector(q)).join();
+  let was = key();
+  const mo = new MutationObserver(() => { const k = key(); if (k !== was) { was = k; placeStage(); } });
+  for (const el of [document.body, document.getElementById('now'), document.getElementById('content')]) mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+  initGlass(); initLux(); initInk(); initMotion();
+  placeStage();
+}

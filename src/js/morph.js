@@ -1,6 +1,7 @@
 // Glow для ПК — morph.js (1.36): плавные переходы. Обложка из списка вырастает в экран плеера и
 // улетает обратно, карточка альбома становится обложкой его страницы, стиль перетекает в стиль.
 
+import { dust } from './dust.js';
 import { S, settings } from './state.js';
 import { $ } from './util.js';
 
@@ -132,6 +133,9 @@ export function swapCover(box, html) {
   if (!animate) return;
   old.classList.add('cv-old');
   box.appendChild(old);
+  // 1.37: картинка рассыпается на частицы и собирается в новую; иначе — прежнее растворение.
+  const fresh = box.querySelector(':scope > img:not(.cv-old)');
+  if (old.src && fresh && old.src !== fresh.src && dust(box, old, fresh, () => old.remove())) return;
   old.animate([{ opacity: 1, scale: '1' }, { opacity: 0, scale: '1.08' }], { duration: 480, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {}).then(() => old.remove());
 }
 

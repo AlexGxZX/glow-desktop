@@ -2,7 +2,7 @@
 
 import { I } from './icons.js';
 import { STYLES } from './theme.js';
-import { confirmModal, hideMenu, lyricsEditor, promptModal, showMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
+import { confirmModal, hideMenu, lyricsEditor, motionCmd, motionMenu, promptModal, showMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
 import { openEq } from './eqdialog.js';
 import { exportSync, importSync, indexLrcFolder, relinkDialog, rgScanAll } from './features.js';
 import { addFolder, scan, watchFolders } from './library.js';
@@ -122,10 +122,11 @@ export function bindUi() {
       const pls = meta.playlists.map((p) => `<button class="mi" data-m="pl:${esc(p.id)}">${I.playlist}<span class="grow">${esc(p.name)}</span></button>`).join('');
       showMenu(`<button class="mi" data-m="play">${I.play}Слушать альбом</button><button class="mi" data-m="next">${I.next}Играть следующим</button><button class="mi" data-m="queue">${I.queue}Добавить в очередь</button>
         <div class="submenu"><button class="mi">${I.playlist}<span class="grow">В плейлист</span>${I.right}</button><div class="menu"><button class="mi" data-m="pl-new">${I.plus}Новый плейлист</button>${pls}</div></div>
-        <div class="mi-sep"></div><button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="tags">${I.edit}Изменить альбом и обложку…</button>`,
+        <div class="mi-sep"></div><button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="tags">${I.edit}Изменить альбом и обложку…</button>${a.tracks[0].ym ? '' : motionMenu(a.tracks[0], true)}`,
       e.clientX, e.clientY, (cmd) => {
         if (cmd === 'pin') pinToSidebar('album', a.key, a.name);
         else if (cmd === 'tags') tagEditor(a.tracks, true);
+        else if (cmd.startsWith('mo-')) motionCmd(cmd, a.tracks[0]);
         else if (cmd === 'play') playTracks(a.tracks, 0);
         else if (cmd === 'next') playNext(paths);
         else if (cmd === 'queue') addToQueue(paths);
@@ -154,7 +155,7 @@ export function bindUi() {
     const key = r.dataset.range;
     settings[key] = parseFloat(r.value);
     const lbl = $(`[data-range-v="${key}"]`, content);
-    const fmtR = { weatherPower: (v) => Math.round(v * 100) + '%', livePower: (v) => Math.round(v * 100) + '%', glow: (v) => Math.round(v * 100) + '%', glassAlpha: (v) => Math.round(v * 100) + '%', glassBlur: (v) => v + ' px', crossfade: (v) => (v ? v + ' с' : 'выкл'), partCount: (v) => Math.round(v * 100) + '%', beatSens: (v) => Math.round(v * 100) + '%', coverStrength: (v) => Math.round(v * 100) + '%', ringStrength: (v) => Math.round(v * 100) + '%' };
+    const fmtR = { luxPower: (v) => Math.round(v * 100) + '%', inkPower: (v) => Math.round(v * 100) + '%', weatherPower: (v) => Math.round(v * 100) + '%', livePower: (v) => Math.round(v * 100) + '%', glow: (v) => Math.round(v * 100) + '%', glassAlpha: (v) => Math.round(v * 100) + '%', glassBlur: (v) => v + ' px', crossfade: (v) => (v ? v + ' с' : 'выкл'), partCount: (v) => Math.round(v * 100) + '%', beatSens: (v) => Math.round(v * 100) + '%', coverStrength: (v) => Math.round(v * 100) + '%', ringStrength: (v) => Math.round(v * 100) + '%' };
     if (lbl) lbl.textContent = fmtR[key] ? fmtR[key](settings[key]) : settings[key] + ' мс';
     afterSetting(key, false);
   });

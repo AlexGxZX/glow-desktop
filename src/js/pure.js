@@ -819,3 +819,44 @@ export function seasonKind(month, lat = 50) {
   const m = lat < 0 ? (month + 6) % 12 : month;
   return m === 11 || m < 2 ? 'snow' : m < 5 ? 'petals' : m < 8 ? 'summer' : 'leaves';
 }
+
+/** Новогодние дни: с 20 декабря по 14 января. */
+export function newYearSeason(d) {
+  const m = d.getMonth(), n = d.getDate();
+  return (m === 11 && n >= 20) || (m === 0 && n <= 14);
+}
+/** Год, с которым пора поздравить (1–7 января), иначе 0. */
+export const newYearOf = (d) => (d.getMonth() === 0 && d.getDate() <= 7 ? d.getFullYear() : 0);
+
+/**
+ * Свет от прямоугольника src на прямоугольник el: куда он падает и насколько сильно.
+ * x, y — направление от источника (−1…1), k — сила 0…1, u, v — ближайшая точка на обложке (0…1).
+ */
+export function lightOn(src, el, reach) {
+  const cx = el.x + el.w / 2, cy = el.y + el.h / 2;
+  const nx = Math.max(src.x, Math.min(src.x + src.w, cx)), ny = Math.max(src.y, Math.min(src.y + src.h, cy));
+  const ex = Math.max(el.x, Math.min(el.x + el.w, nx)), ey = Math.max(el.y, Math.min(el.y + el.h, ny));
+  const gap = Math.hypot(ex - nx, ey - ny);
+  const dx = cx - (src.x + src.w / 2), dy = cy - (src.y + src.h / 2), d = Math.hypot(dx, dy) || 1;
+  const fall = Math.max(0, 1 - gap / reach);
+  return { x: dx / d, y: dy / d, k: fall * fall / (1 + (gap / reach) * 1.5), u: (nx - src.x) / (src.w || 1), v: (ny - src.y) / (src.h || 1) };
+}
+
+/** Порядок точек обложки по яркости и оттенку: частицы летят туда, где похожий цвет. px — RGBA n×n. */
+export function lumaOrder(px, n) {
+  const key = new Float32Array(n * n), idx = new Uint32Array(n * n);
+  for (let i = 0; i < idx.length; i++) {
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+    key[i] = 0.3 * r + 0.59 * g + 0.11 * b + (r - b) * 0.18 + ((i * 7919) % 97) * 0.12;
+    idx[i] = i;
+  }
+  return idx.sort((a, b) => key[a] - key[b]);
+}
+
+/** Смещение луча под фаской: t — 0 у самого края … 1 там, где стекло плоское. */
+export function bend(t, n = 1.5) {
+  const y = (x) => Math.pow(1 - Math.pow(1 - x, 4), 0.25), e = 0.002;
+  const a = Math.min(1 - e, Math.max(e, t));
+  const slope = (y(a + e) - y(a - e)) / (2 * e), i = Math.atan(slope), r = Math.asin(Math.sin(i) / n);
+  return Math.tan(i - r) * (y(a) + 0.35);
+}

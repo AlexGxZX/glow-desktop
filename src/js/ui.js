@@ -15,6 +15,7 @@ import { S, isFav, ambient, curTrack, engine, favs, meta, saveMeta, settings, tr
 import { $, ROW, UNKNOWN_ARTIST, esc, fileSrc, fmt, fmtLong, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
 import { applyWeather } from './weather.js';
+import { placeStage } from './stage.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
 
 // ================= Тема =================
@@ -33,6 +34,7 @@ export async function refreshTheme() {
   visuals.setTheme(backgroundTheme(S.theme));
   ambient.set(S.theme.fx || (settings.styleMotifs !== false ? S.theme.motif : null), S.theme, settings.animations);
   applyWeather();
+  placeStage();
   startMeters();
   const bgUrl = url ? `url("${url}")` : 'none';
   $('#bg-art').style.backgroundImage = bgUrl;

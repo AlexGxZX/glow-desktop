@@ -119,7 +119,7 @@ pub async fn video_scan(folders: Vec<String>, excluded: Vec<String>) -> Vec<Vide
                 .filter_map(|e| e.ok())
             {
                 let p = e.path();
-                if !e.file_type().is_file() || !is_video(p) {
+                if !e.file_type().is_file() || !is_video(p) || crate::motion::is_motion_cover(p) {
                     continue;
                 }
                 // WebM бывает и просто музыкой — такие оставляем медиатеке.

@@ -28,6 +28,8 @@ import { initPad } from './pad.js';
 import { applyMiniSkin, leaveMiniSkin } from './miniskins.js';
 import { initTips } from './tips.js';
 import { initWeather } from './weather.js';
+import { initHoliday } from './newyear.js';
+import { initStage, placeStage } from './stage.js';
 
 // Перевод интерфейса включается до первой отрисовки.
 initI18n();
@@ -120,6 +122,7 @@ export function setMini(on) {
   invoke('set_mini', { mini: on }).catch(() => {});
   // 1.32: скин мини-плеера (окно по размеру устройства, прозрачное) или классический вид.
   if (on) applyMiniSkin(); else leaveMiniSkin();
+  placeStage();
   setTimeout(() => S.vl && S.vl.update(true), 300);
 }
 
@@ -203,6 +206,8 @@ export async function init() {
   initPad();
   initTips();
   initWeather();
+  initStage();
+  initHoliday();
   startTimeStyle();
   if (settings.scanOnStart && settings.folders.length) scan();
   else setTimeout(() => relinkDialog(false), 800);

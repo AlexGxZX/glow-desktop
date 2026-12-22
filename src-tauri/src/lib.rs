@@ -34,6 +34,7 @@ mod desktop;
 mod game;
 mod genius;
 mod lyrdb;
+mod motion;
 mod mpv;
 mod mxm;
 mod net;
@@ -540,7 +541,7 @@ fn scan_blocking(app: &AppHandle, folders: Vec<String>, excluded: Vec<String>) -
             .filter_entry(|e| !is_excluded(e.path(), &excl));
         for entry in walker.filter_map(|e| e.ok()) {
             if entry.file_type().is_file() {
-                if is_audio(entry.path()) {
+                if is_audio(entry.path()) && !motion::is_motion_cover(entry.path()) {
                     files.push(entry.into_path());
                 } else if ext_of(entry.path()).as_deref() == Some("cue") {
                     cues.push(entry.into_path());
@@ -1801,6 +1802,8 @@ pub fn run() {
             net::lyrics_translate,
             net::lyrics_candidates,
             audio::bpmkey::audio_bpmkey,
+            motion::motion_cover,
+            motion::pick_motion,
             video::video_scan,
             mpv::mpv_check,
             mpv::mpv_open,

@@ -78,6 +78,8 @@
         if (cmd === 'lastfm_scrobble' || cmd === 'listenbrainz_submit') { window.__glowScrobbled = (window.__glowScrobbled || 0) + args.items.length; return args.items.length; }
         if (cmd === 'read_tracks') return args.paths.flatMap((p) => /\.wav|\.flac|\.mp3/i.test(p) ? [{ ...tracks[0], path: p, title: 'Внешний трек', artist: 'Гость' }] : [{ ...tracks[0], path: p + '\\a.flac', title: 'Из папки', artist: 'Гость' }, { ...tracks[1], path: p + '\\b.flac', title: 'Из папки 2', artist: 'Гость' }]);
         if (cmd === 'list_lrc') return ['D:\\Lyrics\\Mira Vale - Night Drive.lrc'];
+        if (cmd === 'pick_motion') return sessionStorage.getItem('fakeMotion') || 'D:\\anim\\loop.webm';
+        if (cmd === 'motion_cover') return null;
         if (cmd === 'pick_folder') return 'D:\\Lyrics';
         if (cmd === 'save_file') { sessionStorage.setItem('savedSync', args.content); return true; }
         if (cmd === 'pick_file') return 'D:\\x.glowsync';

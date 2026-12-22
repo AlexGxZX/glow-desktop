@@ -28,6 +28,8 @@ import { hearingGroup } from './hearing.js';
 import { BKQ, BK, bkPending, scheduleBk, setBkProgress, stopBk } from './bpmkey.js';
 import { translateLyrics } from './player.js';
 import { styleMorph } from './morph.js';
+import { placeStage } from './stage.js';
+import { applyHoliday } from './newyear.js';
 import { WEATHER, applyWeather, fetchWeather, weatherText } from './weather.js';
 
 // ================= Настройки =================
@@ -138,7 +140,7 @@ export const range = (key, min, max, step, val, label) => `<input type="range" d
 
 // Вкладки настроек: какая группа где. Группы без записи попадают во «Вид».
 const SET_TABS = [
-  ['look', 'Вид', 'palette', ['Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свечение и анимации', 'Погода и сезон', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
+  ['look', 'Вид', 'palette', ['Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свет и материал', 'Свечение и анимации', 'Погода и сезон', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
   ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение', 'Защита слуха']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
   ['online', 'Онлайн', 'globe', ['Интернет', 'Прокси', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
@@ -234,8 +236,19 @@ export function renderSettings(c) {
       ${row('Толщина стекла', 'Сила размытия фона под панелями', range('glassBlur', 6, 60, 1, settings.glassBlur, settings.glassBlur + ' px'))}
       ${row('Прозрачность', 'Насколько стекло затемнено', range('glassAlpha', 0.04, 0.45, 0.01, settings.glassAlpha, Math.round(settings.glassAlpha * 100) + '%'))}
       ${row('Подкрасить цветом обложки', 'Стекло берёт оттенок играющего трека', tog('glassTint', settings.glassTint))}
-      ${row('Эффект линзы', 'Фон по краям стекла слегка искажается. Может нагружать слабые видеокарты', tog('glassLens', settings.glassLens))}
+      ${settings.realGlass === 'off' ? row('Эффект линзы', 'Фон по краям стекла слегка искажается. Может нагружать слабые видеокарты', tog('glassLens', settings.glassLens)) : ''}
     </div></div>` : ''}
+
+    <div class="set-group"><div class="heading">Свет и материал</div><div class="set-card">
+      ${row('Единый свет', 'Обложка светит на весь Glow: ближние кнопки и карточки ловят её цвет и отбрасывают тени', tog('unilight', settings.unilight !== false))}
+      ${settings.unilight !== false ? row('Яркость света', '', range('luxPower', 0.2, 1, 0.05, settings.luxPower, Math.round(settings.luxPower * 100) + '%')) : ''}
+      ${row('Настоящее стекло', 'Панели преломляют фон, край переливается радугой, блик идёт за мышью', sel('realGlass', { auto: 'Где подходит стилю', all: 'Во всех стилях', off: 'Выключено' }))}
+      ${row('Живая краска', 'Цвета обложки растекаются по фону, как чернила в воде. Бас толкает волны, мышь оставляет след', sel('ink', { all: 'Окно и экран плеера', now: 'Только экран плеера', off: 'Выключена' }))}
+      ${settings.ink !== 'off' ? row('Густота краски', '', range('inkPower', 0.2, 1, 0.05, settings.inkPower, Math.round(settings.inkPower * 100) + '%')) : ''}
+      ${row('Обложка из частиц', 'При смене трека обложка рассыпается и собирается в новую', tog('coverDust', settings.coverDust !== false))}
+      ${row('Анимированные обложки', 'Свой GIF или видео вместо картинки: правой кнопкой по треку или альбому → «Анимированная обложка»', tog('motionCovers', settings.motionCovers !== false))}
+      ${row('Праздники', 'Маленькие сюрпризы в особенные дни', tog('holiday', settings.holiday !== false))}
+    </div></div>
 
     <div class="set-group"><div class="heading">Свечение и анимации</div><div class="set-card">
       ${row('Сила свечения', 'Swiss и Liquid Glass не светятся', range('glow', 0, 1, 0.05, settings.glow, Math.round(settings.glow * 100) + '%'))}
@@ -521,6 +534,8 @@ export function afterSetting(key, rerender = true) {
   if (key === 'style' && styleMorph(async () => { await refreshTheme(); if (rerender && S.view.name === 'settings') render($('#content').scrollTop); })) return;
   if (key === 'weather') fetchWeather(true);
   if (key === 'weatherPower') applyWeather();
+  if (['unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'quality'].includes(key)) placeStage();
+  if (key === 'holiday' || key === 'animations') applyHoliday();
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
   if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'waveSeek'].includes(key)) { applyAudio(); prepareNext(); if (key === 'waveSeek') renderWave(); }
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }

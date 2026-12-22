@@ -74,6 +74,7 @@ export class Visuals {
     // Реакция на вокал (средние частоты): мягкое свечение и кольца от обложки.
     this.voice = 0;
     this.rings = [];
+    this.lux = false;
     this.ringStrength = 0.5;   // настройка «Сила колец на вокале», 0 — выключены
     this._lastRingAt = -Infinity;
     this.anchor = () => ({ x: this.w / 2, y: this.h / 2, r: 160 });
@@ -370,7 +371,7 @@ export class Visuals {
     if (this.mode !== 'gradient') {
       const r = a.r * (1.9 + this.pulse * 0.35 + level * 0.2 + this.voice * 0.15);
       const g = cx.createRadialGradient(a.x, a.y, a.r * 0.2, a.x, a.y, r);
-      const k = (this.mode === 'blur' ? 0.35 : 0.6) * glow;
+      const k = (this.mode === 'blur' ? 0.35 : 0.6) * glow * (this.lux ? 0.45 : 1); // 1.37: свет от обложки рисует lux.js
       g.addColorStop(0, rgba(acc, Math.min(0.85, k)));
       g.addColorStop(0.55, rgba(sec, k * 0.3));
       g.addColorStop(1, rgba(acc, 0));

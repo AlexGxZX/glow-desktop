@@ -3,6 +3,8 @@
 
 import { depthMap } from './depth.js';
 import { loadImg, makeGl, program, square, texture } from './glu.js';
+import { dustBusy } from './dust.js';
+import { motionShown } from './motion.js';
 import { S, curTrack, settings, vis } from './state.js';
 import { $, fileSrc } from './util.js';
 import { hexToRgb } from './theme.js';
@@ -92,7 +94,7 @@ export function liveFrame(fx, lv, dt) {
   const box = $('#now-cover');
   const t = curTrack();
   const url = t && t.cover ? fileSrc(t.cover) : '';
-  if (!url || !liveWanted()) { liveOff(); return; }
+  if (!url || !liveWanted() || dustBusy() || motionShown()) { liveOff(); return; }
   if ($('#now').classList.contains('morph')) return; // сначала обложка долетает, потом оживает
   if (!cv && !setup()) return;
   if (url !== key) { key = url; load(url); }

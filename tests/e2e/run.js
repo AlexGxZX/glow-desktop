@@ -83,7 +83,9 @@ async function page(init) {
   await pg.waitForSelector('.row', { timeout: 10000 });
   return pg;
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// На сборочной машине нет видеокарты: свет, краску и стекло (1.37) считает процессор, поэтому короткие паузы длиннее.
+const SLOW = process.env.CI ? 2.5 : 1;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms < 700 ? ms * SLOW : ms));
 const check = (ok, msg) => { if (!ok) throw new Error(msg); };
 
 async function scenario(name, fn, { init } = {}) {
@@ -294,6 +296,7 @@ await scenario('параметрический эквалайзер: перен�
   check((await pg.$eval('.peq-row[data-i="0"] [data-k="g"]', (e) => e.value)) === '4', 'усиление первой полосы не перенесено');
   check((await pg.$eval('.peq-row[data-i="9"] [data-k="t"]', (e) => e.value)) === 'high', 'последняя полоса не полка ВЧ');
   // Двойной щелчок по пустому месту графика — новая полоса.
+  await sleep(400); // окно доехало до места
   const box = await pg.$eval('#peq-cv', (c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
   await pg.mouse.dblclick(box.x + box.w * 0.62, box.y + box.h * 0.2);
   check((await rows()) === 11, 'двойной щелчок не добавил полосу');
@@ -589,6 +592,7 @@ await scenario('видео: раздел, экран, субтитры, A–B, �
   await sleep(500);
   await pg.keyboard.press('KeyA');
   check(await pg.evaluate(() => !document.querySelector('#vid-ab').classList.contains('hidden')), 'нет отрезка A–B');
+  await pg.mouse.move(600, 400); await pg.mouse.move(640, 420); // панель прячется, пока мышь стоит
   await pg.click('#vid-speed');
   await pg.click('#menu [data-m="2"]');
   await sleep(150);
@@ -894,8 +898,7 @@ await scenario('Design Lab: плеер ПК на живом экране и те
   await sleep(150);
   check(await pg.evaluate(() => document.body.style.getPropertyValue('--pl-cover')) === '60vh', 'размер обложки не меняется');
   await pg.click('#lab-dock [data-lb="TITLE"]');
-  await sleep(100);
-  check(await pg.evaluate(() => document.body.classList.contains('pl-hide-title')), 'блок не скрылся');
+  await pg.waitForFunction(() => document.body.classList.contains('pl-hide-title'), null, { timeout: 5000 });
   await pg.click('#lab-dock .lab-dock-foot [data-ld="close"]');
   await pg.keyboard.press('Escape');
   await sleep(300);
@@ -903,8 +906,7 @@ await scenario('Design Lab: плеер ПК на живом экране и те
   await sleep(150);
   check(await pg.isVisible('.lab-phone'), 'нет предпросмотра телефона');
   await pg.selectOption('#lab-form [data-lp="player.cs"]', 'CIRCLE');
-  await sleep(120);
-  check(/50%/.test(await pg.$eval('.lm-cov', (e) => e.style.borderRadius)), 'предпросмотр не обновился');
+  await pg.waitForFunction(() => /50%/.test(document.querySelector('.lm-cov').style.borderRadius), null, { timeout: 5000 });
   await pg.click('[data-lcmd="send"]');
   await sleep(200);
 });
@@ -1100,8 +1102,7 @@ await scenario('карточка для сторис: виды, размеры, 
     fs.writeFileSync(path.join(shots, `card-${look}-${size}.png`), Buffer.from((await pg.evaluate(() => document.querySelector('#npc').toDataURL('image/png'))).split(',')[1], 'base64'));
   }
   await pg.click('#npc-save');
-  await sleep(500);
-  check(await pg.evaluate(() => window.__glowImage && window.__glowImage.data.length > 10000), 'PNG не сохранён');
+  await pg.waitForFunction(() => window.__glowImage && window.__glowImage.data.length > 10000, null, { timeout: 8000 });
 });
 
 await scenario('защита слуха: статистика и настройки (1.35)', async (pg) => {
@@ -1232,6 +1233,116 @@ await scenario('кинотекст: у каждого стиля свой хар
   await sleep(200);
   const s = await pg.evaluate(async () => [(await import('./js/kinetic.js')).kinoOn(), (await import('./js/state.js')).S.nowOpen]);
   check(!s[0] && s[1], `Esc должен закрыть только кинотекст: ${s}`);
+});
+
+// ---------- 1.37 «Свет и материал» ----------
+
+await scenario('единый свет: кнопки ловят цвет обложки, выключатель гасит (1.37)', async (pg) => {
+  check(!(await pg.$('#lux')), 'свет горит без музыки');
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.waitForSelector('#playerbar > #lux', { state: 'attached', timeout: 5000 });
+  await sleep(1500);
+  const lit = await pg.evaluate(() => [...document.querySelectorAll('.lt')].map((e) => +e.style.getPropertyValue('--li')));
+  check(lit.length > 2 && Math.max(...lit) > 0.1, `никто не освещён: ${lit}`);
+  await pg.screenshot({ path: path.join(shots, 'light.png') });
+  await pg.keyboard.press('n');
+  await sleep(1200);
+  check(await pg.$('#now > #lux'), 'свет не перешёл на экран плеера');
+  await pg.keyboard.press('Escape');
+  await sleep(600);
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-toggle="unilight"]');
+  await sleep(300);
+  check(!(await pg.$('#lux')) && !(await pg.evaluate(() => document.body.classList.contains('lit'))), 'свет не выключился');
+});
+
+await scenario('настоящее стекло: где подходит стилю, везде, выключено (1.37)', async (pg) => {
+  const st = () => pg.evaluate(() => { const b = document.querySelector('#playerbar'); return { on: document.body.classList.contains('rglass'), lens: b.style.getPropertyValue('--lens'), bg: getComputedStyle(b).backdropFilter }; });
+  let s = await st();
+  check(s.on && /url\(/.test(s.lens) && /url\(/.test(s.bg), `у Aura нет стекла: ${JSON.stringify(s)}`);
+  await pg.mouse.move(640, 760);
+  await sleep(300);
+  check(+(await pg.evaluate(() => getComputedStyle(document.querySelector('#playerbar')).getPropertyValue('--gk'))) > 0.3, 'блик не пошёл за мышью');
+  const set = (k, v) => pg.evaluate(async ([a, b]) => { (await import('./js/state.js')).settings[a] = b; (await import('./js/settings.js')).afterSetting(a); }, [k, v]);
+  await set('style', 'paper'); await sleep(1500);
+  check(!(await st()).on, 'Paper должен остаться бумагой');
+  await set('realGlass', 'all'); await sleep(200);
+  check((await st()).on, '«Во всех стилях» не включилось');
+  await set('realGlass', 'off'); await sleep(200);
+  s = await st();
+  check(!s.on && !/url\(/.test(s.bg), 'стекло не выключилось');
+});
+
+await scenario('живая краска: в окне, на экране плеера, выключается (1.37)', async (pg) => {
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.waitForSelector('#ink', { state: 'attached', timeout: 5000 });
+  await pg.keyboard.press('n');
+  await sleep(1500);
+  check(await pg.$('#now > #ink'), 'краска не на экране плеера');
+  const set = (v) => pg.evaluate(async (b) => { (await import('./js/state.js')).settings.ink = b; (await import('./js/settings.js')).afterSetting('ink'); }, v);
+  await set('off'); await sleep(200);
+  check(!(await pg.$('#ink')), 'краска не выключилась');
+  await set('now'); await sleep(200);
+  check(await pg.$('#now > #ink'), '«Только экран плеера» не работает');
+  await pg.keyboard.press('Escape'); await sleep(700);
+  check(!(await pg.$('#ink')), 'краска осталась в окне');
+});
+
+await scenario('обложка из частиц: рассыпается и собирается, следов не остаётся (1.37)', async (pg) => {
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.keyboard.press('n');
+  await sleep(1300);
+  await pg.evaluate(async () => { const { playTracks } = await import('./js/player.js'), { S } = await import('./js/state.js'); playTracks(S.tracks.filter((t) => t.album === 'Prism'), 0); });
+  await pg.waitForSelector('.cv-dust', { state: 'attached', timeout: 5000 });
+  await pg.waitForFunction(() => !document.querySelector('.cv-dust') && !document.querySelector('.cv-wait'), null, { timeout: 12000 });
+  await sleep(300);
+  const n = await pg.evaluate(() => { const im = [...document.querySelectorAll('#now-cover > img')]; return { n: im.length, vis: im.every((i) => getComputedStyle(i).visibility === 'visible' && +getComputedStyle(i).opacity > 0.9) }; });
+  check(n.n === 1 && n.vis, `обложка после полёта: ${JSON.stringify(n)}`);
+});
+
+await scenario('анимированная обложка: треку, альбому и обратно (1.37)', async (pg) => {
+  const row = '.row[data-i="0"]';
+  await pg.dblclick(row);
+  await pg.click(row, { button: 'right' });
+  await pg.hover('#menu .submenu:has([data-m="mo-track"])');
+  await pg.click('[data-m="mo-track"]');
+  await pg.waitForSelector('#pb-cover > .cv-motion.ready video', { state: 'attached', timeout: 8000 });
+  await pg.keyboard.press('n');
+  await sleep(1500);
+  check(await pg.$('#now-cover > .cv-motion.ready'), 'анимация не перешла на экран плеера');
+  await pg.screenshot({ path: path.join(shots, 'motion.png') });
+  // Цикл: у ролика 6 секунд, после конца играет второй плеер.
+  const t0 = await pg.evaluate(async () => { const { M } = { M: (await import('./js/motion.js')).motionState() }; const v = M.el.querySelector('video'); v.currentTime = v.duration - 0.5; return v.duration; });
+  await sleep(1500);
+  check(await pg.evaluate(() => [...document.querySelectorAll('.cv-motion video')].some((v) => !v.paused && v.currentTime < 3)), `цикл оборвался (${t0} с)`);
+  await pg.keyboard.press('Escape'); await sleep(700);
+  await pg.click(row, { button: 'right' });
+  await pg.hover('#menu .submenu:has([data-m="mo-off"])');
+  await pg.click('[data-m="mo-off"]');
+  await sleep(300);
+  check(!(await pg.$('.cv-motion')), 'анимация не убралась');
+  await pg.click('#sidebar [data-view="albums"]');
+  await pg.click('[data-go="album"]', { button: 'right' });
+  await pg.hover('#menu .submenu:has([data-m="mo-album"])');
+  await pg.click('[data-m="mo-album"]');
+  await sleep(200);
+  check(await pg.evaluate(async () => Object.keys((await import('./js/state.js')).meta.motion).some((k) => k.startsWith('al:'))), 'альбом не запомнил обложку');
+});
+
+await scenario('сюрприз к празднику появляется в свои дни (1.37)', async (pg) => {
+  const days = await pg.evaluate(async () => {
+    const m = await import('./js/newyear.js'), { settings } = await import('./js/state.js'), D = window.Date, out = [];
+    for (const iso of ['2026-12-25T12:00:00', '2026-07-01T12:00:00']) {
+      const at = new D(iso).getTime();
+      window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(at); } static now() { return at; } };
+      m.applyHoliday(); out.push(!!(document.querySelector('#ny') || {}).offsetWidth);
+    }
+    window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super('2026-12-25T12:00:00'); } };
+    settings.holiday = false; m.applyHoliday(); out.push(!!(document.querySelector('#ny') || {}).offsetWidth);
+    window.Date = D;
+    return out;
+  });
+  check(days.join() === 'true,false,false', `гирлянда: ${days}`);
 });
 
 await browser.close();

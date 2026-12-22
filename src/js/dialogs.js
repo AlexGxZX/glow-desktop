@@ -10,10 +10,21 @@ import { $, $$, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast, tracksWord } fro
 import { go, render } from './views.js';
 import { openCard } from './npcard.js';
 import { clipFor, openClip } from './video.js';
+import { dropMotion, motionOf, pickMotion } from './motion.js';
 import { pickOnlineCover } from './online.js';
 import { ymFind, ymSignedIn, ymTrackMenuCmd, ymTrackMenuItems } from './yandex.js';
 
 // ================= Меню =================
+
+/** Подменю «Анимированная обложка» (1.37): для трека t или для всего альбома. */
+export const motionMenu = (t, albumOnly) => `<div class="submenu"><button class="mi">${I.clip}<span class="grow">Анимированная обложка</span>${I.right}</button>
+      <div class="menu">${albumOnly ? '' : `<button class="mi" data-m="mo-track">${I.plus}Выбрать для трека…</button>`}
+      ${t._album ? `<button class="mi" data-m="mo-album">${I.album}Выбрать для альбома…</button>` : ''}
+      ${motionOf(t) ? `<div class="mi-sep"></div><button class="mi" data-m="mo-off">${I.trash}Вернуть обычную</button>` : ''}</div></div>`;
+export function motionCmd(cmd, t) {
+  if (cmd === 'mo-off') dropMotion(t);
+  else pickMotion(t, cmd === 'mo-album');
+}
 
 export let menuHandler = null;
 export function showMenu(html, x, y, handler) {
@@ -57,7 +68,7 @@ export function trackMenu(e, t, ctx = {}) {
     ${t.ym ? ymTrackMenuItems(t) : `${t._album ? `<button class="mi" data-m="album">${I.album}Перейти к альбому</button>` : ''}
     <button class="mi" data-m="artist">${I.artist}Перейти к исполнителю</button>
     ${settings.ymOn && ymSignedIn() ? `<button class="mi" data-m="ym-find">${I.ymwave}Найти в Яндекс Музыке</button>` : ''}`}
-    ${t.ym ? '' : `<button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>`}
+    ${t.ym ? '' : `<button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>${t.missing ? '' : motionMenu(t)}`}
     <button class="mi" data-m="lyrics">${I.lyrics}Текст песни…</button>
     ${t.missing ? '' : `<button class="mi" data-m="card">${I.postcard}Карточка для сторис…</button>`}
     ${clipFor(t) ? `<button class="mi" data-m="clip">${I.clip}Смотреть клип</button>` : ''}
@@ -81,6 +92,7 @@ export function trackMenu(e, t, ctx = {}) {
     else if (cmd === 'artist') go('artist', t.artist || UNKNOWN_ARTIST);
     else if (cmd === 'lyrics') lyricsEditor(t);
     else if (cmd === 'card') openCard(t);
+    else if (cmd.startsWith('mo-')) motionCmd(cmd, t);
     else if (cmd === 'tags') tagEditor([t]);
     else if (cmd === 'info') fileInfo(t);
     else if (cmd === 'reveal') invoke('reveal', { path: t.path });
