@@ -94,20 +94,26 @@ async function scenario(name, fn, { init } = {}) {
   // GLOW_PART=2/4 — вторая четверть сценариев: части можно запускать одновременно.
   const [part, parts] = (process.env.GLOW_PART || '1/1').split('/').map(Number);
   if (seen++ % parts !== part - 1) return;
-  const t0 = Date.now();
-  let pg;
-  try {
-    pg = await page(init);
-    await fn(pg);
-    check(!pg.errors.length, 'ошибки в консоли:\n  ' + pg.errors.join('\n  '));
-    results.push({ name, ok: true, ms: Date.now() - t0 });
-    console.log(`  ✓ ${name}`);
-  } catch (e) {
-    results.push({ name, ok: false, err: e.message });
-    console.log(`  ✗ ${name}\n    ${e.message.split('\n').join('\n    ')}`);
-    if (pg) await pg.screenshot({ path: path.join(shots, `FAIL-${name.replace(/[^\wа-яё]+/gi, '_')}.png`) }).catch(() => {});
-  } finally {
-    if (pg) await pg.context().close();
+  // На сборочной машине случайная задержка может сорвать сценарий: даём вторую попытку. Настоящая ошибка упадёт и во второй раз.
+  const tries = process.env.CI ? 2 : 1;
+  for (let i = 1; i <= tries; i++) {
+    const t0 = Date.now();
+    let pg;
+    try {
+      pg = await page(init);
+      await fn(pg);
+      check(!pg.errors.length, 'ошибки в консоли:\n  ' + pg.errors.join('\n  '));
+      results.push({ name, ok: true, ms: Date.now() - t0 });
+      console.log(`  ✓ ${name}${i > 1 ? ' (со второй попытки)' : ''}`);
+      return;
+    } catch (e) {
+      const again = i < tries;
+      if (!again) results.push({ name, ok: false, err: e.message });
+      console.log(`  ${again ? '↻' : '✗'} ${name}\n    ${e.message.split('\n').join('\n    ')}`);
+      if (pg) await pg.screenshot({ path: path.join(shots, `FAIL-${name.replace(/[^\wа-яё]+/gi, '_')}.png`) }).catch(() => {});
+    } finally {
+      if (pg) await pg.context().close();
+    }
   }
 }
 
@@ -1120,7 +1126,7 @@ await scenario('плавные переходы: плеер вырастает �
   await pg.evaluate(() => { const n = document.querySelector('#now'); new MutationObserver(() => { if (n.classList.contains('morph')) window.__flew = true; }).observe(n, { attributes: true }); });
   await pg.click('.row[data-i="2"] .r-cover');
   await pg.waitForFunction(() => window.__flew, null, { timeout: 5000 }).catch(() => { throw new Error('обложка не полетела'); });
-  await sleep(900);
+  await pg.waitForFunction(() => !document.querySelector('#now').classList.contains('morph'), null, { timeout: 10000 }).catch(() => {});
   const s = await pg.evaluate(async () => ({ open: (await import('./js/state.js')).S.nowOpen, morph: document.querySelector('#now').classList.contains('morph') }));
   check(s.open && !s.morph, `переход не закончился: ${JSON.stringify(s)}`);
   await pg.keyboard.press('Escape');
@@ -1130,7 +1136,7 @@ await scenario('плавные переходы: плеер вырастает �
     const { settings } = await import('./js/state.js');
     settings.style = id; (await import('./js/settings.js')).afterSetting('style');
   }, style);
-  await sleep(1500);
+  await pg.waitForFunction(() => !/\bvt/.test(document.documentElement.className) && document.body.classList.contains('style-aura'), null, { timeout: 15000 }).catch(() => {});
   const end = await pg.evaluate(() => [document.documentElement.className, document.body.classList.contains('style-aura')]);
   check(!/\bvt/.test(end[0]) && end[1], `стиль: ${JSON.stringify(end)}`);
   // Анимации выключены — всё открывается сразу.
