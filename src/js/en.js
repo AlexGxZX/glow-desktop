@@ -691,6 +691,8 @@ export const EN = {
  "Тексты песен из интернета": "Lyrics from the internet",
  "Если у трека нет своего текста, Glow найдёт его в открытых базах и сохранит у себя — дальше он работает без сети. Синхронный текст важнее обычного": "If a track has no lyrics of its own, Glow finds them in open databases and keeps a copy — after that they work offline. Synced lyrics win over plain ones",
  "Открытая база синхронных текстов": "Open database of synced lyrics",
+ "Открытая база синхронных текстов. У части песен время есть у каждого слова": "An open database of synced lyrics. Some songs have timing for every word",
+ "Большой китайский каталог: там есть русские и узбекские песни, которых нет в LRCLIB": "A large Chinese catalog with Russian and Uzbek songs that LRCLIB lacks",
  "Много синхронных текстов, в том числе русских и азиатских песен": "Lots of synced lyrics, including Russian and Asian songs",
  "Обычный текст без времени строк — если синхронного нигде нет": "Plain lyrics without line timing — used when no synced lyrics are found",
  "Обложки из интернета": "Covers from the internet",

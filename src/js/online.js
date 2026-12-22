@@ -1,4 +1,4 @@
-// Glow для ПК — онлайн-функции: тексты (LRCLIB, NetEase, Genius, lyrics.ovh), поиск обложек, Last.fm, ListenBrainz, Discord.
+// Glow для ПК — онлайн-функции: тексты (LRCLIB, BiniLyrics, KuGou, NetEase, Genius, lyrics.ovh), поиск обложек, Last.fm, ListenBrainz, Discord.
 // Всё необязательное. Без интернета Glow работает как обычно: найденное хранится у себя,
 // прослушивания копятся в очереди и уходят, когда связь появится.
 
@@ -97,7 +97,7 @@ export function lyricsSearchDialog(t, onPick) {
 }
 
 /** Список включённых источников текстов, по порядку опроса. */
-export const lyricsSources = () => [['lrclib', 'lyrLrclib'], ['yandex', 'lyrYandex'], ['musixmatch', 'lyrMxm'], ['netease', 'lyrNetease'], ['genius', 'lyrGenius'], ['ovh', 'lyrOvh']]
+export const lyricsSources = () => [['lrclib', 'lyrLrclib'], ['yandex', 'lyrYandex'], ['musixmatch', 'lyrMxm'], ['bini', 'lyrBini'], ['kugou', 'lyrKugou'], ['netease', 'lyrNetease'], ['genius', 'lyrGenius'], ['ovh', 'lyrOvh']]
   .filter(([id, k]) => settings[k] !== false && (id !== 'yandex' || settings.ymOn)).map(([id]) => id);
 
 /** Текст из открытых баз для трека, у которого нет своего. force — искать заново, мимо кэша. */

@@ -249,14 +249,14 @@ pub async fn lyrics_translate(
     Ok(t)
 }
 
-// =============== Тексты: LRCLIB, NetEase, Genius, lyrics.ovh ===============
+// =============== Тексты: LRCLIB, BiniLyrics, KuGou, NetEase, Genius, lyrics.ovh ===============
 
 #[derive(Serialize)]
 pub struct OnlineLyrics {
     text: String,
     synced: bool,
     cached: bool,
-    /// Откуда текст: LRCLIB, NetEase, Genius, lyrics.ovh.
+    /// Откуда текст: LRCLIB, BiniLyrics, KuGou, NetEase, Genius, lyrics.ovh.
     source: String,
     /// Текст не нашёлся: что ответил каждый источник (1.35).
     tried: Vec<Tried>,
@@ -317,7 +317,7 @@ fn short_error(e: &str) -> String {
 }
 
 /// Текст без меток времени: для версии песни другой длины синхронизация не подходит.
-fn strip_times(text: &str) -> String {
+pub(crate) fn strip_times(text: &str) -> String {
     text.lines()
         .map(|line| {
             let mut out = String::new();
@@ -523,7 +523,7 @@ fn lrclib_find(
 }
 
 /// Версия поиска в отметке «не найдено».
-const MISS_VER: &[u8] = b"3";
+const MISS_VER: &[u8] = b"4";
 
 /// 1.34: варианты запроса. Сначала как в тегах, потом очищенный: без номера трека в начале,
 /// без «(Remastered 2011)», «- Live», «feat. …», только первый исполнитель. Если исполнителя
@@ -617,7 +617,53 @@ pub fn query_variants(artist: &str, title: &str) -> Vec<(String, String)> {
     v
 }
 
-/// Обходит источники по порядку: сначала ищем синхронный текст везде, потом обычный.
+type Found = Result<Option<(String, bool)>, String>;
+
+/// Запрос к одному источнику. None — источник выключен или незнаком.
+fn ask_source(
+    source: &str,
+    artist: &str,
+    title: &str,
+    album: &str,
+    duration: f64,
+    ym_id: Option<&str>,
+) -> Option<(Found, &'static str)> {
+    use crate::lyrdb;
+    Some(match source {
+        "lrclib" => (lrclib_find(artist, title, album, duration), "LRCLIB"),
+        "yandex" if crate::yandex::signed_in() => {
+            (crate::yandex::lyrics_find(artist, title, duration, ym_id), "Яндекс Музыка")
+        }
+        "musixmatch" => (crate::mxm::find(artist, title, duration), "Musixmatch"),
+        "bini" => (lyrdb::best(lyrdb::bini(artist, title, duration, 1)), "BiniLyrics"),
+        "kugou" => (lyrdb::best(lyrdb::kugou(artist, title, duration, 1)), "KuGou"),
+        "netease" => (netease_find(artist, title, duration), "NetEase"),
+        "genius" => (crate::genius::find(artist, title), "Genius"),
+        "ovh" => (ovh_find(artist, title), "lyrics.ovh"),
+        _ => return None,
+    })
+}
+
+/// Genius и lyrics.ovh дают только обычный текст.
+fn plain_only(source: &str) -> bool {
+    source == "genius" || source == "ovh"
+}
+
+/// Очерёдность запросов (1.35.1): первый источник один — чаще всего текст уже у него; остальные
+/// базы синхронных текстов все сразу, чтобы поиск не тянулся; потом по одному те, где текст обычный.
+fn source_waves(sources: &[String]) -> Vec<Vec<String>> {
+    let (plain, timed): (Vec<String>, Vec<String>) =
+        sources.iter().cloned().partition(|s| plain_only(s));
+    let mut waves: Vec<Vec<String>> = Vec::new();
+    let mut timed = timed.into_iter();
+    waves.extend(timed.next().map(|s| vec![s]));
+    waves.push(timed.collect());
+    waves.extend(plain.into_iter().map(|s| vec![s]));
+    waves.retain(|w| !w.is_empty());
+    waves
+}
+
+/// Обходит источники: сначала ищем синхронный текст везде, потом обычный.
 /// Сбой одного источника не мешает спросить остальные. Err — что ответил каждый.
 fn find_lyrics(
     sources: &[String],
@@ -628,56 +674,53 @@ fn find_lyrics(
     ym_id: Option<&str>,
 ) -> Result<(String, bool, String), Vec<Tried>> {
     let mut tried: Vec<Tried> = Vec::new();
-    let mut failed: Vec<&String> = Vec::new();
+    let mut failed: Vec<String> = Vec::new();
     let mut plain: Option<(String, bool, String)> = None;
-    let variants = query_variants(artist, title);
-    for (vi, (artist, title)) in variants.iter().enumerate() {
+    let waves = source_waves(sources);
+    for (vi, (artist, title)) in query_variants(artist, title).into_iter().enumerate() {
         // Альбом мешает очищенному запросу (у ремастера свой альбом).
         let album = if vi == 0 { album } else { "" };
-        for s in sources {
-            // Источник уже не ответил — не ждём его ещё раз на каждом варианте запроса.
-            if failed.contains(&s) {
-                continue;
+        let ym_id = if vi == 0 { ym_id } else { None };
+        for wave in &waves {
+            let mut asked = Vec::new();
+            for s in wave {
+                // Источник уже не ответил — не ждём его ещё раз на каждом варианте запроса.
+                // Обычный текст уже есть — базы обычных текстов спрашивать незачем.
+                if failed.contains(s) || (plain.is_some() && plain_only(s)) {
+                    continue;
+                }
+                let (id, artist, title, album) =
+                    (s.clone(), artist.clone(), title.clone(), album.to_string());
+                let ym = ym_id.map(String::from);
+                asked.push((
+                    s,
+                    std::thread::spawn(move || {
+                        ask_source(&id, &artist, &title, &album, duration, ym.as_deref())
+                    }),
+                ));
             }
-            // Genius и lyrics.ovh дают только обычный текст: если он уже есть, спрашивать незачем.
-            if plain.is_some() && (s == "genius" || s == "ovh") {
-                continue;
-            }
-            let (r, name) = match s.as_str() {
-                "lrclib" => (lrclib_find(artist, title, album, duration), "LRCLIB"),
-                "yandex" if crate::yandex::signed_in() => (
-                    crate::yandex::lyrics_find(
-                        artist,
-                        title,
-                        duration,
-                        if vi == 0 { ym_id } else { None },
-                    ),
-                    "Яндекс Музыка",
-                ),
-                "musixmatch" => (crate::mxm::find(artist, title, duration), "Musixmatch"),
-                "netease" => (netease_find(artist, title, duration), "NetEase"),
-                "genius" => (crate::genius::find(artist, title), "Genius"),
-                "ovh" => (ovh_find(artist, title), "lyrics.ovh"),
-                _ => continue,
-            };
-            let error = match r {
-                Ok(Some((text, true))) => return Ok((text, true, name.into())),
-                Ok(Some((text, false))) => {
-                    if plain.is_none() {
-                        plain = Some((text, false, name.into()));
+            // Ответы разбираем по порядку источников. Нашли синхронный — остальных не ждём.
+            for (s, h) in asked {
+                let Ok(Some((r, name))) = h.join() else { continue };
+                let error = match r {
+                    Ok(Some((text, true))) => return Ok((text, true, name.into())),
+                    Ok(Some((text, false))) => {
+                        if plain.is_none() {
+                            plain = Some((text, false, name.into()));
+                        }
+                        String::new()
                     }
-                    String::new()
+                    Ok(None) => String::new(),
+                    Err(e) => {
+                        failed.push(s.clone());
+                        short_error(&e)
+                    }
+                };
+                match tried.iter_mut().find(|t| t.source == name) {
+                    Some(t) if t.error.is_empty() => t.error = error,
+                    Some(_) => {}
+                    None => tried.push(Tried { source: name.into(), error }),
                 }
-                Ok(None) => String::new(),
-                Err(e) => {
-                    failed.push(s);
-                    short_error(&e)
-                }
-            };
-            match tried.iter_mut().find(|t| t.source == name) {
-                Some(t) if t.error.is_empty() => t.error = error,
-                Some(_) => {}
-                None => tried.push(Tried { source: name.into(), error }),
             }
         }
     }
@@ -728,6 +771,19 @@ pub async fn lyrics_candidates(
 ) -> Result<Vec<LyricsCandidate>, String> {
     blocking(move || {
         let mut out = Vec::new();
+        // KuGou и BiniLyrics спрашиваем одновременно с остальными (1.35.1).
+        let extra: Vec<_> = [("bini", "BiniLyrics"), ("kugou", "KuGou")]
+            .into_iter()
+            .filter(|(id, _)| sources.iter().any(|s| s == id))
+            .map(|(id, name)| {
+                let (a, t) = (artist.clone(), title.clone());
+                let ask = std::thread::spawn(move || match id {
+                    "bini" => crate::lyrdb::bini(&a, &t, duration, 3),
+                    _ => crate::lyrdb::kugou(&a, &t, duration, 3),
+                });
+                (name, ask)
+            })
+            .collect();
         if sources.iter().any(|s| s == "lrclib") {
             out.extend(lrclib_candidates(&artist, &title));
         }
@@ -790,6 +846,18 @@ pub async fn lyrics_candidates(
                     duration: 0.0,
                     synced,
                     text,
+                });
+            }
+        }
+        for (name, ask) in extra {
+            for h in ask.join().ok().and_then(Result::ok).unwrap_or_default() {
+                out.push(LyricsCandidate {
+                    source: name.into(),
+                    artist: h.artist,
+                    title: h.title,
+                    duration: h.duration,
+                    synced: h.synced,
+                    text: h.text,
                 });
             }
         }
@@ -1667,13 +1735,24 @@ mod tests {
         assert_eq!(miss_ttl(&[t("LRCLIB", ""), t("lyrics.ovh", "x")]), 7 * 86400);
         assert_eq!(miss_ttl(&[t("LRCLIB", ""), t("Musixmatch", "x")]), 3600);
         assert_eq!(parse_miss(b""), None);
-        assert_eq!(parse_miss(b"2"), None); // отметка 1.34.1
+        assert_eq!(parse_miss(b"3[]"), None); // отметка 1.35.0
         let mut m = MISS_VER.to_vec();
         m.extend(serde_json::to_vec(&vec![t("LRCLIB", "e")]).unwrap());
         assert_eq!(parse_miss(&m), Some(vec![t("LRCLIB", "e")]));
         assert!(short_error("https://lrclib.net/api/get?x=1: status code 503").ends_with(" 503"));
         assert!(!short_error("https://lrclib.net/api: Dns Failed").contains("lrclib"));
         assert_eq!(strip_times("[00:01.00]Раз <00:01.50>два\n[00:02.00]"), "Раз два");
+    }
+
+    #[test]
+    fn lyrics_waves() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            source_waves(&v(&["lrclib", "bini", "kugou", "genius", "ovh"])),
+            [v(&["lrclib"]), v(&["bini", "kugou"]), v(&["genius"]), v(&["ovh"])]
+        );
+        assert_eq!(source_waves(&v(&["genius"])), [v(&["genius"])]);
+        assert!(source_waves(&[]).is_empty());
     }
 
     #[test]

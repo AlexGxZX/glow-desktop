@@ -997,6 +997,19 @@ await scenario('тексты: видно, что ответил каждый и�
   await pg.screenshot({ path: path.join(shots, 'lyrics-tried.png') });
 }, { init: "sessionStorage.setItem('lyrTried', '1')" });
 
+await scenario('тексты: новые базы включены и отключаются (1.35.1)', async (pg) => {
+  await pg.click('#sidebar [data-view="settings"]');
+  await sleep(200);
+  await pg.click('[data-settab="online"]');
+  await sleep(200);
+  const card = await pg.textContent('#content');
+  check(card.includes('BiniLyrics') && card.includes('KuGou'), 'в настройках нет новых баз');
+  await pg.click('[data-toggle="lyrKugou"]');
+  await sleep(150);
+  const saved = await pg.evaluate(async () => { const m = await import('/js/online.js'); return m.lyricsSources(); });
+  check(saved.includes('bini') && !saved.includes('kugou'), `источники: ${saved}`);
+});
+
 await scenario('подключения: пульт и общая очередь (1.35)', async (pg) => {
   await pg.dblclick('.row[data-i="1"]');
   await sleep(300);

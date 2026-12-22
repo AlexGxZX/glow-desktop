@@ -305,7 +305,7 @@ fn denied_text(st: u64, hint: &str) -> String {
 }
 
 /// Исполнитель тот же. Разные алфавиты («Кино» и «Kino») сравнить нельзя — верим названию.
-fn same_artist(theirs: &str, ours: &str) -> bool {
+pub(crate) fn same_artist(theirs: &str, ours: &str) -> bool {
     let latin = |s: &str| s.chars().any(|c| c.is_ascii_alphabetic());
     ours.trim().is_empty()
         || theirs.is_empty()

@@ -28,7 +28,7 @@ export const DEFAULTS = {
   contrast: 'standard', md3Dynamic: false, md3Seed: '#6750a4', appIcon: 'glow',
   md3Variant: 'tonal', md3Mode: 'dark', glassBlur: 30, glassAlpha: 0.14, glassTint: false, glassLens: false,
   crossfade: 0, lyricsFolder: '', rgAuto: true, closeToTray: false, globalHotkeys: true, mediaKeys: false, hotkeys: {}, gameOverlay: 'games', gameOverlayPos: 'tr', gameSmtc: true, pad: true, padMod: 'View', watchFolders: true, autoUpdate: true, lang: 'auto', scene: 'auto',
-  offline: false, onlineLyrics: true, lyrLrclib: true, lyrNetease: true, lyrOvh: true, lyrGenius: true, lyrYandex: true, lyrMxm: true, lfmSession: '', lfmUser: '', lbToken: '', lbUser: '', discord: false, discordCover: true,
+  offline: false, onlineLyrics: true, lyrLrclib: true, lyrNetease: true, lyrOvh: true, lyrGenius: true, lyrYandex: true, lyrMxm: true, lyrBini: true, lyrKugou: true, lfmSession: '', lfmUser: '', lbToken: '', lbUser: '', discord: false, discordCover: true,
   backdrop: 'glow', coverMotion: 'beat', particles: true, partPreset: 'style', quality: 'medium', visualProfiles: [], karaoke: true, todOn: false, todFrom: 22, todTo: 7, todStyle: 'aura', partCount: 1, beatSens: 0.3, coverStrength: 0.5, ringStrength: 0.5, nowBg: 'cover', beatDelay: 0, nowSide: 'lyrics',
   audioCore: 'rust', audioDevice: '', trimSilence: true,
   mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true,

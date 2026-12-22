@@ -33,6 +33,7 @@ mod cue;
 mod desktop;
 mod game;
 mod genius;
+mod lyrdb;
 mod mpv;
 mod mxm;
 mod net;

@@ -299,6 +299,8 @@ export function renderSettings(c) {
       ${settings.onlineLyrics ? `${row('LRCLIB', 'Открытая база синхронных текстов', tog('lyrLrclib', settings.lyrLrclib !== false))}
       ${settings.ymOn ? row('Яндекс Музыка', 'Синхронные тексты из каталога Яндекса для любых треков, в том числе русских. Нужен вход в Яндекс Музыку', tog('lyrYandex', settings.lyrYandex !== false)) : ''}
       ${row('Musixmatch', `Самая большая база синхронных текстов. Доступ неофициальный: иногда просит капчу и может перестать работать<span id="mxm-st" data-noi18n></span>${mxmLater()}`, `<span style="display:flex;gap:8px;align-items:center"><button class="btn" data-cmd="mxm-check" id="mxm-check" style="display:none">Проверить сейчас</button>${tog('lyrMxm', settings.lyrMxm !== false)}</span>`)}
+      ${row('BiniLyrics', 'Открытая база синхронных текстов. У части песен время есть у каждого слова', tog('lyrBini', settings.lyrBini !== false))}
+      ${row('KuGou', 'Большой китайский каталог: там есть русские и узбекские песни, которых нет в LRCLIB', tog('lyrKugou', settings.lyrKugou !== false))}
       ${row('NetEase', 'Много синхронных текстов, в том числе русских и азиатских песен', tog('lyrNetease', settings.lyrNetease !== false))}
       ${row('Genius', 'Огромная база обычных текстов без времени строк, в том числе русских и рэпа. Спрашивается, если синхронного текста нигде нет', tog('lyrGenius', settings.lyrGenius !== false))}
       ${row('lyrics.ovh', 'Обычный текст без времени строк — если синхронного нигде нет', tog('lyrOvh', settings.lyrOvh !== false))}` : ''}
