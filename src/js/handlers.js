@@ -401,7 +401,7 @@ export async function onContentClick(e) {
       }
       case 'rm-excl': settings.excluded.splice(+cmdEl.dataset.i, 1); saveSettings(); render($('#content').scrollTop); scan(); break;
       case 'open-eq': openEq(); break;
-      case 'kar-model': case 'kar-clear': karaokeCmd(cmd); break;
+      case 'kar-model': case 'kar-clear': case 'kar-gpu': karaokeCmd(cmd); break;
       case 'backup-save':
         flushNow();
         try { await (window.__glowFlush && window.__glowFlush()); if (await invoke('backup_save')) toast('Резервная копия сохранена'); } catch (e2) { toast(`Не удалось сохранить: ${e2}`); }

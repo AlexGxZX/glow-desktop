@@ -139,6 +139,8 @@ function stateText() {
   if (p && p.total && p.done >= p.total) return 'Голос отделён';
   if (!p || p.loading || !p.total) return 'Готовлю нейросеть…';
   const n = pct(p.done, p.total);
+  // Видеокарта выбрана, но отказала: причина — в настройках.
+  if (!p.gpu && K.st && K.st.gpu_err && settings.karCompute !== 'cpu') return `Отделяю голос: ${n}% · видеокарта отказала, считает процессор. Причина — в настройках`;
   if (!p.gpu && p.speed && p.speed < 1.1) return `Отделяю голос: ${n}% · процессор не успевает за песней, пока голос приглушён`;
   return p.gpu ? `Отделяю голос: ${n}% · видеокарта` : `Отделяю голос: ${n}% · процессор`;
 }
@@ -252,7 +254,7 @@ export function karaokeGroup() {
   setTimeout(status, 0);
   return `<div class="set-group"><div class="heading">Караоке</div><div class="set-card">
       ${row('Модель для отделения голоса', '<span id="kar-model">Kim Mel-Band RoFormer</span>', '<button class="btn" data-cmd="kar-model" id="kar-model-b" style="display:none"></button>')}
-      ${row('Чем считать', '<span id="kar-gpu">Видеокарта справляется в разы быстрее. Подходит любая с DirectX 12</span>', sel('karCompute', { auto: 'Видеокарта', cpu: 'Процессор' }))}
+      ${row('Чем считать', '<span id="kar-gpu">Видеокарта справляется в разы быстрее. Подходит любая с DirectX 12</span>', `<button class="btn" data-cmd="kar-gpu" id="kar-gpu-b" style="display:none">Попробовать снова</button>${sel('karCompute', { auto: 'Видеокарта', cpu: 'Процессор' })}`)}
       ${row('Готовые голоса', '<span id="kar-cache">Отделённый голос хранится на диске, чтобы не считать второй раз</span>', `${sel('karCacheGb', { 2: 'до 2 ГБ', 5: 'до 5 ГБ', 10: 'до 10 ГБ', 30: 'до 30 ГБ', 100: 'до 100 ГБ' })}<button class="btn" data-cmd="kar-clear">${I.trash}Очистить</button>`)}
       <div class="folder-row muted caption">Kim Mel-Band RoFormer — модель Kimberley Jensen, лицензия MIT. Считает ONNX Runtime от Microsoft</div>
     </div></div>`;
@@ -264,11 +266,20 @@ function fillSettings() {
   const b = $('#kar-model-b');
   b.style.display = '';
   if (K.dl) { put(m, dlText()); put(b, 'Отменить'); } else if (s.have) { put(m, `Скачана, ${s.mb} МБ`); put(b, 'Удалить'); } else { put(m, `Не скачана, ${s.mb} МБ`); put(b, 'Скачать'); }
-  if (s.gpu_bad && settings.karCompute !== 'cpu') put($('#kar-gpu'), 'Видеокарта не справилась: до перезапуска Glow считает процессор');
+  const bad = settings.karCompute !== 'cpu' && s.gpu_err;
+  put($('#kar-gpu'), bad ? `Видеокарта не справилась, пока считает процессор. Причина: ${s.gpu_err}` : 'Видеокарта справляется в разы быстрее. Подходит любая с DirectX 12');
+  $('#kar-gpu-b').style.display = bad ? '' : 'none';
   put($('#kar-cache'), s.cached ? `Песен: ${s.cached}, занято ${s.cache_mb} МБ` : 'Отделённый голос хранится на диске, чтобы не считать второй раз');
 }
 
 export async function karaokeCmd(cmd) {
+  if (cmd === 'kar-gpu') {
+    await invoke('karaoke_gpu_retry').catch((e) => toast(String(e)));
+    if (K.on) { K.prog.clear(); want(true); }
+    toast('Пробую видеокарту снова');
+    status();
+    return;
+  }
   if (cmd === 'kar-clear') await invoke('karaoke_delete', { what: 'cache' }).catch((e) => toast(String(e)));
   else if (K.dl) { invoke('karaoke_cancel').catch(() => {}); return; } else if (K.st && K.st.have) {
     await invoke('karaoke_delete', { what: 'model' }).catch((e) => toast(String(e)));
@@ -292,7 +303,10 @@ export function initKaraoke() {
   if (!TAURI || !TAURI.event) return;
   TAURI.event.listen('karaoke-progress', ({ payload: p }) => {
     if (!p || !p.path) return;
+    const was = K.prog.get(p.path);
     K.prog.set(p.path, p);
+    // Сменилось то, что считает, — узнаём, не отказала ли видеокарта.
+    if (p.total && (!was || was.gpu !== p.gpu)) status();
     if (p.error || (p.total && p.done >= p.total)) K.later.delete(p.path);
     if (p.error === 'no-model') { K.later.clear(); if (K.st) K.st.have = false; } else if (p.error && K.on && curTrack() && curTrack().path === p.path) toast(`Караоке: ${p.error}`, 5000);
     draw();

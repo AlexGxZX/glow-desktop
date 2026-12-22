@@ -7,7 +7,8 @@
 import torch, zipfile, struct, json, sys, numpy as np, onnx, librosa
 from onnx import helper as H, TensorProto as TP, numpy_helper as NH
 CK, OUT = sys.argv[1], sys.argv[2]
-T, DIM, HEADS, DH, NB, GROUP = 801, 384, 8, 64, 60, 10
+T, DIM, HEADS, DH, NB, GROUP = 801, 384, 8, 64, 60, 5
+FG = 267  # доля времени в слое по частотам
 z = zipfile.ZipFile(CK)
 sd = torch.load(CK, map_location='cpu', weights_only=True, mmap=True)
 if 'state_dict' in sd: sd = sd['state_dict']
@@ -55,12 +56,9 @@ def N(op, *i, n=1, **a):
     global cnt; cnt += 1
     o = [f'n{cnt}_{j}' if n > 1 else f'n{cnt}' for j in range(n)]
     nodes.append(H.make_node(op, list(i), o, name=f'{op}_{cnt}', **a)); return o[0] if n == 1 else o
-Tw = {}
 def lin(x, p, bias=True):
-    k = p + '.weight'
-    if k not in Tw: Tw[k] = N('Transpose', W(k), perm=[1, 0])
-    y = N('MatMul', x, Tw[k])
-    return N('Add', y, W(p + '.bias')) if bias else y
+    # Gemm с transB берёт веса прямо из файла: Transpose держал бы в памяти их вторую копию.
+    return N('Gemm', x, W(p + '.weight'), *([W(p + '.bias')] if bias else []), transB=1)
 def norm(x, p, d):
     l = N('Max', N('ReduceL2', x, I(-1), keepdims=1), C(1e-12))
     return N('Mul', N('Mul', N('Div', x, l), C(d ** .5)), W(p + '.gamma'))
@@ -76,7 +74,8 @@ def rope(q, L, B, fr):
     return N('Add', N('Mul', q, c), N('Mul', rh, s))
 def attn(x, p, B, L):
     x = norm(x, p + '.norm', DIM)
-    qkv = N('Reshape', lin(x, p + '.to_qkv', False), I(B, L, 3, HEADS, DH))
+    x = N('Reshape', x, I(B * L, DIM))
+    qkv = N('Reshape', lin(x, p + '.to_qkv', bias=False), I(B, L, 3, HEADS, DH))
     qkv = N('Transpose', qkv, perm=[2, 0, 3, 1, 4])
     q, k, v = [N('Squeeze', t, I(0)) for t in N('Split', qkv, I(1, 1, 1), n=3, axis=0)]
     fr = sd[p + '.rotary_embed.freqs'].numpy()
@@ -85,15 +84,16 @@ def attn(x, p, B, L):
     a = N('Softmax', N('MatMul', q, N('Transpose', k, perm=[0, 1, 3, 2])), axis=-1)
     o = N('MatMul', a, v)
     g = N('Sigmoid', lin(x, p + '.to_gates'))
-    g = N('Unsqueeze', N('Transpose', g, perm=[0, 2, 1]), I(-1))
+    g = N('Unsqueeze', N('Transpose', N('Reshape', g, I(B, L, HEADS)), perm=[0, 2, 1]), I(-1))
     o = N('Transpose', N('Mul', o, g), perm=[0, 2, 1, 3])
-    return lin(N('Reshape', o, I(B, L, HEADS * DH)), p + '.to_out.0', False)
-def ff(x, p):
+    return N('Reshape', lin(N('Reshape', o, I(B * L, HEADS * DH)), p + '.to_out.0', bias=False), I(B, L, DIM))
+def ff(x, p, B, L):
     x = norm(x, p + '.net.0', DIM)
-    return lin(N('Gelu', lin(x, p + '.net.1')), p + '.net.4')
+    x = N('Reshape', x, I(B * L, DIM))
+    return N('Reshape', lin(N('Gelu', lin(x, p + '.net.1')), p + '.net.4'), I(B, L, DIM))
 def tr(x, p, B, L):
     x = N('Add', attn(x, p + '.layers.0.0', B, L), x)
-    x = N('Add', ff(x, p + '.layers.0.1'), x)
+    x = N('Add', ff(x, p + '.layers.0.1', B, L), x)
     return norm(x, p + '.norm', DIM) if p + '.norm.gamma' in sd else x
 m = torch.from_numpy(librosa.filters.mel(sr=44100, n_fft=2048, n_mels=NB)); m[0][0] = 1.; m[-1, -1] = 1.
 fb = (m > 0).numpy(); bands = []
@@ -107,7 +107,9 @@ depth = 1 + max(int(k.split('.')[1]) for k in sd if k.startswith('layers.'))
 for l in range(depth):
     gs = N('Split', x, I(*[GROUP] * (NB // GROUP)), n=NB // GROUP, axis=0)
     x = N('Concat', *[tr(g, f'layers.{l}.0', GROUP, T) for g in gs], axis=0)
-    x = tr(N('Transpose', x, perm=[1, 0, 2]), f'layers.{l}.1', T, NB)
+    x = N('Transpose', x, perm=[1, 0, 2])
+    fs = N('Split', x, I(*[FG] * (T // FG)), n=T // FG, axis=0)
+    x = N('Concat', *[tr(g, f'layers.{l}.1', FG, NB) for g in fs], axis=0)
     if l < depth - 1: x = N('Transpose', x, perm=[1, 0, 2])
 outs = []
 for i, bx in enumerate(N('Split', x, I(*[1] * NB), n=NB, axis=1)):

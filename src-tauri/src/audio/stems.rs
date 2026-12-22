@@ -58,7 +58,7 @@ const MODEL_FILE: &str = "MelBandRoformer.ckpt";
 const MODEL_SIZE: u64 = 913_106_900;
 const MODEL_SHA: &str = "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e";
 /// Граф модели; номер в имени меняется вместе с графом.
-const GRAPH_FILE: &str = "kim-melband-1.onnx";
+const GRAPH_FILE: &str = "kim-melband-2.onnx";
 const GRAPH: &[u8] = include_bytes!("../../models/kim-melband.onnx");
 
 // ---------------- Громкость голоса ----------------
@@ -498,45 +498,109 @@ fn env() -> Result<&'static ort::environment::Environment, String> {
     .map_err(|e| e.clone())
 }
 
-/// Видеокарта подвела (нет DirectX 12, мало памяти) — до перезапуска считаем на процессоре.
-static GPU_BAD: AtomicBool = AtomicBool::new(false);
+/// Сбои видеокарты (1.38.2). После первого пробуем сразу ещё раз, потом — с паузами: видеопамять
+/// могла занимать игра. Причину видно в настройках.
+#[derive(Default)]
+struct Gpu {
+    fails: u32,
+    err: String,
+    until: Option<Instant>,
+}
+
+static GPU: Mutex<Gpu> = Mutex::new(Gpu {
+    fails: 0,
+    err: String::new(),
+    until: None,
+});
+
+impl Gpu {
+    fn failed(&mut self, e: &str) {
+        eprintln!("glow karaoke gpu: {e}");
+        self.fails += 1;
+        self.err = e.to_string();
+        let wait = match self.fails {
+            1 => 0,
+            2 => 3 * 60,
+            _ => 15 * 60,
+        };
+        self.until = Some(Instant::now() + Duration::from_secs(wait));
+    }
+
+    /// Можно считать на видеокарте: сбоев не было или пауза прошла.
+    fn ready(&self) -> bool {
+        self.until.map_or(true, |t| Instant::now() >= t)
+    }
+
+    /// Причина, если сейчас из-за неё считает процессор.
+    fn trouble(&self) -> Option<String> {
+        (!self.ready()).then(|| gpu_reason(&self.err))
+    }
+}
+
+/// Понятная причина и текст ошибки для разбора.
+fn gpu_reason(e: &str) -> String {
+    let up = e.to_uppercase();
+    let has = |v: &[&str]| v.iter().any(|x| up.contains(x));
+    let why = if has(&["8007000E", "OUTOFMEMORY", "NOT ENOUGH MEMORY", "887A0026"]) {
+        "не хватило видеопамяти"
+    } else if has(&["887A0005", "887A0006", "887A0007", "887A0020"]) {
+        "драйвер видеокарты перезапустился"
+    } else if has(&["NO DEVICES", "887A0004", "887A0002"]) {
+        "нет видеокарты с DirectX 12"
+    } else {
+        "ошибка DirectML"
+    };
+    // Самое важное ORT пишет в конце, путь к исходнику — в начале.
+    let flat = e.split_whitespace().collect::<Vec<_>>().join(" ");
+    let skip = flat.chars().count().saturating_sub(180);
+    let tail: String = flat.chars().skip(skip).collect();
+    format!("{why} ({}{tail})", if skip > 0 { "…" } else { "" })
+}
 
 impl Model {
     fn load(dir: &Path, want_gpu: bool) -> Result<Model, String> {
         let graph = dir.join(GRAPH_FILE);
         if fs::metadata(&graph).map_or(true, |m| m.len() != GRAPH.len() as u64) {
             fs::write(&graph, GRAPH).map_err(|e| e.to_string())?;
+            let _ = fs::remove_file(dir.join("kim-melband-1.onnx"));
         }
-        if want_gpu && cfg!(windows) && !GPU_BAD.load(Ordering::Relaxed) {
-            match Self::build(&graph, true) {
+        while want_gpu && cfg!(windows) && lock(&GPU).ready() {
+            // Выбор самой быстрой карты есть не во всякой Windows — тогда берём основную.
+            let r = Self::build(&graph, Some(true))
+                .or_else(|a| Self::build(&graph, Some(false)).map_err(|b| format!("{a}; {b}")));
+            match r {
                 Ok(session) => return Ok(Model { session, gpu: true }),
-                Err(e) => {
-                    eprintln!("glow karaoke gpu: {e}");
-                    GPU_BAD.store(true, Ordering::Relaxed);
-                }
+                Err(e) => lock(&GPU).failed(&e),
             }
         }
-        Self::build(&graph, false).map(|session| Model {
+        Self::build(&graph, None).map(|session| Model {
             session,
             gpu: false,
         })
     }
 
-    fn build(graph: &Path, gpu: bool) -> Result<ort::session::Session, String> {
+    /// `gpu`: Some(true) — самая быстрая видеокарта, Some(false) — основная, None — процессор.
+    fn build(graph: &Path, gpu: Option<bool>) -> Result<ort::session::Session, String> {
         let e = |e: ort::Error<ort::session::builder::SessionBuilder>| e.to_string();
         let mut b = ort::session::Session::builder(env()?).map_err(|e| e.to_string())?;
-        if gpu {
+        if let Some(best) = gpu {
             use ort::ep::directml::{DirectML, PerformancePreference};
-            // Требования DirectML: без шаблонов памяти, по одному узлу за раз.
+            let dml = DirectML::default();
+            let dml = if best {
+                dml.with_performance_preference(PerformancePreference::HighPerformance)
+            } else {
+                dml.with_device_id(0)
+            };
+            // Требования DirectML: без шаблонов памяти, по одному узлу за раз. Склейка графа в один
+            // расчёт выключена: с ней все промежуточные данные лежат в видеопамяти сразу, и 8 ГБ мало.
             b = b
                 .with_memory_pattern(false)
                 .map_err(e)?
                 .with_parallel_execution(false)
                 .map_err(e)?
-                .with_execution_providers([DirectML::default()
-                    .with_performance_preference(PerformancePreference::HighPerformance)
-                    .build()
-                    .error_on_failure()])
+                .with_config_entry("ep.dml.disable_graph_fusion", "1")
+                .map_err(e)?
+                .with_execution_providers([dml.build().error_on_failure()])
                 .map_err(e)?;
         } else {
             // Половина потоков: музыка, окно и видео не дёргаются.
@@ -545,6 +609,15 @@ impl Model {
                 .with_intra_threads(n)
                 .map_err(e)?
                 .with_intra_op_spinning(false)
+                .map_err(e)?
+                // Веса читаются прямо из файла, без второй копии в памяти (−0,9 ГБ, скорость та же).
+                .with_prepacking(false)
+                .map_err(e)?
+                .with_memory_pattern(false)
+                .map_err(e)?
+                .with_execution_providers([ort::ep::CPU::default()
+                    .with_arena_allocator(false)
+                    .build()])
                 .map_err(e)?;
         }
         b.commit_from_file(graph).map_err(|e| e.to_string())
@@ -587,6 +660,8 @@ static WAKE: Condvar = Condvar::new();
 static POS: AtomicU64 = AtomicU64::new(0);
 /// 0 — авто (видеокарта, если есть), 1 — только процессор.
 static CPU_ONLY: AtomicBool = AtomicBool::new(false);
+/// «Попробовать снова»: пересоздать модель на видеокарте.
+static RETRY: AtomicBool = AtomicBool::new(false);
 /// Предел кэша, МБ.
 static CACHE_MB: AtomicU32 = AtomicU32::new(5 * 1024);
 
@@ -745,7 +820,12 @@ fn worker(dir: PathBuf, cache: PathBuf) {
             job = None;
             continue;
         };
-        if m.gpu && CPU_ONLY.load(Ordering::Relaxed) {
+        let cpu = CPU_ONLY.load(Ordering::Relaxed);
+        // Выбрали процессор — или пауза после сбоя прошла, и видеокарту пора пробовать снова.
+        if (m.gpu && cpu) || (!m.gpu && !cpu && RETRY.swap(false, Ordering::Relaxed)) || {
+            let g = lock(&GPU);
+            !m.gpu && !cpu && g.fails > 0 && g.ready()
+        } {
             model = None;
             job = None;
             continue;
@@ -789,13 +869,15 @@ fn worker(dir: PathBuf, cache: PathBuf) {
                     j.chunks.remove(0);
                 }
                 j.chunks.push((c, v));
+                if m.gpu {
+                    *lock(&GPU) = Gpu::default();
+                }
                 // Во сколько раз быстрее музыки: кусок двигает готовое на STEP.
                 let speed = STEP as f64 / RATE as f64 / t0.elapsed().as_secs_f64().max(1e-3);
                 tell(&j.path, &j.stem, m.gpu, speed);
             }
             Err(e) if m.gpu => {
-                eprintln!("glow karaoke gpu: {e}");
-                GPU_BAD.store(true, Ordering::Relaxed);
+                lock(&GPU).failed(&e);
                 model = None;
                 job = None;
             }
@@ -930,8 +1012,8 @@ pub struct Status {
     downloading: bool,
     /// В сборке есть ONNX Runtime.
     runtime: bool,
-    /// Видеокарта не подошла.
-    gpu_bad: bool,
+    /// Почему вместо видеокарты считает процессор.
+    gpu_err: Option<String>,
     cache_mb: u64,
     cached: usize,
 }
@@ -946,7 +1028,7 @@ pub async fn karaoke_status(app: AppHandle) -> Status {
         part: fs::metadata(dir.join(format!("{MODEL_FILE}.part"))).map_or(0, |m| m.len()),
         downloading: DOWNLOADING.load(Ordering::Relaxed),
         runtime: runtime_lib().is_some(),
-        gpu_bad: GPU_BAD.load(Ordering::Relaxed),
+        gpu_err: lock(&GPU).trouble(),
         cache_mb: files.iter().map(|x| x.1).sum::<u64>() / 1_048_576,
         cached: files.len(),
     }
@@ -1152,6 +1234,14 @@ pub fn karaoke_want(app: AppHandle, paths: Vec<String>, pos: f64, later: Vec<Str
     left
 }
 
+/// Забыть сбои видеокарты и попробовать её снова.
+#[tauri::command]
+pub fn karaoke_gpu_retry() {
+    *lock(&GPU) = Gpu::default();
+    RETRY.store(true, Ordering::Relaxed);
+    WAKE.notify_all();
+}
+
 /// Отменить подготовку заранее.
 #[tauri::command]
 pub fn karaoke_later_stop() {
@@ -1179,6 +1269,20 @@ pub(super) mod tests {
     }
 
     /// Единичная маска возвращает исходный звук: преобразование, нарезка и склейка без потерь.
+    #[test]
+    fn gpu_gets_another_chance() {
+        let mut g = Gpu::default();
+        assert!(g.ready() && g.trouble().is_none());
+        g.failed("x.cpp(1) DmlFusedNode 8007000E Not enough memory resources");
+        assert!(g.ready(), "после первого сбоя — сразу ещё раз");
+        g.failed("x.cpp(1) DmlFusedNode 8007000E Not enough memory resources");
+        assert!(g.trouble().unwrap().starts_with("не хватило видеопамяти"));
+        g.until = Some(Instant::now());
+        assert!(g.ready() && g.trouble().is_none(), "пауза прошла");
+        assert!(gpu_reason("887A0006 device hung").starts_with("драйвер"));
+        assert!(gpu_reason(&"ы".repeat(900)).chars().count() < 230);
+    }
+
     #[test]
     fn unity_mask_is_lossless() {
         let n = STEP * 2 + 5000;

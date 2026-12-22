@@ -1832,6 +1832,7 @@ pub fn run() {
             audio::stems::karaoke_set,
             audio::stems::karaoke_want,
             audio::stems::karaoke_later_stop,
+            audio::stems::karaoke_gpu_retry,
             cast::cast_discover,
             cast::cast_connect,
             cast::cast_load,

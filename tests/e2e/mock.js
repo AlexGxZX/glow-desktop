@@ -116,7 +116,7 @@
           return { ...w, port: 47632, error: '', links: w.remote ? l('k=1') : [], guests: w.party ? l('g=1') : [] };
         }
         // 1.38: караоке — модель «скачивается» по шагам, голос «отделяется» по запросу теста.
-        if (cmd === 'karaoke_status') return { have: !!sessionStorage.getItem('karModel'), mb: 913, part: 0, downloading: false, runtime: true, gpu_bad: false, cache_mb: 0, cached: 0 };
+        if (cmd === 'karaoke_status') return { have: !!sessionStorage.getItem('karModel'), mb: 913, part: 0, downloading: false, runtime: true, gpu_err: sessionStorage.getItem('karGpuErr'), cache_mb: 0, cached: 0 };
         if (cmd === 'karaoke_download') {
           for (const d of [0.2, 0.6, 1]) { window.__glowEmit('karaoke-download', { done: 913e6 * d, total: 913e6, check: d === 1 }); await new Promise((r) => setTimeout(r, 60)); }
           sessionStorage.setItem('karModel', '1');

@@ -1509,6 +1509,10 @@ await scenario('караоке: модель, голос, только голо�
   check(/30% · видеокарта/.test(await pg.textContent('[data-kar-st]')), 'не видно, сколько готово');
   await pg.screenshot({ path: path.join(shots, 'karaoke.png') });
   check(h0 === await pg.evaluate(() => document.querySelector('#kar').offsetHeight), 'панель дёргается от текста');
+  // Видеокарта отказала: видно в панели и в настройках, есть «Попробовать снова» (1.38.2).
+  await pg.evaluate((path) => { sessionStorage.setItem('karGpuErr', 'не хватило видеопамяти (8007000E)'); window.__glowEmit('karaoke-progress', { path, done: 3, total: 10, gpu: false, speed: 0.5 }); }, cur);
+  await pg.waitForFunction(() => /30% · видеокарта отказала/.test(document.querySelector('[data-kar-st]').textContent));
+  await pg.screenshot({ path: path.join(shots, 'karaoke-gpu.png') });
   await pg.click('[data-kar="m:solo"]');
   check(await pg.evaluate(() => window.__glowKar.solo === true), 'только голос не включился');
   await pg.click('[data-kar="m:low"]');
@@ -1521,6 +1525,13 @@ await scenario('караоке: модель, голос, только голо�
   await pg.click('[data-m="kar-prep"]');
   await sleep(150);
   check(await pg.evaluate(() => window.__glowWant.at(-1).later.length === 1), 'подготовка заранее не ушла в ядро');
+  await pg.click('#sidebar .nav[data-view="settings"]');
+  await pg.click('[data-settab="player"]');
+  await pg.waitForFunction(() => /Причина: не хватило видеопамяти/.test((document.querySelector('#kar-gpu') || {}).textContent || ''));
+  await pg.evaluate(() => { document.querySelector('#kar-gpu').scrollIntoView({ block: 'center' }); });
+  await pg.screenshot({ path: path.join(shots, 'karaoke-set.png') });
+  await pg.evaluate(() => { sessionStorage.removeItem('karGpuErr'); document.querySelector('#kar-gpu-b').click(); });
+  await pg.waitForFunction(() => /в разы быстрее/.test(document.querySelector('#kar-gpu').textContent) && document.querySelector('#kar-gpu-b').style.display === 'none');
 }, { init: "sessionStorage.setItem('core', '1');" });
 
 await scenario('быстрый поиск Ctrl+K: трек, настройка, действие, раскладка (1.38)', async (pg) => {
