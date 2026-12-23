@@ -8,7 +8,7 @@ import { exportSync, importSync, indexLrcFolder, relinkDialog, rgScanAll } from 
 import { addFolder, scan, watchFolders } from './library.js';
 import { setMini } from './main.js';
 import { toggleTranslate } from './player.js';
-import { addToQueue, afterQueueChange, closeNow, cycleRepeat, loadLyrics, makeSlider, moveInQueue, next, openNow, playNext, playTracks, prev, removeFromQueue, renderNowRight, setRating, setSleep, setVolume, startCurrent, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
+import { addToQueue, clearQueue, closeNow, cycleRepeat, loadLyrics, makeSlider, moveInQueue, next, openNow, playNext, playTracks, prev, removeFromQueue, renderNowRight, setRating, setSleep, setVolume, startCurrent, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
 import { afterSetting, importStyle, useStyle, range, sel, setAppIcon, userStyleMenu } from './settings.js';
 import { applyProfile, exportProfile, importProfile, removeProfile, saveCurrent } from './vprofiles.js';
 import { addToPlaylist, bindSidebar, newPlaylist, pinToSidebar, renderPlaylists, saveSidebar, setNavMode, startNavEdit, toggleNav } from './sidebar.js';
@@ -35,6 +35,9 @@ import { pickCity } from './weather.js';
 import { closeKaraoke, karaokeCmd, karaokeOn, karaokeOpen, prepareKaraoke, setKaraoke } from './karaoke.js';
 import { togglePalette } from './palette.js';
 import { bindQueueDrag } from './queuelist.js';
+import { initDrag } from './drag.js';
+import { undoLast } from './undo.js';
+import { deletePlaylist } from './sidebar.js';
 
 /** Мини-плеер из быстрого поиска (1.38). */
 export const openMiniPlayer = () => setMini(true);
@@ -179,7 +182,7 @@ export function bindUi() {
   $('#pb-artist').onclick = () => { const t = curTrack(); if (t && !t.missing) go('artist', t.artist || UNKNOWN_ARTIST); };
   $('#b-queue').onclick = () => toggleQueue();
   $('#queue-close').onclick = () => toggleQueue(false);
-  $('#queue-clear').onclick = () => { if (!S.queue.length) return; S.queue = [S.queue[S.qi]]; S.qi = 0; S.orig = null; afterQueueChange(); };
+  $('#queue-clear').onclick = clearQueue;
   $('#b-eq').onclick = openEq;
   $('#b-lyrics').onclick = () => { if (curTrack()) openNow('lyrics'); };
   $('#b-mute').onclick = () => { settings.muted = !settings.muted; engine.setMuted(settings.muted); saveSettings(); updateButtons(); };
@@ -223,6 +226,7 @@ export function bindUi() {
     if (t) trackMenu(e, t);
   });
   bindQueueDrag(ql, moveInQueue);
+  initDrag();
 
   // Экран воспроизведения
   $('#now-close').onclick = closeNow;
@@ -276,8 +280,7 @@ export async function playlistCmd(cmd, id) {
     if (n) { pl.name = n; saveMeta(); renderPlaylists(); if (S.view.name === 'playlist') render($('#content').scrollTop); }
   } else if (cmd === 'delete') {
     if (!(await confirmModal('Удалить плейлист?', `«${esc(pl.name)}» будет удалён. Сами треки останутся.`))) return;
-    meta.playlists = meta.playlists.filter((p) => p.id !== id);
-    saveMeta(); renderPlaylists();
+    deletePlaylist(id);
     if (S.view.name === 'playlist' && S.view.param === id) go('tracks', null, { replace: true });
   }
 }
@@ -472,6 +475,7 @@ export function onKey(e) {
   if (typing || topModal()) return;
   const k = e.key.toLowerCase();
   if (e.ctrlKey && (k === 'f' || k === 'а')) { e.preventDefault(); $('#search').focus(); $('#search').select(); return; }
+  if (e.ctrlKey && !e.shiftKey && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; }
   if (e.ctrlKey && (k === 'b' || k === 'и')) { e.preventDefault(); toggleNav(); return; }
   switch (e.code) {
     case 'Space': e.preventDefault(); togglePlay(); break;

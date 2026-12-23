@@ -271,6 +271,15 @@ export function mountGrid(box, items, card) {
   ro.observe(box);
 }
 
+/** Строки ниже `from` съезжают на своё место: dir 1 — снизу (строку убрали), −1 — сверху (вернули). */
+export function shiftRows(from, dir) {
+  if (!S.vl || settings.animations === false) return;
+  for (const r of S.vl.box.children) {
+    if (+r.dataset.i >= from) r.animate([{ transform: `translateY(${dir * ROW}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    else if (dir < 0 && +r.dataset.i === from - 1) r.animate([{ opacity: 0 }, {}], { duration: 220 });
+  }
+}
+
 export function mountList(host, items, ctx = {}) {
   S.viewList = items;
   S.viewCtx = ctx;

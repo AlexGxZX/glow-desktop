@@ -27,6 +27,7 @@ import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from '
 import { $, LANG, UNKNOWN_ARTIST, bigPic, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
 import { fadeHide, glideTo, show } from './glide.js';
 import { drawQueue } from './queuelist.js';
+import { toastUndo } from './undo.js';
 
 // ================= Воспроизведение =================
 
@@ -789,10 +790,45 @@ export function moveInQueue(from, to) {
 
 export function removeFromQueue(i) {
   if (i === S.qi) return;
-  const [p] = S.queue.splice(i, 1);
+  const q = S.queue, title = track(i).title, [p] = q.splice(i, 1);
   if (i < S.qi) S.qi--;
-  if (S.orig) { const k = S.orig.indexOf(p); if (k >= 0) S.orig.splice(k, 1); }
+  let k = -1;
+  if (S.orig) { k = S.orig.indexOf(p); if (k >= 0) S.orig.splice(k, 1); }
   afterQueueChange();
+  toastUndo(`«${title}» убран из очереди`, () => {
+    // Включили другую музыку: возвращать некуда.
+    if (S.queue !== q) return false;
+    const at = Math.min(i, q.length);
+    q.splice(at, 0, p);
+    if (at <= S.qi) S.qi++;
+    if (S.orig && k >= 0) S.orig.splice(Math.min(k, S.orig.length), 0, p);
+    afterQueueChange();
+  });
+}
+
+export function clearQueue() {
+  if (S.queue.length < 2) return;
+  const was = { q: S.queue, qi: S.qi, orig: S.orig }, now = [S.queue[S.qi]];
+  S.queue = now; S.qi = 0; S.orig = null;
+  afterQueueChange();
+  const auto = now.length; // автопродолжение могло сразу дописать похожее
+  toastUndo('Очередь очищена', () => {
+    if (S.queue !== now) return false;
+    // Добавленное после очистки остаётся в конце. Уже слушаем дальше — остаётся и автопродолжение.
+    const more = now.slice(S.qi ? 1 : auto);
+    S.queue = [...was.q, ...more]; S.qi = S.qi ? was.q.length + S.qi - 1 : was.qi; S.orig = was.orig && [...was.orig, ...more];
+    afterQueueChange();
+  });
+}
+
+/** Вставить треки в очередь перед номером `i` (перетащили мышью). */
+export function insertInQueue(paths, i) {
+  if (!S.queue.length) { playTracks(paths.map((p) => S.byPath.get(p)).filter(Boolean), 0); return; }
+  const at = Math.max(S.qi + 1, Math.min(i, S.queue.length));
+  S.queue.splice(at, 0, ...paths);
+  if (S.orig) S.orig.push(...paths);
+  afterQueueChange();
+  toast(paths.length > 1 ? `В очереди: +${tracksWord(paths.length)}` : 'Добавлено в очередь');
 }
 
 // ================= Таймер сна =================

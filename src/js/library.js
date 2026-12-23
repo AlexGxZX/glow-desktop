@@ -44,7 +44,7 @@ export function sameLibrary(tracks) {
 // Этим разделам состав медиатеки не важен: их не перерисовываем (там может быть недописанный текст).
 const ALONE = ['lab', 'flow', 'video', 'yandex', 'connect', 'catalog'];
 /** Раздел после сканирования: место прокрутки и обложки остаются, меняется только то, что изменилось. */
-function redraw() {
+export function redraw() {
   if (ALONE.includes(S.view.name)) return;
   const c = $('#content');
   const old = document.createElement('div');

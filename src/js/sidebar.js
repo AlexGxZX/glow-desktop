@@ -10,6 +10,9 @@ import { S, curTrack, meta, saveMeta, saveSettings, settings } from './state.js'
 import { coverHtml } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, esc, toast } from './util.js';
 import { go, markSidebar, render } from './views.js';
+import { shiftRows } from './ui.js';
+import { redraw } from './library.js';
+import { toastUndo } from './undo.js';
 
 // ================= Плейлисты =================
 
@@ -99,7 +102,7 @@ export function renderSidebar() {
     if (!edit && !isPl && !items.length) return;
     html += `<div class="nav-group${g.hidden ? ' off' : ''}" data-gi="${gi}">`;
     if (edit) {
-      html += `<div class="nav-ghead" draggable="true" data-gdrag="${gi}"><span class="grip">${I.grip}</span>
+      html += `<div class="nav-ghead" data-gdrag="${gi}"><span class="grip">${I.grip}</span>
         <input class="nav-gtitle" data-gtitle="${gi}" value="${esc(g.title)}" spellcheck="false" maxlength="40">
         <button class="mini-add" data-geye="${gi}" title="${g.hidden ? 'Показать группу' : 'Скрыть группу'}">${g.hidden ? I.eyeOff : I.eye}</button>
         ${isPl ? '' : `<button class="mini-add" data-gdel="${gi}" title="Удалить группу">${I.trash}</button>`}</div>`;
@@ -112,7 +115,7 @@ export function renderSidebar() {
       for (const { it, ii } of items) {
         const n = navInfo(it);
         if (edit) {
-          html += `<div class="nav nav-e${it.hidden ? ' off' : ''}" draggable="true" data-gi="${gi}" data-ii="${ii}">
+          html += `<div class="nav nav-e${it.hidden ? ' off' : ''}" data-gi="${gi}" data-ii="${ii}">
             <span class="grip">${I.grip}</span>${I[n.icon]}<span class="nav-label">${esc(n.label)}</span>
             <button class="mini-add" data-ieye="${gi}:${ii}" title="${it.hidden ? 'Показать' : 'Скрыть'}">${it.hidden ? I.eyeOff : I.eye}</button>
             ${n.pinned ? `<button class="mini-add" data-idel="${gi}:${ii}" title="Убрать из меню">${I.close}</button>` : ''}</div>`;
@@ -258,53 +261,6 @@ export function bindSidebar() {
     sidebarMenu(e);
   });
 
-  // Перетаскивание пунктов и групп в режиме настройки
-  let drag = null;
-  const clearMarks = () => $$('.drag-over', sbEl).forEach((x) => x.classList.remove('drag-over'));
-  sbEl.addEventListener('dragstart', (e) => {
-    if (!S.navEdit) return;
-    if (e.target.matches && e.target.matches('.nav-gtitle')) { e.preventDefault(); return; }
-    const it = e.target.closest('[data-ii]');
-    const gh = e.target.closest('[data-gdrag]');
-    if (it) drag = { type: 'item', gi: +it.dataset.gi, ii: +it.dataset.ii };
-    else if (gh) drag = { type: 'group', gi: +gh.dataset.gdrag };
-    if (drag) e.dataTransfer.effectAllowed = 'move';
-  });
-  const targetOf = (e) => e.target.closest('[data-ii], .nav-drop, .nav-ghead, .nav-group');
-  sbEl.addEventListener('dragover', (e) => {
-    if (!drag) return;
-    const t = targetOf(e);
-    if (!t) return;
-    const g = settings.sidebar.groups[+(t.dataset.gi ?? t.dataset.gdrag ?? t.closest('.nav-group').dataset.gi)];
-    if (drag.type === 'item' && g && g.type === 'playlists') return;
-    e.preventDefault();
-    clearMarks();
-    (drag.type === 'group' ? t.closest('.nav-group') : t).classList.add('drag-over');
-  });
-  sbEl.addEventListener('drop', (e) => {
-    if (!drag) return;
-    const t = targetOf(e);
-    clearMarks();
-    if (!t) { drag = null; return; }
-    e.preventDefault();
-    const sb = settings.sidebar;
-    const gi2 = +(t.dataset.gi ?? t.dataset.gdrag ?? t.closest('.nav-group').dataset.gi);
-    if (drag.type === 'group') {
-      const [g] = sb.groups.splice(drag.gi, 1);
-      sb.groups.splice(gi2 > drag.gi ? gi2 : gi2, 0, g);
-    } else if (sb.groups[gi2] && sb.groups[gi2].type !== 'playlists') {
-      const [it] = sb.groups[drag.gi].items.splice(drag.ii, 1);
-      const dest = sb.groups[gi2].items;
-      if (t.dataset.ii !== undefined) {
-        let ii2 = +t.dataset.ii;
-        if (drag.gi === gi2 && drag.ii < ii2) ii2--;
-        dest.splice(ii2, 0, it);
-      } else dest.push(it);
-    }
-    drag = null;
-    saveSidebar();
-  });
-  sbEl.addEventListener('dragend', () => { drag = null; clearMarks(); });
 }
 
 export function renderPlaylists() {
@@ -329,9 +285,50 @@ export function addToPlaylist(id, paths) {
   if (!pl) return;
   const have = new Set(pl.tracks);
   const add = paths.filter((p) => !have.has(p));
+  if (!add.length) { toast('Уже есть в плейлисте'); return; }
   pl.tracks.push(...add);
   saveMeta();
-  toast(add.length ? `Добавлено в «${pl.name}»` : 'Уже есть в плейлисте');
-  if (S.view.name === 'playlist' && S.view.param === id) render($('#content').scrollTop);
+  playlistChanged(id);
+  toastUndo(`Добавлено в «${pl.name}»`, () => {
+    const now = meta.playlists.find((p) => p.id === id), gone = new Set(add);
+    if (!now) return false;
+    now.tracks = now.tracks.filter((p) => !gone.has(p));
+    saveMeta();
+    playlistChanged(id);
+  });
+}
+
+/** Плейлист на экране изменился: обновить список. `from`, `dir` — с какой строки и куда съезжают остальные. */
+function playlistChanged(id, from = -1, dir = 0) {
+  if (S.view.name !== 'playlist' || S.view.param !== id) return;
+  redraw();
+  if (dir) shiftRows(from, dir);
+}
+
+export function removeFromPlaylist(id, i) {
+  const pl = meta.playlists.find((p) => p.id === id);
+  if (!pl || pl.tracks[i] === undefined) return;
+  const [path] = pl.tracks.splice(i, 1);
+  saveMeta();
+  playlistChanged(id, i, 1);
+  toastUndo(`Убрано из «${pl.name}»`, () => {
+    const now = meta.playlists.find((p) => p.id === id);
+    if (!now) return false;
+    const at = Math.min(i, now.tracks.length);
+    now.tracks.splice(at, 0, path);
+    saveMeta();
+    playlistChanged(id, at + 1, -1);
+  });
+}
+
+export function deletePlaylist(id) {
+  const i = meta.playlists.findIndex((p) => p.id === id);
+  if (i < 0) return;
+  const [pl] = meta.playlists.splice(i, 1);
+  saveMeta(); renderPlaylists();
+  toastUndo(`Плейлист «${pl.name}» удалён`, () => {
+    meta.playlists.splice(Math.min(i, meta.playlists.length), 0, pl);
+    saveMeta(); renderPlaylists();
+  });
 }
 

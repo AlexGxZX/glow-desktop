@@ -1721,6 +1721,79 @@ await scenario('очередь: перенос мышью, удаление и �
   check((await names()).qi === 3, 'щелчок по строке не включил трек');
 });
 
+await scenario('перетаскивание треков и «Отменить» (1.39.5)', async (pg) => {
+  const st = (f) => pg.evaluate(f);
+  const settle = () => pg.waitForFunction(() => !document.querySelector('.drag-ghost'), null, { timeout: 5000 });
+  await st(async () => {
+    const { S, meta, saveMeta } = await import('./js/state.js'), side = await import('./js/sidebar.js'), p = await import('./js/player.js');
+    meta.playlists.push({ id: 'pA', name: 'Дорога', tracks: [], created: 1 }); saveMeta(); side.renderPlaylists();
+    p.playTracks(S.tracks.slice(0, 4), 0); p.toggleQueue(true);
+    document.querySelector('#pl-list').scrollIntoView({ block: 'center' });
+  });
+  await sleep(400);
+  const mid = async (sel) => { await pg.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'nearest' }), sel); const r = await (await pg.$(sel)).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const drag = async (from, to, { drop = true } = {}) => {
+    const a = await mid(from);
+    await pg.mouse.move(...a); await pg.mouse.down(); await pg.mouse.move(a[0] + 12, a[1] + 4);
+    const b = typeof to === 'string' ? await mid(to) : to;
+    await pg.mouse.move(...b, { steps: 5 });
+    await pg.waitForFunction(() => document.querySelector('.drag-ghost.ok, .nav-e.drag-over'), null, { timeout: 3000 }).catch(() => {});
+    const seen = await st(() => ({ ghost: !!document.querySelector('.drag-ghost.ok'), hint: (document.querySelector('.drag-ghost .r-sub') || {}).textContent, hot: !!document.querySelector('.drop-hot') }));
+    if (drop) { await pg.mouse.up(); await settle(); }
+    return seen;
+  };
+  // В плейлист: подсветка, подпись, трек добавлен, выбранный раздел не сменился.
+  const v0 = await st(async () => (await import('./js/state.js')).S.view.name);
+  const a = await drag('.row[data-i="3"] .r-title', '#pl-list .nav[data-param="pA"]');
+  check(a.ghost && a.hot && a.hint.includes('Дорога'), `нет подсказки над плейлистом: ${JSON.stringify(a)}`);
+  const pl = () => st(async () => (await import('./js/state.js')).meta.playlists.find((p) => p.id === 'pA').tracks.length);
+  check(await pl() === 1, 'трек не попал в плейлист');
+  check(await st(async () => (await import('./js/state.js')).S.view.name) === v0, 'отпускание открыло плейлист');
+  await pg.click('.toast-undo');
+  check(await pl() === 0, '«Отменить» не убрало добавленное');
+  // В очередь между строками.
+  const spot = await st(() => { const r = document.querySelector('#queue-list [data-qi="2"]').getBoundingClientRect(); return [r.left + 100, r.top + 4]; });
+  const want = await st(async () => { const { S } = await import('./js/state.js'); const q = [...S.queue]; q.splice(2, 0, S.viewList[4].path); return q.join(); });
+  await drag('.row[data-i="4"] .r-title', spot);
+  const q = () => st(async () => (await import('./js/state.js')).S.queue.join());
+  check(await q() === want, 'трек встал не на то место очереди');
+  await pg.waitForFunction(() => [...document.querySelectorAll('#queue-list .q-item')].every((e) => !e.style.transform), null, { timeout: 3000 });
+  // Esc: ничего не изменилось.
+  await drag('.row[data-i="1"] .r-title', '#pl-list .nav[data-param="pA"]', { drop: false });
+  await pg.keyboard.press('Escape'); await pg.mouse.up(); await settle();
+  check(await pl() === 0 && !(await pg.$('.drop-hot')), 'Esc не отменил перенос');
+  // Удаление из очереди и Ctrl+Z.
+  await st(() => document.querySelector('#queue-list [data-qx="2"]').click());
+  check(await q() !== want, 'трек не убран из очереди');
+  await pg.keyboard.press('Control+z');
+  check(await q() === want, 'Ctrl+Z не вернул трек в очередь');
+  await pg.click('#queue-clear');
+  check(await q() !== want, 'очередь не очистилась');
+  await pg.click('.toast-undo');
+  check(await q() === want, 'очищенная очередь не вернулась');
+  // Удаление из плейлиста возвращается на прежнее место.
+  await st(async () => { const { S, meta } = await import('./js/state.js'); meta.playlists.find((p) => p.id === 'pA').tracks = S.tracks.slice(0, 4).map((t) => t.path); (await import('./js/views.js')).go('playlist', 'pA'); });
+  const was = await st(async () => (await import('./js/state.js')).meta.playlists.find((p) => p.id === 'pA').tracks.join());
+  await pg.click('.row[data-i="1"] .r-title', { button: 'right' });
+  await pg.click('[data-m="pl-remove"]');
+  check(await pl() === 3 && (await pg.$$('#content .row')).length === 3, 'трек не убран из плейлиста');
+  await pg.click('.toast-undo');
+  check(await st(async () => (await import('./js/state.js')).meta.playlists.find((p) => p.id === 'pA').tracks.join()) === was, 'порядок плейлиста не вернулся');
+  // Включили другую музыку — старую очередь не трогаем.
+  await st(() => document.querySelector('#queue-list [data-qx]').click());
+  await st(async () => { const { S } = await import('./js/state.js'); (await import('./js/player.js')).playTracks(S.tracks.slice(2, 5), 0); });
+  const other = await q();
+  await pg.keyboard.press('Control+z');
+  check(await q() === other, 'отмена испортила новую очередь');
+  // Настройка меню: пункт переезжает мышью.
+  await st(async () => (await import('./js/sidebar.js')).startNavEdit());
+  const nav = () => st(async () => (await import('./js/state.js')).settings.sidebar.groups[0].items.map((x) => x.id).join());
+  const n0 = (await nav()).split(',');
+  await drag('#sidebar [data-gi="0"][data-ii="0"] .nav-label', '#sidebar [data-gi="0"][data-ii="3"] .nav-label');
+  const n1 = [...n0]; n1.splice(2, 0, n1.shift());
+  check(await nav() === n1.join(), `пункт меню не переехал: ${await nav()}`);
+});
+
 await scenario('быстрый поиск Ctrl+K: трек, настройка, действие, раскладка (1.38)', async (pg) => {
   const open = async (q) => { await pg.keyboard.press('Control+k'); await pg.waitForSelector('.pal'); if (q) await pg.keyboard.type(q); };
   const first = () => pg.textContent('.pal-it.on .body-strong');

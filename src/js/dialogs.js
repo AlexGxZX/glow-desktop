@@ -15,6 +15,7 @@ import { pickOnlineCover } from './online.js';
 import { prepareKaraoke } from './karaoke.js';
 import { ymFind, ymSignedIn, ymTrackMenuCmd, ymTrackMenuItems } from './yandex.js';
 import { bye, fadeHide, show } from './glide.js';
+import { removeFromPlaylist } from './sidebar.js';
 
 // ================= Меню =================
 
@@ -100,8 +101,7 @@ export function trackMenu(e, t, ctx = {}) {
     else if (cmd === 'info') fileInfo(t);
     else if (cmd === 'reveal') invoke('reveal', { path: t.path });
     else if (cmd === 'pl-remove') {
-      const pl = meta.playlists.find((p) => p.id === ctx.playlistId);
-      if (pl && ctx.index !== undefined) { pl.tracks.splice(ctx.index, 1); saveMeta(); render($('#content').scrollTop); }
+      if (ctx.index !== undefined) removeFromPlaylist(ctx.playlistId, ctx.index);
     }
   });
 }

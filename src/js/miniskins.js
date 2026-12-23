@@ -299,7 +299,7 @@ return `<div class="tp"><div class="tp-board"></div>
  <span class="tp-screw" style="left:14px;top:14px;--r:12deg"></span><span class="tp-screw" style="right:14px;top:14px;--r:40deg"></span><span class="tp-screw" style="left:14px;bottom:14px;--r:70deg"></span><span class="tp-screw" style="right:14px;bottom:14px;--r:5deg"></span>
  <span class="tp-rib" style="left:24px;top:76px"></span><span class="tp-rib" style="left:24px;top:116px"></span><span class="tp-rib" style="right:24px;top:160px"></span>
  <div class="tp-win"><div class="scr"><canvas></canvas><i class="gls"></i></div></div>
- <div class="tp-read"><div class="mq"><span></span></div><div class="row"><span>CNT <b class="cnt">000</b></span><span class="tm">00:00</span></div><div class="row"><div class="tp-prog" role="slider" tabindex="0" aria-label="Позиция"></div><span class="du">00:00</span></div><i class="gls"></i></div>
+ <div class="tp-read"><div class="mq"><span></span></div><div class="tp-row"><span>CNT <b class="cnt">000</b></span><span class="tm">00:00</span></div><div class="tp-row"><div class="tp-prog" role="slider" tabindex="0" aria-label="Позиция"></div><span class="du">00:00</span></div><i class="gls"></i></div>
  <div class="tp-lights"><i data-l="PLAY" class="l-pl"></i><i data-l="NR" class="l-nr"></i><i data-l="LOUD" class="l-ld"></i></div>
  <span class="tp-lamp"></span><span class="tp-lab" style="left:60px;top:210px">POWER</span><span class="tp-lab" style="left:520px;top:230px">VOLUME</span>
  <div class="tp-tr">${K.map(([a,ic,l])=>`<button data-a="${a}" class="k-${l}" aria-label="${l}">${ic}<small>${l}</small></button>`).join('')}</div>
