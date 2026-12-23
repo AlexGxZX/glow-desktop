@@ -878,7 +878,7 @@ await scenario('английский интерфейс', async (pg) => {
       await pg.click(`[data-setpage="${p}"]`);
       await sleep(80);
       (await leftovers()).forEach((x) => bad.add(x));
-      await pg.click('[data-setback]');
+      await pg.click(`[data-setpage="${p}"]`);
     }
   }
   for (const v of ['albums', 'artists', 'genres', 'folders', 'video', 'favorites', 'history', 'stats', 'wrapped', 'sync']) {
@@ -1887,7 +1887,6 @@ await scenario('эксклюзивный режим и второе устрой
   await sleep(100);
   const s = await pg.evaluate(() => window.__glowSecond);
   check(s.device === 'Наушники' && s.shift === -120 && s.volume === 1, `второе устройство: ${JSON.stringify(s)}`);
-  await pg.click('[data-setback]');
   await pg.click('[data-setpage="karaoke"]');
   await pg.locator('.set-group:has(#kar-model)').screenshot({ path: path.join(shots, 'karaoke-settings.png') });
 }, { init: "sessionStorage.setItem('core', '1');" });
@@ -2006,7 +2005,7 @@ await scenario('настройки 1.39 на месте и ищутся', async 
     const at = await pg.evaluate((k) => { const g = document.querySelector(`[data-toggle="${k}"]`)?.closest('.set-group'); return g && [g.dataset.tab, g.dataset.page]; }, k);
     if (at) {
       await pg.click(`[data-settab="${at[0]}"]`);
-      await pg.click(`[data-setpage="${at[1]}"]`);
+      if (!(await pg.$(`[data-setpage="${at[1]}"].open`))) await pg.click(`[data-setpage="${at[1]}"]`);
       await sleep(120);
       const v = await pg.evaluate(async (k) => (await import('./js/state.js')).settings[k], k);
       await pg.click(`[data-toggle="${k}"]`);
@@ -2290,6 +2289,9 @@ await scenario('живые кнопки: пружина, материал и з�
 await scenario('заставка при запуске показывается и уходит сама (1.40.1)', async (pg) => {
   await pg.reload();
   await pg.waitForSelector('#splash', { state: 'attached', timeout: 5000 });
+  // Окно создаётся скрытым и показывается один раз, уже с заставкой (1.40.4).
+  await pg.waitForFunction(() => window.__glowCalls.includes('window_ready'), null, { timeout: 2000 });
+  check(await pg.$('#splash') && await pg.evaluate(() => window.__glowCalls.filter((c) => c === 'window_ready').length === 1), 'окно показано без заставки или дважды');
   await pg.waitForSelector('#splash', { state: 'detached', timeout: 6000 });
   await pg.reload();
   await pg.waitForSelector('#splash', { state: 'attached', timeout: 5000 });
@@ -2297,6 +2299,25 @@ await scenario('заставка при запуске показывается 
   await pg.waitForSelector('#splash', { state: 'detached', timeout: 3000 });
   await pg.waitForSelector('.row');
 }, { init: "sessionStorage.setItem('splash', '1');" });
+
+await scenario('смена трека: цвета меняются без лишних перерисовок (1.40.4)', async (pg) => {
+  await pg.dblclick('.row >> nth=0');
+  await sleep(600);
+  // Подряд: сколько раз писались цвета и не застрял ли режим перекраски.
+  const r = await pg.evaluate(async () => {
+    const p = await import('./js/player.js'), root = document.documentElement;
+    let writes = 0; const mo = new MutationObserver(() => writes++); mo.observe(root, { attributes: true, attributeFilter: ['style'] });
+    for (let i = 0; i < 5; i++) { p.next(); await new Promise((r) => setTimeout(r, 60)); }
+    await new Promise((r) => setTimeout(r, 2500));
+    mo.disconnect();
+    const { S } = await import('./js/state.js');
+    return { writes, tint: root.classList.contains('tint'), css: root.style.getPropertyValue('--accent'), want: S.theme.accent };
+  });
+  check(r.writes <= 45, `перерисовок: ${r.writes}`);
+  check(!r.tint, 'переходы цвета остались выключены');
+  check(r.css === r.want, `цвет не дошёл: ${r.css} ≠ ${r.want}`);
+  check(!pg.errors.length, pg.errors.join());
+});
 
 await scenario('редкие дни: каждый виден по кнопке и убирается (1.40.1)', async (pg) => {
   const show = (k) => mod(pg, 'rare', '(m, k) => m.previewRare(k)', k);
@@ -2311,54 +2332,60 @@ await scenario('редкие дни: каждый виден по кнопке �
   await pg.waitForSelector('#moon .mo-face');
   await sleep(4800);
   await pg.screenshot({ path: path.join(shots, 'moon.png') });
-  await mod(pg, 'state', '(m) => { m.settings.holiday = false; }');
-  await mod(pg, 'settings', "(m) => m.afterSetting('holiday')");
+  // Отдельный выключатель (1.40.4): луна уходит, праздники остаются.
+  await mod(pg, 'state', '(m) => { m.settings.rareDays = false; }');
+  await mod(pg, 'settings', "(m) => m.afterSetting('rareDays')");
   await pg.waitForSelector('#moon', { state: 'detached', timeout: 3000 });
 });
 
 // ---------- 1.40.2 ----------
 
-await scenario('настройки по страницам: блоки, «Назад», поиск, Ctrl+K, плавно (1.40.2)', async (pg) => {
+await scenario('настройки по блокам: раскрываются на месте, «Раскрыть все», поиск, Ctrl+K, плавно (1.40.4)', async (pg) => {
   await pg.click('#sidebar .nav[data-view="settings"]');
-  const heads = () => pg.$$eval('.set-group:not([hidden]) > .heading', (e) => e.map((x) => x.textContent.trim()));
+  const heads = () => pg.$$eval('.set-group:not([hidden]) > .heading', (e) => e.filter((x) => x.offsetParent || x.parentNode.offsetParent).map((x) => x.textContent.trim()));
   const blocks = () => pg.$$eval('.set-blocks:not([hidden]) .set-block:not([hidden])', (e) => e.map((x) => x.dataset.setpage));
-  // Каждая группа где-то лежит, каждая страница не пустая.
-  check(await pg.evaluate(async () => { const { homeOf } = await import('./js/setpages.js'); return [...document.querySelectorAll('.set-group > .heading')].filter((h) => homeOf(h.textContent.trim()).rank === 999).map((h) => h.textContent).join(); }) === '', 'есть группа без страницы');
+  const opened = () => pg.$$eval('.set-blocks:not([hidden]) .set-block.open', (e) => e.map((x) => x.dataset.setpage).join());
+  // Каждая группа где-то лежит, каждый блок не пустой, соседи остаются на экране.
+  check(await pg.evaluate(async () => { const { homeOf } = await import('./js/setpages.js'); return [...document.querySelectorAll('.set-group > .heading')].filter((h) => homeOf(h.textContent.trim()).rank === 999).map((h) => h.textContent).join(); }) === '', 'группа без места');
   for (const t of await pg.$$eval('[data-settab]', (e) => e.map((x) => x.dataset.settab))) {
     await pg.click(`[data-settab="${t}"]`);
-    for (const p of await blocks()) {
+    const all = await blocks();
+    for (const p of all) {
       await pg.click(`[data-setpage="${p}"]`);
-      check((await heads()).length >= 1, `страница ${t}/${p} пустая`);
-      check(!(await blocks()).length && await pg.isVisible('[data-setback]'), `${t}/${p}: блоки остались или нет «Назад»`);
-      await pg.click('[data-setback]');
-      check((await blocks()).includes(p), `${t}/${p}: «Назад» не вернул блоки`);
+      check(await pg.$$eval(`[data-fold="${p}"] .set-group:not([hidden])`, (e) => e.length) >= 1, `блок ${t}/${p} пустой`);
+      check((await blocks()).join() === all.join() && await opened() === p, `${t}/${p}: соседние блоки пропали`);
+      await pg.click(`[data-setpage="${p}"]`);
+      check(await opened() === '' && !(await pg.isVisible(`[data-fold="${p}"]`)), `${t}/${p}: не свернулся`);
     }
   }
-  // Esc, боковая кнопка мыши и повторный вход.
+  // Два блока сразу, Esc сворачивает последний, повторный вход — всё свёрнуто.
   await pg.click('[data-settab="look"]');
   await pg.click('[data-setpage="light"]');
+  await pg.click('[data-setpage="anim"]');
+  check(await opened() === 'light,anim', `раскрыто: ${await opened()}`);
   await pg.keyboard.press('Escape');
-  check((await blocks()).length > 6, 'Esc не вернул блоки');
-  await pg.click('[data-setpage="light"]');
-  await pg.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 3, bubbles: true, cancelable: true })));
-  check((await blocks()).length > 6 && await pg.isVisible('.set-tabs'), 'кнопка «назад» мыши ушла мимо блоков');
-  await pg.click('[data-setpage="light"]');
+  check(await opened() === 'light', 'Esc свернул не то');
   await pg.click('#sidebar .nav[data-view="settings"]');
-  check((await blocks()).length > 6, 'заново вошли — а там старая страница');
-  // По кадрам: страница проявляется и доезжает без скачка.
-  await sleep(400);
+  check(await opened() === '', 'заново вошли — а блоки раскрыты');
+  // По кадрам: нижние блоки съезжают в одну сторону, содержимое не отстаёт и не налезает.
+  await sleep(500);
   const fr = await pg.evaluate(() => new Promise((done) => {
-    const out = [];
-    document.querySelector('[data-setpage="anim"]').click();
+    const out = [], low = document.querySelector('[data-setpage="now"]');
+    document.querySelector('[data-setpage="light"]').click();
     const t0 = performance.now();
     (function f() {
-      const g = document.querySelector('.set-group:not([hidden])');
-      out.push([g.getBoundingClientRect().left, g.getBoundingClientRect().top, +getComputedStyle(g).opacity]);
-      if (performance.now() - t0 < 700) requestAnimationFrame(f); else done(out);
+      out.push(Math.round(low.getBoundingClientRect().top));
+      if (performance.now() - t0 < 800) requestAnimationFrame(f); else done(out);
     })();
   }));
-  check(fr.every((f, i) => !i || (f[0] <= fr[i - 1][0] + 0.5 && f[2] >= fr[i - 1][2] - 0.01)), `страница дёргается: ${JSON.stringify(fr.slice(0, 12))}`);
-  check(new Set(fr.map((f) => Math.round(f[1]))).size === 1 && fr.at(-1)[2] === 1, 'страница прыгает по высоте');
+  check(fr.every((y, i) => !i || y >= fr[i - 1] - 1) && fr.at(-1) - fr[0] > 100, `блоки дёргаются: ${fr.join()}`);
+  // «Раскрыть все» — сплошной список с заголовками, как раньше, и это запоминается.
+  await pg.click('.set-blocks:not([hidden]) [data-setall]');
+  check(!(await blocks()).length && (await heads()).length > 12, 'не всё раскрылось');
+  await pg.click('#sidebar .nav[data-view="settings"]');
+  check(!(await blocks()).length, '«Раскрыть все» забылось');
+  await pg.click('.set-blocks:not([hidden]) [data-setall]');
+  check((await blocks()).length > 6, 'не свернулось');
   // Поиск находит страницу по имени, быстрый поиск открывает сразу её.
   await pg.fill('#set-q', 'свет и стекло');
   check((await heads()).includes('Свет и материал'), 'поиск не нашёл страницу');
@@ -2368,7 +2395,7 @@ await scenario('настройки по страницам: блоки, «Наз
   await sleep(150);
   await pg.keyboard.press('Control+Enter');
   await pg.waitForSelector('.set-row.found');
-  check((await heads()).join() === 'Вывод звука' && /Эксклюзивный/.test(await pg.textContent('.set-row.found')), `Ctrl+K привёл не туда: ${await heads()}`);
+  check(await opened() === 'out' && /Эксклюзивный/.test(await pg.textContent('.set-row.found')), `Ctrl+K привёл не туда: ${await heads()}`);
   // Сообщение с кнопкой.
   await pg.evaluate(async () => (await import('./js/setpages.js')).toastGo('Включён режим без интернета', 'online'));
   await pg.click('.toast-undo');

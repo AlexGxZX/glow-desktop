@@ -5,7 +5,7 @@ import { materialOf } from './alive.js';
 import { I } from './icons.js';
 import { FRESH, settings } from './state.js';
 import { STYLES } from './theme.js';
-import { APP_VERSION } from './util.js';
+import { APP_VERSION, invoke } from './util.js';
 
 const LETTERS = [...'Glow'].map((c, i) => `<b style="--i:${i}">${c}</b>`).join('');
 const WORD = `<div class="sp-word" aria-hidden="true">${LETTERS}</div>`;
@@ -19,9 +19,18 @@ const ERA = {
 };
 const P = { el: null, at: 0, min: 0, kind: '', done: false };
 
+/** Окно создаётся скрытым и появляется, когда в нём уже есть что показать: без пустого белого окна (1.40.4). */
+function showWindow() {
+  let sent = false;
+  const go = () => { if (!sent) { sent = true; invoke('window_ready').catch(() => {}); } };
+  requestAnimationFrame(() => requestAnimationFrame(go));
+  setTimeout(go, 250); // скрытое окно может не рисовать кадры
+}
+
 /** Показать заставку: зовётся до загрузки медиатеки. */
 export function startSplash() {
-  if (settings.splash === false || settings.animations === false || document.hidden || FRESH || settings.welcome === 'ask') return;
+  showWindow();
+  if (settings.splash === false || settings.animations === false || FRESH || settings.welcome === 'ask') return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const st = STYLES[settings.style], kind = ERA[settings.style] ? settings.style : `m-${materialOf(settings.style)}`;
   const el = document.createElement('div');

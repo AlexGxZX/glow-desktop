@@ -5,7 +5,6 @@ import { closeNow } from './player.js';
 import { afterView, beforeView } from './morph.js';
 import { renderWall } from './wall.js';
 import { renderSettings, row } from './settings.js';
-import { settingsBack } from './setpages.js';
 import { evalSmart, ruleText } from './smart.js';
 import { S, SORTS, favs, meta, settings, sortTracks, stub, track } from './state.js';
 import { albumCard, artistCard, emptyHtml, folderArt, folderCard, folderDur, folderName, listMeta, mountGrid, mountList, viewHead } from './ui.js';
@@ -35,7 +34,7 @@ export function go(name, param = null, { replace = false } = {}) {
   if (!replace && (S.view.name !== name || S.view.param !== param)) S.back.push({ ...S.view, scroll: $('#content').scrollTop });
   if (S.back.length > 50) S.back.shift();
   const m = S.nowOpen ? null : beforeView(S.view, { name, param });
-  if (name === 'settings') { if (S.setGo) S.setTab = S.setGo[0]; S.setPage = S.setGo ? S.setGo[1] : ''; S.setGo = null; S.setScroll = 0; } // в настройки заходим с блоков, а не с прошлой страницы
+  if (name === 'settings') { S.setFold = new Set(); if (S.setGo) { S.setTab = S.setGo[0]; if (S.setGo[1]) S.setFold.add(S.setGo[1]); } S.setGo = null; } // заново вошли — блоки свёрнуты
   S.view = { name, param };
   if (S.nowOpen) closeNow();
   render(0);
@@ -43,7 +42,6 @@ export function go(name, param = null, { replace = false } = {}) {
 }
 
 export function goBack() {
-  if (settingsBack()) return;
   const v = S.back.pop();
   if (!v) return;
   const m = beforeView(S.view, v);

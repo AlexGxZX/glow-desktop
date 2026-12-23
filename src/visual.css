@@ -14,6 +14,8 @@
 
 @property --vt-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
 html.vt body, html.vt body * { transition: none !important; }
+/* Цвета меняет theme.js сам: свои переходы цвета поверх него — лишние перерисовки всего окна (1.40.4). */
+html.tint body, html.tint body *:not(#bg-art, #now-blur), html.tint body *::before, html.tint body *::after { transition-property: transform, translate, scale, rotate, opacity, visibility, width, height, left, top, bottom, right, grid-template-rows, grid-template-columns, --press !important; }
 /* Пока стиль меняется, кнопки продолжают нажиматься. */
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { animation-duration: .62s; animation-timing-function: cubic-bezier(.3, .85, .25, 1); }

@@ -159,7 +159,7 @@ const base = new Map(); // собственная тень элемента: е�
 let mo = null;
 
 function baseShadow(el) {
-  const key = `${settings.style}|${el.className.replace(/\s*\blt\b/, '')}|${el.tagName}|${el.closest('.now') ? 1 : 0}`;
+  const key = `${settings.style}|${el.className.replace(/\s*\bl[tk]\b/g, '')}|${el.tagName}|${el.closest('.now') ? 1 : 0}`;
   if (!base.has(key)) {
     // Под мышью у элемента чужая, «наведённая» тень: запоминать её нельзя, спросим позже.
     if (el.matches(':hover')) { litSoon(500); return '0 0 0 transparent'; }
@@ -175,7 +175,7 @@ function baseShadow(el) {
 
 /** Элемент больше не из тех, кого освещаем (пункт меню перестал быть активным): грань гаснет. */
 function unlight(el) {
-  el.classList.remove('lt');
+  el.classList.remove('lt', 'lk');
   for (const v of LIT_VARS) el.style.removeProperty(v);
   el._lit = el._lb = null;
 }
@@ -203,6 +203,7 @@ export function litScan() {
     const k = Math.min(1, l.k * pow * 1.15), [r, g, b] = lift(artAt(l.u, l.v), S.theme.light ? 150 : 225);
     const sig = `${l.x.toFixed(1)}${l.y.toFixed(1)}${k.toFixed(2)}${r >> 4}${g >> 4}${b >> 4}`;
     if (el._lit === sig && el.classList.contains('lt')) continue;
+    el.classList.toggle('lk', el.classList.contains('lt') && !!el._lit);
     el._lit = sig;
     const st = el.style;
     st.setProperty('--lx', l.x.toFixed(2)); st.setProperty('--ly', l.y.toFixed(2)); st.setProperty('--li', k.toFixed(3));

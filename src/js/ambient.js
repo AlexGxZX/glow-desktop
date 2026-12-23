@@ -91,7 +91,7 @@ export class Ambient {
     const { w, h } = this;
     const N = { rays: 34, embers: 46, fireflies: 26, snow: 70, neonrain: 40, pollen: 50, frost: 40, bubbles: 34, crystals: 16, drops: 14, eclipse: 30, velvet: 40, dust: 40 }[this.kind] || 30;
     this.mp = Array.from({ length: N }, () => this._spawn(true));
-    this.dpr = w / window.innerWidth;
+    this.dpr = w / Math.max(1, window.innerWidth); // у скрытого окна ширина может быть 0
   }
 
   _spawn(anywhere) {

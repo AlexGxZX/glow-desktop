@@ -2202,9 +2202,9 @@ body.casting #b-cast { color: var(--accent-text); }
 .ly-tried { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
 .ly-tried .err { color: var(--warn, #e0a030); }
 
-/* ---------- Настройки по страницам (1.40.2) ---------- */
-.set-blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 12px; }
-.set-blocks[hidden], .set-block[hidden], .set-ph[hidden] { display: none; }
+/* ---------- Настройки по блокам (1.40.2, 1.40.4) ---------- */
+.set-blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 12px; grid-auto-flow: row dense; }
+.set-blocks[hidden], .set-block[hidden], .set-fold[hidden], .set-all[hidden] { display: none; }
 .set-block {
   display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 14px; text-align: left; cursor: pointer;
   color: var(--text); font: inherit; transition: border-color .2s, box-shadow .25s, background-color .2s;
@@ -2220,17 +2220,22 @@ body.casting #b-cast { color: var(--accent-text); }
 .sb-t b { font-weight: 600; }
 .sb-t .caption { display: block; }
 .sb-now { flex: none; max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--accent-text, var(--accent)); }
-.sb-go { flex: none; display: grid; color: var(--muted); transition: translate .25s var(--ease); }
+.sb-go { flex: none; display: grid; color: var(--muted); transition: translate .25s var(--ease), rotate .25s var(--ease); }
 .sb-go svg { width: 18px; height: 18px; }
 .set-block:hover .sb-go { translate: 3px 0; }
-.set-ph { display: flex; align-items: center; gap: 16px; }
-.set-ph h2 { margin: 0; font-size: 22px; }
-.set-ph .btn svg { rotate: 180deg; }
-.settings.one .set-group > .heading { display: none; }
-.settings.one .set-group { margin-top: 18px; }
+.set-block.open { border-color: rgb(var(--accent-rgb) / .55); }
+.set-block.open .sb-go { translate: 0 0; rotate: 90deg; color: var(--accent-text, var(--accent)); }
+/* Содержимое блока — на всю ширину под его рядом; сосед по ряду остаётся на месте (dense). */
+.set-fold { grid-column: 1 / -1; min-width: 0; padding-bottom: 14px; }
+.set-fold > .set-group:not([hidden]) { margin-top: 10px; }
+.set-fold > .set-group:not([hidden]) ~ .set-group:not([hidden]) { margin-top: 26px; }
+.set-all { grid-column: 1 / -1; justify-self: end; display: flex; align-items: center; gap: 6px; padding: 4px 6px; color: var(--muted); font-size: 13px; border-radius: 8px; transition: color .15s; }
+.set-all:hover { color: var(--text); }
+.set-all svg { width: 16px; height: 16px; transition: rotate .25s var(--ease); }
+.set-all.open svg { rotate: 180deg; }
 /* Первый экран вкладки: по одной-две строки, отдельные заголовки только мешают. */
 .set-tabs { margin-bottom: 26px; }
 .set-group.flat { margin-top: 12px; }
 .set-blocks.single { grid-template-columns: 1fr; }
 .set-group.flat > .heading { display: none; }
-body.no-anim :is(.set-block, .sb-go, .sb-ic) { transition: none; }
+body.no-anim :is(.set-block, .sb-go, .sb-ic, .set-all svg) { transition: none; }

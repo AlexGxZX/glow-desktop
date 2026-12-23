@@ -115,6 +115,15 @@ export function afterQueueChange() {
   saveResume();
 }
 
+/** Треки листают подряд — текст и обложка меняются сразу, а цвета всего окна один раз, на последнем (1.40.4). */
+let themeT = 0, themeAt = -1e4;
+function themeSoon() {
+  const now = performance.now(), quick = now - themeAt < 700;
+  themeAt = now;
+  clearTimeout(themeT);
+  if (quick) themeT = setTimeout(refreshTheme, 320); else refreshTheme();
+}
+
 export function onTrackChanged() {
   genreTrack();
   ymTrackChanged(curTrack(), S.listened);
@@ -131,7 +140,7 @@ export function onTrackChanged() {
   maybeExtend();
   prepareNext();
   updateNowPlaying();
-  refreshTheme();
+  themeSoon();
   loadLyrics();
   S.vl && S.vl.refresh();
   renderQueue();

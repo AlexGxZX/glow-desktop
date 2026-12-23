@@ -48,14 +48,14 @@ export const DEFAULTS = {
   // Визуал (1.36): живая обложка, погода (off | auto | season | вид), город, стена обложек.
   liveCover: true, livePower: 0.6, weather: 'off', weatherPower: 1, weatherPlace: null, wallMode: 'canvas', wallSort: 'name',
   // Свет и материал (1.37): единый свет, стекло (auto | all | off), живая краска (all | now | off), частицы, анимация, праздники.
-  unilight: true, luxPower: 0.7, realGlass: 'auto', ink: 'all', inkPower: 0.7, coverDust: true, motionCovers: true, holiday: true, nyYear: 0,
+  unilight: true, luxPower: 0.7, realGlass: 'auto', ink: 'all', inkPower: 0.7, coverDust: true, motionCovers: true, holiday: true, rareDays: true, nyYear: 0,
   // Glow понимает музыку (1.39): разбор медиатеки в фоне, режиссёр, почерк, буквы, настроение текста, трек в кинотексте, диджей.
   mapAuto: true, director: true, trackPrint: true, letters: true, lyrMood: true, kinoTrack: true, dj: false, djBars: '8',
   // Подсказки (1.33): всплывашки, значки «?», точки «новое»; tipsTour — тур предложен; tipsSeen — погашенные точки.
   tipsHover: true, tipsHelp: true, tipsNew: true, tipsTour: false, tipsSeen: null,
   // 1.40: welcome — «ask», пока новичок не выбрал режим; setMode — настройки simple | fine; tipsGuide — знакомство с функциями по ходу дела.
   // Здесь значения для тех, кто обновился: у них ничего не меняется.
-  welcome: 'done', setMode: 'fine', tipsGuide: false, guideSeen: [], cardPrint: true,
+  welcome: 'done', setMode: 'fine', setAll: false, tipsGuide: false, guideSeen: [], cardPrint: true,
   // 1.40.1: живой интерфейс (вес и блеск), звук кнопок (off | soft | normal), заставка; стиль под жанр: свои пары, включённый жанром стиль и стиль, к которому вернуться; rareSeen — о каком редком дне уже сказали.
   alive: true, tapSound: 'off', splash: true, genreOn: false, genreMap: {}, genreNow: '', genreHome: '', rareSeen: '',
   // До какой громкости выравнивать треки (LUFS): −18 — как считает ReplayGain, −14 — как в стриминге.

@@ -40,7 +40,7 @@ import { applyAlive, materialOf, tapSound } from './alive.js';
 import { checkGenreStyle, genreNote, genreStyleOf } from './genrestyle.js';
 import { RARE, applyRare } from './rare.js';
 import { GENRES } from './pure.js';
-import { SET_TABS, layoutSettings, applySettingsFilter, openSetPage, openSetTab, settingsBack } from './setpages.js';
+import { SET_TABS, layoutSettings, applySettingsFilter, openSetTab, toggleAllFolds, toggleFold } from './setpages.js';
 import { WEATHER, applyWeather, fetchWeather, weatherText } from './weather.js';
 
 // ================= Настройки =================
@@ -246,7 +246,8 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Праздники</div><div class="set-card">
       ${row('Праздники', 'Маленькие сюрпризы в особенные дни', tog('holiday', settings.holiday !== false))}
-      ${row('Редкие дни', 'Приходят сами в свою дату. Нажми, чтобы посмотреть сейчас', `<div class="chips rare-chips">${Object.entries(RARE).map(([k, r]) => `<button class="chip" data-rare="${k}">${r[0]}</button>`).join('')}</div>`)}
+      ${row('Редкие дни', 'Луна в полнолуние, звездопад, Хеллоуин: приходят сами в свою дату', tog('rareDays', settings.rareDays !== false))}
+      ${row('Посмотреть редкий день', 'Покажется на 20 секунд', `<div class="chips rare-chips">${Object.entries(RARE).map(([k, r]) => `<button class="chip" data-rare="${k}">${r[0]}</button>`).join('')}</div>`)}
     </div></div>
 
     <div class="set-group"><div class="heading">Живой интерфейс</div><div class="set-card">
@@ -458,11 +459,11 @@ export function renderSettings(c) {
   </div>`;
   layoutSettings(c);
   c.querySelector('.settings').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-settab], [data-setpage], [data-setback]');
+    const b = e.target.closest('[data-settab], [data-setpage], [data-setall]');
     if (!b) return;
     if (b.dataset.settab) openSetTab(b.dataset.settab, c);
-    else if (b.dataset.setpage) openSetPage(b.dataset.setpage, c);
-    else settingsBack();
+    else if (b.dataset.setpage) toggleFold(b.dataset.setpage, c);
+    else toggleAllFolds(c);
   });
   const q = c.querySelector('#set-q');
   q.addEventListener('input', () => { S.setQuery = q.value; applySettingsFilter(c); });
@@ -580,6 +581,7 @@ export function afterSetting(key, rerender = true) {
   if (key === 'weatherPower') applyWeather();
   if (['unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'quality'].includes(key)) placeStage();
   if (key === 'holiday' || key === 'animations') { applyHoliday(); applyRare(); }
+  if (key === 'rareDays') applyRare();
   if (key === 'alive' || key === 'animations') applyAlive();
   if (key === 'tapSound') tapSound(materialOf(settings.style), 0.5);
   if (key === 'genreOn' || key === 'genreMap') checkGenreStyle(true);

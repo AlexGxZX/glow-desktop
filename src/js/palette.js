@@ -71,10 +71,10 @@ function actions() {
 /** Строки настроек берём из самой страницы настроек — отдельного списка нет, забыть нечего. */
 function settingRows() {
   const box = document.createElement('div');
-  const keep = [S.setQuery, S.setTab, S.setPage];
+  const keep = [S.setQuery, S.setTab];
   S.setQuery = '';
   renderSettings(box);
-  [S.setQuery, S.setTab, S.setPage] = keep;
+  [S.setQuery, S.setTab] = keep;
   const out = [];
   for (const g of box.querySelectorAll('.set-group')) {
     const head = g.querySelector('.heading').textContent.trim();

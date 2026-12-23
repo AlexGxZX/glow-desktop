@@ -493,27 +493,52 @@ function parseAny(v) {
   return null;
 }
 
-/** Записывает CSS-переменные; цвета плавно перетекают за 0,65 с (как смена палитры в Android). */
+/**
+ * Записывает CSS-переменные; цвета плавно перетекают за 0,45 с.
+ * Каждый шаг перерисовывает почти всё окно, поэтому (1.40.4): шагов не больше 30 в секунду при любой
+ * частоте экрана, свои переходы цвета у кнопок и карточек на это время выключены (класс tint), а если
+ * видеокарта не успевает, цвет дальше меняется сразу — одной перерисовкой вместо череды рывков.
+ */
+const TWEEN = 450, STEP = 32;
+let slowUntil = 0, tintRaf = 0;
+export const colorsJump = () => performance.now() < slowUntil;
+
+/** Снять tint, когда последний цвет уже нарисован: иначе переходы запустятся на нём. */
+function endTint(root) {
+  cancelAnimationFrame(tintRaf);
+  tintRaf = requestAnimationFrame(() => { tintRaf = requestAnimationFrame(() => root.classList.remove('tint')); });
+}
+
 function setVars(root, vars, animate) {
   cancelAnimationFrame(tweenRaf);
+  cancelAnimationFrame(tintRaf);
+  const flow = animate && !colorsJump();
+  if (Object.entries(vars).some(([k, v]) => shown[k] !== undefined && shown[k] !== v)) root.classList.add('tint');
   const moving = [];
   for (const [k, v] of Object.entries(vars)) {
     const to = parseAny(v), from = shown[k] !== undefined ? parseAny(shown[k]) : null;
-    if (animate && to && from && !!to.triple === !!from.triple && shown[k] !== v) moving.push([k, from, to, v]);
+    if (flow && to && from && !!to.triple === !!from.triple && shown[k] !== v) moving.push([k, from, to, v]);
     else root.style.setProperty(k, v);
     shown[k] = v;
   }
-  if (!moving.length) return;
-  const t0 = performance.now(), D = 650;
+  if (!moving.length) { endTint(root); return; }
+  const t0 = performance.now();
+  let last = 0, drawn = -STEP, bad = 0;
   const step = (now) => {
-    const p = Math.min(1, (now - t0) / D);
+    const gap = last ? now - last : 0;
+    last = now;
+    if (gap > 45) bad += gap > 100 ? 2 : 1;
+    if (bad >= 2) slowUntil = now + 10 * 60e3;
+    const p = bad >= 2 ? 1 : Math.min(1, (now - t0) / TWEEN);
+    if (p < 1 && now - drawn < STEP - 4) { tweenRaf = requestAnimationFrame(step); return; }
+    drawn = now;
     const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
     for (const [k, f, t, fin] of moving) {
       if (p >= 1) { root.style.setProperty(k, fin); continue; }
       const r = Math.round(f.r + (t.r - f.r) * e), g = Math.round(f.g + (t.g - f.g) * e), b = Math.round(f.b + (t.b - f.b) * e);
       root.style.setProperty(k, t.triple ? `${r} ${g} ${b}` : `rgba(${r},${g},${b},${(f.a + (t.a - f.a) * e).toFixed(3)})`);
     }
-    if (p < 1) tweenRaf = requestAnimationFrame(step);
+    if (p < 1) tweenRaf = requestAnimationFrame(step); else endTint(root);
   };
   tweenRaf = requestAnimationFrame(step);
 }

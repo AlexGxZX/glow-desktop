@@ -11,6 +11,8 @@
 /* ---------- Единый свет: грань со стороны обложки, тень с другой ---------- */
 @property --li { syntax: '<number>'; inherits: false; initial-value: 0; }
 body.lit .lt { transition: --li .5s, transform .25s var(--ease), background-color .15s, border-color .15s, opacity .2s; }
+/* Уже освещённая грань меняет цвет вместе с обложкой сразу: пружинит только появление (1.40.4). */
+body.lit .lt.lk { transition: transform .25s var(--ease), background-color .15s, border-color .15s, opacity .2s; }
 body.lit .lt:not(:hover) {
   box-shadow:
     inset calc(var(--lx) * 1.6px) calc(var(--ly) * 1.6px) 1px -.3px rgb(var(--lc) / calc(var(--li) * .95)),

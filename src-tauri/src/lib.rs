@@ -1632,6 +1632,11 @@ pub fn run() {
     if let Ok(mut v) = OPEN_FILES.lock() {
         *v = file_args(std::env::args().skip(1).collect(), &cwd);
     }
+    // Главное окно создаём скрытым, показывает его desktop::window_ready (1.40.4).
+    let mut context = tauri::generate_context!();
+    for w in context.config_mut().app.windows.iter_mut() {
+        w.visible = false;
+    }
     tauri::Builder::default()
         // Второй запуск Glow показывает уже открытое окно; файлы из Проводника играют в нём.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -1726,6 +1731,7 @@ pub fn run() {
             desktop::set_thumb_playing,
             desktop::watch_folders,
             desktop::set_ui_lang,
+            desktop::window_ready,
             check_update,
             install_update,
             net::online_lyrics,
@@ -1856,6 +1862,6 @@ pub fn run() {
             win_fullscreen,
             win_pip
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("не удалось запустить Glow");
 }

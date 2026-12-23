@@ -15,6 +15,8 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutSt
 
 /// Закрывать окно в трей, а не выходить.
 pub static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(false);
+/// Окно уже показали после запуска.
+static SHOWN: AtomicBool = AtomicBool::new(false);
 /// Интерфейс на английском (меню трея, подсказки, диалоги).
 pub static UI_EN: AtomicBool = AtomicBool::new(false);
 
@@ -92,7 +94,17 @@ pub(crate) fn emit_media(app: &AppHandle, action: &str) {
     let _ = app.emit("media", a);
 }
 
+/// Страница нарисована — показать окно (1.40.4). До этого оно скрыто: пока создаётся WebView2,
+/// Windows рисовала на его месте пустой белый прямоугольник.
+#[tauri::command]
+pub fn window_ready(app: AppHandle) {
+    if !SHOWN.load(Ordering::Relaxed) {
+        show_main(&app);
+    }
+}
+
 pub fn show_main(app: &AppHandle) {
+    SHOWN.store(true, Ordering::Relaxed);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -513,6 +525,12 @@ pub fn set_thumb_playing(app: AppHandle, playing: bool) {
 }
 
 pub fn setup(app: &AppHandle) {
+    // Страница не ответила (сломалась или грузится очень долго) — окно всё равно появится.
+    let late = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        window_ready(late);
+    });
     if let Err(e) = setup_tray(app) {
         eprintln!("трей: {e}");
     }

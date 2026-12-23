@@ -304,7 +304,7 @@ function show(kind) {
 }
 
 export function applyRare(now = new Date()) {
-  const on = settings.holiday !== false && settings.animations !== false;
+  const on = settings.rareDays !== false && settings.holiday !== false && settings.animations !== false;
   R.kind = on ? rareDay(now) : '';
   if (R.until > Date.now() && on) return; // идёт показ из настроек
   show(R.kind);

@@ -1,6 +1,6 @@
-// Glow для ПК — setpages.js (1.40.2): настройки по коротким страницам.
-// Внутри вкладки — кнопки-блоки, у каждого своя страница и «Назад». Сами строки живут в settings.js,
-// здесь только то, какая группа где лежит и что сейчас видно.
+// Glow для ПК — setpages.js (1.40.2, 1.40.4): настройки по блокам.
+// Внутри вкладки — кнопки-блоки, каждый раскрывается на месте; «Раскрыть все» показывает всё сразу.
+// Сами строки живут в settings.js, здесь только то, какая группа где лежит и что сейчас видно.
 
 import { glideInto } from './glide.js';
 import { t as tl } from './i18n.js';
@@ -16,7 +16,7 @@ const styleNow = () => (STYLES[settings.style] ? STYLES[settings.style].name : '
 
 /**
  * Вкладки. top — группы, которые видны сразу; pages — кнопки-блоки.
- * now — что выбрано сейчас, коротко. big — страница остаётся страницей и в простом виде
+ * now — что выбрано сейчас, коротко. big — блок остаётся блоком и в простом виде
  * (остальные там из одной-двух строк, их показываем сразу).
  */
 export const SET_TABS = [
@@ -91,7 +91,9 @@ const SIMPLE = {
 };
 export const isSimple = () => settings.setMode === 'simple';
 const headOf = (g) => g.querySelector('.heading').textContent.trim();
-const isPage = (p) => !!p && (!isSimple() || !!p.big);
+/** Есть ли у раздела кнопка-блок: в простом виде — только у больших, при «Раскрыть все» — ни у кого. */
+const canFold = (p) => !!p && (!isSimple() || !!p.big);
+const isPage = (p) => canFold(p) && !settings.setAll;
 
 /** Отметить строки и группы, которых нет в простом виде. Подписи ещё русские: перевод идёт после вставки. */
 function markFine(c) {
@@ -110,45 +112,47 @@ function markFine(c) {
 
 const blockHtml = (p) => {
   const now = p.now ? p.now() : '';
-  return `<button class="set-block set-card" data-setpage="${p.id}"><span class="sb-ic">${I[p.icon] || ''}</span><span class="sb-t"><b>${p.name}</b><span class="caption">${p.text}</span></span>${now ? `<span class="sb-now">${esc(now)}</span>` : ''}<span class="sb-go">${I.right}</span></button>`;
+  return `<button class="set-block set-card" data-setpage="${p.id}" aria-expanded="false"><span class="sb-ic">${I[p.icon] || ''}</span><span class="sb-t"><b>${p.name}</b><span class="caption">${p.text}</span></span>${now ? `<span class="sb-now">${esc(now)}</span>` : ''}<span class="sb-go">${I.right}</span></button>`;
 };
 
-/** Разложить группы по вкладкам и страницам, добавить блоки и шапку страницы. */
+const foldHtml = (p) => `${blockHtml(p)}<div class="set-fold" data-fold="${p.id}"></div>`;
+
+/** Раскрытые блоки: до выхода из настроек. settings.setAll — «Раскрыть все»: сплошной список с заголовками. */
+const folds = () => (S.setFold ||= new Set());
+const isOpen = (id) => folds().has(id);
+
+/** Разложить группы по вкладкам и блокам. */
 export function layoutSettings(c) {
   const box = c.querySelector('.settings');
   const groups = [...c.querySelectorAll('.set-group')].map((g) => ({ g, h: homeOf(headOf(g)) })).sort((a, b) => a.h.rank - b.h.rank);
   for (const { g, h } of groups) { g.dataset.tab = h.tab; g.dataset.page = h.page; }
-  box.insertAdjacentHTML('beforeend', `<div class="set-ph" hidden><button class="btn" data-setback>${I.right}<span>Назад</span></button><h2 class="heading" data-noi18n></h2></div>`);
   for (const t of SET_TABS) {
     const mine = groups.filter((x) => x.h.tab === t.id);
     for (const x of mine) if (!x.h.page) box.append(x.g);
-    if (t.pages.length) box.insertAdjacentHTML('beforeend', `<div class="set-blocks" data-tab="${t.id}">${t.pages.map(blockHtml).join('')}</div>`);
-    for (const x of mine) if (x.h.page) box.append(x.g);
+    if (!t.pages.length) continue;
+    box.insertAdjacentHTML('beforeend', `<div class="set-blocks" data-tab="${t.id}"><button class="set-all" data-setall><span></span>${I.down}</button>${t.pages.map(foldHtml).join('')}</div>`);
+    for (const x of mine) if (x.h.page) box.lastElementChild.querySelector(`[data-fold="${x.h.page}"]`).append(x.g);
   }
   box.insertAdjacentHTML('beforeend', '<div class="set-more" hidden><span data-noi18n></span><button class="btn" data-setmode="fine">Показать все</button></div>');
   markFine(c);
   applySettingsFilter(c);
 }
 
-/** Что видно: блоки вкладки, одна страница или, если идёт поиск, все строки, где он нашёлся. */
+/** Что видно: блоки вкладки и раскрытое в них или, если идёт поиск, все строки, где он нашёлся. */
 export function applySettingsFilter(c) {
   const q = (S.setQuery || '').trim().toLowerCase(), simple = isSimple(), tab = S.setTab;
-  let page = pageById(tab, S.setPage);
-  if (page && !isPage(page)) { page = null; S.setPage = ''; }
   const opened = (r) => !!S.setOpen && S.setOpen.has(r.dataset.key);
-  let more = 0, shown = 0;
+  let more = 0;
   for (const g of c.querySelectorAll('.set-group')) {
     const rows = [...g.querySelectorAll('.set-row, .styles-grid > *')];
     const own = pageById(g.dataset.tab, g.dataset.page);
-    g.classList.toggle('flat', !q && !page && tab !== 'about'); // на первом экране вкладки подпись строки говорит сама за себя
     if (!q) {
-      const here = g.dataset.tab === tab && (page ? own === page : !isPage(own));
+      const here = g.dataset.tab === tab && (!isPage(own) || isOpen(own.id));
       g.hidden = !here || (simple && !!g.dataset.fine && !rows.some(opened));
       for (const r of rows) {
         r.hidden = simple && !!r.dataset.fine && !opened(r);
         if (r.hidden && here) more++;
       }
-      if (!g.hidden) shown++;
       continue;
     }
     const inHead = headOf(g).toLowerCase().includes(q) || (!!own && `${own.name} ${tl(own.name)}`.toLowerCase().includes(q));
@@ -160,18 +164,28 @@ export function applySettingsFilter(c) {
     }
     g.hidden = !any;
   }
-  const box = c.querySelector('.settings');
-  box.classList.toggle('one', !!page && !q && shown === 1); // заголовок страницы и единственной группы не повторяем
   for (const b of c.querySelectorAll('.set-blocks')) {
-    b.hidden = !!q || !!page || b.dataset.tab !== tab;
-    let some = 0;
-    for (const x of b.children) { x.hidden = !isPage(pageById(b.dataset.tab, x.dataset.setpage)); if (!x.hidden) some++; }
-    b.classList.toggle('single', some === 1);
-    if (!some) b.hidden = true;
+    let blocks = 0, any = 0, can = 0;
+    for (const f of b.querySelectorAll('.set-fold')) {
+      const x = f.previousElementSibling, p = pageById(b.dataset.tab, f.dataset.fold);
+      x.hidden = !!q || !isPage(p);
+      x.classList.toggle('open', isOpen(p.id));
+      x.setAttribute('aria-expanded', String(isOpen(p.id)));
+      const seen = [...f.children].filter((g) => !g.hidden);
+      f.hidden = !seen.length;
+      for (const g of seen) g.classList.toggle('flat', !q && !canFold(p)); // подпись строки говорит сама за себя
+      if (canFold(p)) can++;
+      if (!x.hidden) blocks++;
+      any += seen.length;
+    }
+    b.hidden = b.dataset.tab !== tab && !q ? true : !blocks && !any;
+    b.classList.toggle('single', blocks === 1);
+    const all = b.querySelector('.set-all');
+    all.hidden = !!q || can < 2;
+    all.classList.toggle('open', !!settings.setAll);
+    all.firstElementChild.textContent = tl(settings.setAll ? 'Свернуть все' : 'Раскрыть все');
   }
-  const ph = c.querySelector('.set-ph');
-  ph.hidden = !page || !!q;
-  if (page) ph.querySelector('h2').textContent = tl(page.name);
+  for (const g of c.querySelectorAll('.settings > .set-group')) g.classList.toggle('flat', !q && tab !== 'about');
   for (const b of c.querySelectorAll('[data-settab]')) b.classList.toggle('on', !q && b.dataset.settab === tab);
   for (const b of c.querySelectorAll('[data-setmode]')) b.classList.toggle('on', b.dataset.setmode === (simple ? 'simple' : 'fine'));
   const note = c.querySelector('.set-more');
@@ -180,14 +194,51 @@ export function applySettingsFilter(c) {
   c.querySelector('.set-empty').hidden = !q || !!c.querySelector('.set-group:not([hidden])');
 }
 
-/** Новое содержимое въезжает с той стороны, куда идём: вперёд — справа, назад — слева. */
-function slideIn(c, dir) {
-  if (settings.animations === false || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const list = [...c.querySelectorAll('.set-ph, .set-group, .set-blocks, .set-more')].filter((x) => !x.hidden);
+const still = () => settings.animations === false || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+
+/** Содержимое вкладки мягко проявляется. */
+function slideIn(c) {
+  if (still()) return;
+  const list = [...c.querySelectorAll('.settings > .set-group, .set-blocks, .set-more')].filter((x) => !x.hidden);
   for (const el of list) {
     for (const a of el.getAnimations()) if (a.id === 'set') a.cancel();
-    el.animate([{ opacity: 0, translate: dir ? `${dir * 22}px 0` : '0 8px' }, { opacity: 1, translate: '0 0' }], { id: 'set', duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    el.animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { id: 'set', duration: 260, easing: EASE });
   }
+}
+
+/**
+ * Раскрыть или свернуть блок. Раскладка меняется один раз, а едет всё через translate и clip-path:
+ * соседи съезжают ровно на высоту содержимого, и оно открывается вслед за ними.
+ */
+export function toggleFold(id, c = $('#content')) {
+  const f = c.querySelector(`.set-blocks[data-tab="${S.setTab}"] [data-fold="${id}"]`);
+  if (!f) return;
+  const open = !isOpen(id);
+  for (const a of f.closest('.settings').getAnimations({ subtree: true })) if (a.id === 'fold') a.cancel();
+  const flip = () => { if (open) folds().add(id); else folds().delete(id); applySettingsFilter(c); };
+  if (still()) { flip(); return; }
+  const parts = () => [...f.parentNode.children, c.querySelector('.set-more')].filter((x) => x !== f && !x.hidden);
+  const tops = () => new Map(parts().map((x) => [x, x.offsetTop + (x.classList.contains('set-more') ? 0 : f.parentNode.offsetTop)]));
+  const was = tops();
+  const h0 = f.offsetHeight;
+  flip();
+  const now = tops(), h = open ? f.offsetHeight : h0;
+  const opt = { id: 'fold', duration: Math.min(420, 240 + h / 8), easing: EASE };
+  for (const [x, y] of now) {
+    const d = (was.get(x) ?? y) - y;
+    if (d) x.animate([{ translate: `0 ${d}px` }, { translate: '0 0' }], opt);
+  }
+  if (open) f.animate([{ clipPath: 'inset(0 -40px 100% -40px)', opacity: 0 }, { clipPath: 'inset(0 -40px -40px -40px)', opacity: 1 }], opt);
+}
+
+/** «Раскрыть все» или «Свернуть все»: запоминается. */
+export function toggleAllFolds(c = $('#content')) {
+  settings.setAll = !settings.setAll;
+  folds().clear();
+  saveSettings();
+  applySettingsFilter(c);
+  slideIn(c);
 }
 
 /** Если шапка уже уехала, остаёмся под вкладками, а не прыгаем в самый верх. */
@@ -197,42 +248,25 @@ function rest(c) {
   if (c.scrollTop > top) c.scrollTop = top;
 }
 
-export function openSetPage(id, c = $('#content')) {
-  const p = pageById(S.setTab, id);
-  if (!p) return;
-  S.setScroll = c.scrollTop;
-  S.setPage = id;
-  S.setOpen = null;
-  applySettingsFilter(c);
-  rest(c);
-  slideIn(c, 1);
-  c.querySelector('[data-setback]').focus({ preventScroll: true });
-}
-
-/** «Назад» со страницы к блокам. false — возвращаться некуда. */
+/** Esc: свернуть блок, раскрытый последним. false — сворачивать нечего. */
 export function settingsBack() {
-  if (S.view.name !== 'settings' || !S.setPage || S.setQuery) return false;
-  const c = $('#content'), was = S.setPage;
-  S.setPage = '';
-  S.setOpen = null;
-  applySettingsFilter(c);
-  c.scrollTop = S.setScroll || 0;
-  slideIn(c, -1);
-  c.querySelector(`.set-blocks:not([hidden]) [data-setpage="${was}"]`)?.focus({ preventScroll: true });
+  if (S.view.name !== 'settings' || S.setQuery || settings.setAll) return false;
+  const id = [...folds()].filter((x) => pageById(S.setTab, x)).pop();
+  if (!id) return false;
+  toggleFold(id);
+  $('#content').querySelector(`.set-blocks:not([hidden]) [data-setpage="${id}"]`)?.focus({ preventScroll: true });
   return true;
 }
 
 export function openSetTab(id, c = $('#content')) {
-  const same = S.setTab === id, inner = !!S.setPage;
+  const same = S.setTab === id && !S.setQuery;
   S.setTab = id;
-  S.setPage = '';
   S.setQuery = '';
   S.setOpen = null;
-  S.setScroll = 0;
   c.querySelector('#set-q').value = '';
   applySettingsFilter(c);
   rest(c);
-  if (!same || inner) slideIn(c, same ? -1 : 0);
+  if (!same) slideIn(c);
 }
 
 /** Простые или тонкие настройки (1.40). Сами значения не меняются — только сколько строк видно. */
@@ -243,19 +277,23 @@ export function setSettingsMode(mode) {
   if (S.view.name !== 'settings') return;
   const c = $('#content');
   applySettingsFilter(c);
-  slideIn(c, 0);
+  slideIn(c);
 }
 
-/** Открыть настройки сразу на нужной странице, а в ней — на нужной строке, и подсветить её. */
+/** Открыть настройки с нужным раскрытым блоком, доехать до нужной строки и подсветить её. */
 export function showSetting(tab, label, page = '') {
   go('settings');
   S.setTab = tab;
-  S.setPage = page;
+  folds().clear();
+  if (page) folds().add(page);
   S.setQuery = '';
-  S.setScroll = 0;
   $('#set-q').value = '';
   applySettingsFilter($('#content'));
-  if (!label) return;
+  if (!label) {
+    const b = page && document.querySelector(`#content .set-blocks:not([hidden]) :is([data-setpage="${page}"], [data-fold="${page}"]):not([hidden])`);
+    if (b) glideInto($('#content'), b, { near: 1, tau: 110 });
+    return;
+  }
   const want = new Set([label, tl(label)]);
   const r = [...document.querySelectorAll('#content .set-row')].find((x) => want.has((x.querySelector('.lbl > div')?.firstChild?.textContent || '').trim()) && x.closest('.set-group').dataset.tab === tab);
   if (!r) return;
