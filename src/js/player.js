@@ -25,6 +25,7 @@ import { syncMotion } from './motion.js';
 import { closeVideo, videoMedia, videoOpen } from './video.js';
 import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from './yandex.js';
 import { $, LANG, UNKNOWN_ARTIST, bigPic, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
+import { fadeHide, glideTo, show } from './glide.js';
 
 // ================= Воспроизведение =================
 
@@ -464,6 +465,8 @@ export function setVolume(v) {
   engine.setVolume(settings.volume);
   engine.setMuted(settings.muted);
   saveSettings();
+  // Шаг колесом или клавишей: полоска доезжает, а не прыгает. Под мышью (drag) стоит точно под ней.
+  for (const el of [$('#volume'), $('#n-volume')]) { el.classList.add('soft'); clearTimeout(el._soft); el._soft = setTimeout(() => el.classList.remove('soft'), 220); }
   updateButtons();
 }
 
@@ -659,8 +662,8 @@ export function updateLyricsLine(force = false) {
       // Положение строки считаем от самого окна текста: offsetTop отсчитывается от другого
       // предка, и в раскладках, где над текстом стоит название (Журнал), строка улетала из виду.
       const dy = el.getBoundingClientRect().top - box.getBoundingClientRect().top;
-      box.scrollTop = box.scrollTop + dy - box.clientHeight / 2 + el.offsetHeight / 2;
-    } else if (i < 0) box.scrollTop = 0;
+      glideTo(box, box.scrollTop + dy - box.clientHeight / 2 + el.offsetHeight / 2, { tau: 140 });
+    } else if (i < 0) glideTo(box, 0, { tau: 140 });
   }
   karaoke(box, i, engine.time);
 }
@@ -730,7 +733,14 @@ export function toggleTranslate() {
 
 export function toggleQueue(force) {
   S.queueOpen = force !== undefined ? force : !S.queueOpen;
-  $('#queue').classList.toggle('hidden', !S.queueOpen);
+  const q = $('#queue');
+  if (S.queueOpen) show(q);
+  else if (!q.classList.contains('hidden')) {
+    // Место освобождается сразу, а сама панель уезжает поверх.
+    const r = q.getBoundingClientRect();
+    q.style.setProperty('--qt', `${r.top}px`); q.style.setProperty('--qh', `${r.height}px`); q.style.setProperty('--qr', `${innerWidth - r.right}px`);
+    fadeHide(q, 200);
+  }
   renderQueue();
   updateButtons();
   setTimeout(() => S.vl && S.vl.update(true), 0);

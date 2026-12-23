@@ -24,7 +24,7 @@ export const LS = {
 
 export const DEFAULTS = {
   folders: [], excluded: [], scanOnStart: true,
-  style: 'aura', accentMode: 'cover', customAccent: '#7c5cff', glow: 0.75, animations: true,
+  style: 'aura', accentMode: 'cover', customAccent: '#7c5cff', glow: 0.75, animations: true, smoothScroll: true,
   contrast: 'standard', md3Dynamic: false, md3Seed: '#6750a4', appIcon: 'glow',
   md3Variant: 'tonal', md3Mode: 'dark', glassBlur: 30, glassAlpha: 0.14, glassTint: false, glassLens: false,
   crossfade: 0, lyricsFolder: '', rgAuto: true, closeToTray: false, globalHotkeys: true, mediaKeys: false, hotkeys: {}, gameOverlay: 'games', gameOverlayPos: 'tr', gameSmtc: true, pad: true, padMod: 'View', watchFolders: true, autoUpdate: true, lang: 'auto', scene: 'auto',

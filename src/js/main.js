@@ -36,6 +36,7 @@ import { initPrint } from './print.js';
 import { initMood } from './mood.js';
 import { initDj } from './djui.js';
 import { initStage, placeStage } from './stage.js';
+import { glideTo, initGlide } from './glide.js';
 
 // Перевод интерфейса включается до первой отрисовки.
 initI18n();
@@ -103,6 +104,7 @@ export function bindPointerLight() {
 
 /** Шапка при прокрутке: название раздела, «Слушать» и «Наверх». */
 export function bindScrollHead() {
+  initGlide();
   const c = $('#content'), head = $('#scroll-head');
   const upd = () => {
     const title = $('.view-head .display', c);
@@ -115,7 +117,7 @@ export function bindScrollHead() {
     }
   };
   c.addEventListener('scroll', upd, { passive: true });
-  $('#sh-top').onclick = () => c.scrollTo({ top: 0, behavior: settings.animations === false ? 'auto' : 'smooth' });
+  $('#sh-top').onclick = () => glideTo(c, 0, { tau: 110, near: 6 });
   $('#sh-play').onclick = () => { if (S.viewList.length) playTracks(S.viewList, 0); };
 }
 

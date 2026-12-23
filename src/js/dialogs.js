@@ -14,6 +14,7 @@ import { dropMotion, motionOf, pickMotion } from './motion.js';
 import { pickOnlineCover } from './online.js';
 import { prepareKaraoke } from './karaoke.js';
 import { ymFind, ymSignedIn, ymTrackMenuCmd, ymTrackMenuItems } from './yandex.js';
+import { bye, fadeHide, show } from './glide.js';
 
 // ================= Меню =================
 
@@ -31,7 +32,7 @@ export let menuHandler = null;
 export function showMenu(html, x, y, handler) {
   const m = $('#menu');
   m.innerHTML = html;
-  m.classList.remove('hidden');
+  show(m);
   menuHandler = handler;
   // offsetWidth/Height — без учёта анимации появления (она чуть уменьшает меню).
   const r = { width: m.offsetWidth, height: m.offsetHeight };
@@ -41,7 +42,7 @@ export function showMenu(html, x, y, handler) {
   const flip = x + r.width * 2 + 10 > window.innerWidth;
   for (const sm of $$('.submenu > .menu', m)) { sm.style.left = flip ? 'auto' : ''; sm.style.right = flip ? '100%' : ''; }
 }
-export function hideMenu() { $('#menu').classList.add('hidden'); menuHandler = null; }
+export function hideMenu() { fadeHide($('#menu')); menuHandler = null; }
 
 $('#menu').addEventListener('click', (e) => {
   const star = e.target.closest('[data-star]');
@@ -111,14 +112,20 @@ export function openModal(html, { wide = false, onClose } = {}) {
   const back = document.createElement('div');
   back.className = 'modal-back';
   back.innerHTML = `<div class="modal${wide ? ' wide' : ''}">${html}</div>`;
-  $('#modal-root').appendChild(back);
-  const close = () => { back.remove(); onClose && onClose(); };
+  // Гаснущее окно остаётся последним: поиск по id находит сначала новое.
+  $('#modal-root').insertBefore(back, $('#modal-root > .out'));
+  const close = () => {
+    if (back.classList.contains('out')) return;
+    back.classList.add('out');
+    bye(back, 140, { opacity: 0 });
+    onClose && onClose();
+  };
   back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
   back._close = close;
   $$('[data-close]', back).forEach((b) => b.addEventListener('click', close));
   return { el: back.firstElementChild, close };
 }
-export function topModal() { const all = $$('.modal-back'); return all[all.length - 1]; }
+export function topModal() { const all = $$('.modal-back:not(.out)'); return all[all.length - 1]; }
 
 export function promptModal(title, value = '', placeholder = '') {
   return new Promise((resolve) => {

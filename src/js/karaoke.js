@@ -9,6 +9,7 @@ import { makeSlider, nextIndex, openNow, toggleQueue } from './player.js';
 import { S, curTrack, engine, saveSettings, settings, track } from './state.js';
 import { row, sel } from './settings.js';
 import { $, $$, TAURI, invoke, toast, tracksWord } from './util.js';
+import { bye } from './glide.js';
 
 /** Готовые положения: [ключ, подпись, громкость голоса, только голос]. */
 const MODES = [['off', 'Без голоса', 0, false], ['low', 'Подпеть', 0.25, false], ['full', 'Как в песне', 1, false], ['solo', 'Только голос', 1, true]];
@@ -212,7 +213,7 @@ export const karaokeOpen = () => !!panel;
 
 export function closeKaraoke() {
   if (!panel) return;
-  panel.remove();
+  bye(panel, 120);
   panel = null;
 }
 

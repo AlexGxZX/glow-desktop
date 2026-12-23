@@ -19,6 +19,7 @@ import { askRows, rowPrint } from './print.js';
 import { dressTitle } from './letters.js';
 import { placeStage } from './stage.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
+import { glideTo } from './glide.js';
 
 // ================= Тема =================
 
@@ -185,11 +186,18 @@ export function mountList(host, items, ctx = {}) {
     const start = Math.max(0, Math.floor(-top / ROW) - 6);
     const end = Math.min(items.length, Math.ceil((vh - top) / ROW) + 6);
     if (!force && start === first && end === last) return;
+    const html = (a, b) => { let h = ''; for (let i = a; i < b; i++) h += rowHtml(items[i], i, ctx); return h; };
+    if (force || start >= last || end <= first || box.children.length !== last - first) {
+      box.innerHTML = html(start, end);
+      askRows(items.slice(start, end));
+    } else {
+      // 1.39.3: при прокрутке меняются только крайние строки, остальные вместе с обложками стоят на месте.
+      for (let i = first; i < start; i++) box.firstElementChild.remove();
+      for (let i = end; i < last; i++) box.lastElementChild.remove();
+      if (start < first) { box.insertAdjacentHTML('afterbegin', html(start, first)); askRows(items.slice(start, first)); }
+      if (end > last) { box.insertAdjacentHTML('beforeend', html(last, end)); askRows(items.slice(last, end)); }
+    }
     first = start; last = end;
-    let html = '';
-    for (let i = start; i < end; i++) html += rowHtml(items[i], i, ctx);
-    box.innerHTML = html;
-    askRows(items.slice(start, end));
   };
   S.vl = { update, refresh: () => update(true), box };
   update(true);
@@ -203,7 +211,7 @@ export function revealTrack(path) {
   const content = $('#content');
   const box = S.vl.box;
   const top = box.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop;
-  content.scrollTop = Math.max(0, top + i * ROW - content.clientHeight / 2 + ROW / 2);
+  glideTo(content, top + i * ROW - content.clientHeight / 2 + ROW / 2, { near: 1.2, tau: 110 });
   S.sel = i;
   flashPath = path;
   clearTimeout(flashT);

@@ -19,6 +19,7 @@ import { startTour } from './tips.js';
 import { checkUpdates } from './updates.js';
 import { $, $$, esc, fmt, invoke, norm, picSrc, toast } from './util.js';
 import { go } from './views.js';
+import { glideInto, glideTo } from './glide.js';
 
 const GROUPS = { top: 'Лучшее совпадение', recent: 'Недавнее', a: 'Действия', t: 'Треки', al: 'Альбомы', ar: 'Исполнители', p: 'Плейлисты', v: 'Разделы', s: 'Настройки', st: 'Стили' };
 const LIMIT = { a: 5, t: 7, al: 4, ar: 4, p: 4, v: 4, s: 6, st: 4 };
@@ -97,7 +98,7 @@ export function showSetting(tab, label) {
   const want = new Set([label, tl(label)]);
   const r = $$('#content .set-row').find((x) => want.has((x.querySelector('.lbl > div')?.firstChild?.textContent || '').trim()));
   if (!r) return;
-  r.scrollIntoView({ block: 'center' });
+  glideInto($('#content'), r, { center: true, near: 1, tau: 110 });
   r.classList.add('found');
   setTimeout(() => r.classList.remove('found'), 2400);
 }
@@ -200,7 +201,7 @@ function select(i, scroll = true) {
   const el = $(`[data-pi="${P.i}"]`, P.list);
   el.classList.add('on');
   $('input', P.el).setAttribute('aria-activedescendant', el.id);
-  if (scroll) { if (P.i === 0) P.list.scrollTop = 0; else el.scrollIntoView({ block: 'nearest' }); }
+  if (scroll) { if (P.i === 0) glideTo(P.list, 0); else glideInto(P.list, el); }
   $('.pal-foot', P.el).innerHTML = hint(P.items[P.i]);
 }
 

@@ -532,6 +532,8 @@ export const EN = {
  "Цвет": "Color",
  "Стекло": "Glass",
  "Свечение и анимации": "Glow and animations",
+ "Плавная прокрутка": "Smooth scrolling",
+ "Списки мягко едут за колесом мыши, а не прыгают рывками": "Lists glide after the mouse wheel instead of jumping",
  "Иконка приложения": "App icon",
  "Звук и плеер": "Sound and player",
  "Звук и воспроизведение": "Sound and playback",

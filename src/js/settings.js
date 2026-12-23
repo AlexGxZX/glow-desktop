@@ -258,6 +258,7 @@ export function renderSettings(c) {
     <div class="set-group"><div class="heading">Свечение и анимации</div><div class="set-card">
       ${row('Сила свечения', 'Swiss и Liquid Glass не светятся', range('glow', 0, 1, 0.05, settings.glow, Math.round(settings.glow * 100) + '%'))}
       ${row('Анимации', 'Плавные переходы, частицы, движение обложки', tog('animations', settings.animations))}
+      ${row('Плавная прокрутка', 'Списки мягко едут за колесом мыши, а не прыгают рывками', tog('smoothScroll', settings.smoothScroll !== false))}
       ${row('Живые детали стиля', 'Лучи у Aura, снег у Nordic, угли у Copper, светлячки у Soft Dark и другие — лёгкий слой поверх фона окна', tog('styleMotifs', settings.styleMotifs !== false))}
     </div></div>
 

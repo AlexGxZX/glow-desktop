@@ -705,7 +705,7 @@ await scenario('подсказки: всплывашки, «?», тур, точ�
   await pg.waitForSelector('.help-pop', { timeout: 1500 });
   check((await pg.textContent('.help-pop')).includes('Glow (Rust)'), 'текст «?» не тот');
   await pg.keyboard.press('Escape');
-  check(!(await pg.$('.help-pop')), '«?» не закрылся по Esc');
+  check(await pg.waitForSelector('.help-pop', { state: 'detached', timeout: 1500 }).then(() => true, () => false), '«?» не закрылся по Esc');
   await pg.click('[data-settab="system"]');
   await sleep(150);
   await pg.click('[data-cmd="tips-tour"]');
@@ -1549,6 +1549,52 @@ await scenario('караоке: модель, голос, только голо�
   await pg.waitForFunction(() => /в разы быстрее/.test(document.querySelector('#kar-gpu').textContent) && document.querySelector('#kar-gpu-b').style.display === 'none');
 }, { init: "sessionStorage.setItem('core', '1');" });
 
+await scenario('плавная прокрутка колесом и мягкое закрытие окон (1.39.3)', async (pg) => {
+  // Библиотека длиннее экрана: строки повторяем.
+  await pg.setViewportSize({ width: 1100, height: 420 });
+  await sleep(300);
+  const box = await pg.evaluate(() => { const r = document.querySelector('#content').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  await pg.mouse.move(...box);
+  const roll = async (n) => {
+    await pg.evaluate(() => {
+      const c = document.querySelector('#content'); window.__ys = [c.scrollTop]; window.__rec = true;
+      window.__keep = [...document.querySelectorAll('.vlist .row')];
+      const f = () => { if (!window.__rec) return; window.__ys.push(c.scrollTop); requestAnimationFrame(f); };
+      requestAnimationFrame(f);
+    });
+    for (let i = 0; i < Math.abs(n); i++) await pg.mouse.wheel(0, n > 0 ? 100 : -100);
+    // Ждём, пока список остановится: под нагрузкой кадры идут реже.
+    await sleep(400);
+    await pg.waitForFunction(() => { const y = window.__ys; return y.length > 12 && y.slice(-8).every((v) => v === y.at(-1)); }, null, { timeout: 5000 });
+    return pg.evaluate(() => { window.__rec = false; return { ys: window.__ys, kept: window.__keep.filter((r) => r.isConnected).length, rows: document.querySelectorAll('.vlist .row').length, max: document.querySelector('#content').scrollHeight - document.querySelector('#content').clientHeight }; });
+  };
+  const a = await roll(1);
+  const goal = Math.min(100, a.max), diffs = a.ys.slice(1).map((y, i) => y - a.ys[i]);
+  check(a.max > 60, `список не длиннее окна: ${a.max}`);
+  check(Math.abs(a.ys.at(-1) - goal) <= 1, `доехал до ${a.ys.at(-1)}, а надо ${goal}`);
+  check(diffs.every((d) => d >= 0) && diffs.filter((d) => d > 0).length >= 4, `прокрутка рывком: ${a.ys.slice(0, 14)}`);
+  check(a.kept > 0, 'строки перерисованы все разом');
+  const b = await roll(-3);
+  check(b.ys.at(-1) === 0, `вверх не доехал: ${b.ys.at(-1)}`);
+  // Порядок строк после прокрутки туда и обратно не сбился.
+  check(await pg.evaluate(() => { const v = [...document.querySelectorAll('.vlist .row')].map((r) => +r.dataset.i); return v.length > 3 && v.every((x, i) => x === i + v[0]); }), 'строки перепутались');
+  // Выключенная настройка возвращает обычную прокрутку.
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.smoothScroll = false; });
+  const c = await roll(1);
+  check(Math.abs(c.ys.at(-1) - goal) <= 1, 'без плавности не прокрутилось');
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.smoothScroll = true; });
+  // Окно гаснет, но для Glow оно уже закрыто; новое открывается сразу.
+  await pg.keyboard.press('Control+k');
+  await pg.waitForSelector('.pal');
+  await pg.keyboard.press('Escape');
+  check(await pg.evaluate(async () => !(await import('./js/dialogs.js')).topModal()), 'закрытое окно считается открытым');
+  await pg.keyboard.press('Control+k');
+  check(await pg.evaluate(() => document.querySelector('#pal-in') === document.activeElement), 'новое окно не получило курсор');
+  await pg.keyboard.press('Escape');
+  await sleep(350);
+  check(!(await pg.$('.modal-back')), 'погасшее окно осталось');
+});
+
 await scenario('быстрый поиск Ctrl+K: трек, настройка, действие, раскладка (1.38)', async (pg) => {
   const open = async (q) => { await pg.keyboard.press('Control+k'); await pg.waitForSelector('.pal'); if (q) await pg.keyboard.type(q); };
   const first = () => pg.textContent('.pal-it.on .body-strong');
@@ -1576,7 +1622,7 @@ await scenario('быстрый поиск Ctrl+K: трек, настройка, 
   await open('щшзщшзщ');
   check(await pg.$('.pal-none'), 'нет сообщения, что ничего не нашлось');
   await pg.keyboard.press('Control+k');
-  check(!(await pg.$('.pal')), 'второй Ctrl+K не закрыл');
+  check(await pg.waitForSelector('.pal', { state: 'detached', timeout: 1500 }).then(() => true, () => false), 'второй Ctrl+K не закрыл');
 });
 
 await scenario('эксклюзивный режим и второе устройство (1.38)', async (pg) => {

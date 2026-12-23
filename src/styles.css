@@ -376,7 +376,7 @@ body.minimal-now .now-right { display: none; }
 /* Пустое место сверху и снизу — внутри прокрутки, а не отступом: отступ не сжимается, и подпись под текстом
    съезжала на кнопки плеера (1.36). */
 .lyrics::before, .lyrics::after { content: ""; display: block; height: 30vh; }
-.lyrics { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 0 8px 0 0; mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); scroll-behavior: smooth; }
+.lyrics { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 0 8px 0 0; mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); }
 .lyrics .ly { font: 700 26px/36px var(--font-display); color: var(--muted); opacity: .45; padding: 6px 0; cursor: pointer; transition: opacity .3s, color .3s, transform .3s var(--ease); transform-origin: left center; }
 .lyrics .ly:hover { opacity: .8; }
 .lyrics .ly.cur { opacity: 1; color: var(--text); transform: scale(1.03); text-shadow: 0 0 28px rgb(var(--accent-rgb) / calc(.7 * var(--glow))); }

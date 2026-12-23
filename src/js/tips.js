@@ -7,6 +7,7 @@
 
 import { t } from './i18n.js';
 import { S, engine, saveSettings, settings } from './state.js';
+import { bye } from './glide.js';
 
 // ================= 1. Всплывашки =================
 
@@ -236,7 +237,7 @@ function decorateHelp(root) {
 }
 
 let popEl = null;
-function closeHelp() { if (popEl) { popEl.remove(); popEl = null; } }
+function closeHelp() { if (popEl) { bye(popEl, 110); popEl = null; } }
 
 function openHelp(btn) {
   const key = btn.dataset.help;

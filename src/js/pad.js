@@ -11,6 +11,7 @@ import { padAction, spatialPick } from './pure.js';
 import { S, curTrack, favs, meta, settings } from './state.js';
 import { $, $$, ROW, TAURI, UNKNOWN_ARTIST, invoke, picSrc } from './util.js';
 import { goBack } from './views.js';
+import { glideBy, glideInto, scroller } from './glide.js';
 
 const FOCUSABLE = 'button, a[href], input, select, textarea, [data-cmd], [data-go], [data-view], [data-toggle], .nav, .row, [tabindex]:not([tabindex="-1"])';
 
@@ -50,7 +51,8 @@ function setFocus(el) {
   if (!el) return;
   el.classList.add('pad-focus');
   if (el.matches('input, select, textarea, button, a[href], [tabindex]')) el.focus({ preventScroll: true });
-  el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const box = scroller(el);
+  if (box) glideInto(box, el); else el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (el.matches('#content .row')) selectRow(+el.dataset.i);
 }
 
@@ -162,7 +164,7 @@ function navKey(b) {
     case 'RUp': case 'RDown': {
       const md = topModal();
       const box = (md && $$('*', md).find((x) => x.scrollHeight > x.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(x).overflowY))) || (S.nowOpen ? $('#now') : null) || $('#content');
-      if (box) box.scrollBy({ top: b === 'RDown' ? 90 : -90 });
+      if (box) glideBy(box, b === 'RDown' ? 90 : -90, { tau: 90 });
       return;
     }
     default: break;
