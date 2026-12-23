@@ -26,6 +26,7 @@ import { closeVideo, videoMedia, videoOpen } from './video.js';
 import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from './yandex.js';
 import { $, LANG, UNKNOWN_ARTIST, bigPic, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
 import { fadeHide, glideTo, show } from './glide.js';
+import { drawQueue } from './queuelist.js';
 
 // ================= Воспроизведение =================
 
@@ -748,7 +749,7 @@ export function toggleQueue(force) {
 
 export function qItem(i, cls = '') {
   const q = track(i);
-  return `<div class="q-item ${cls}" data-qi="${i}" draggable="${cls ? 'false' : 'true'}">
+  return `<div class="q-item ${cls}" data-qi="${i}" draggable="false">
     ${cls ? '' : `<span class="grip">${I.grip}</span>`}
     <div class="r-cover">${coverHtml(q.cover, false, 128)}</div>
     <div class="q-text"><div class="r-title">${esc(q.title)}</div><div class="r-sub">${esc(q.artist || UNKNOWN_ARTIST)}</div></div>
@@ -759,13 +760,24 @@ export function qItem(i, cls = '') {
 export function renderQueue() {
   if (!S.queueOpen) return;
   const list = $('#queue-list');
-  if (!S.queue.length) { list.innerHTML = '<div class="muted" style="padding:16px">Очередь пуста.</div>'; return; }
-  let html = '<div class="overline q-label">Сейчас</div>' + qItem(S.qi, 'current');
-  const end = Math.min(S.queue.length, S.qi + 301);
-  if (S.qi + 1 < end) html += `<div class="overline q-label">Далее · ${S.queue.length - S.qi - 1}</div>`;
-  for (let i = S.qi + 1; i < end; i++) html += qItem(i);
-  if (S.queue.length > end) html += `<div class="caption" style="padding:8px">И ещё ${S.queue.length - end}…</div>`;
-  list.innerHTML = html;
+  // 1.39.4: строки узнаём по треку (и номеру повтора) и переставляем, а не рисуем заново.
+  const n = new Map(), items = [];
+  const label = (key, text, cls = 'overline q-label', style = '') => items.push({ key, text, html: () => `<div class="${cls}" style="${style}">${text}</div>` });
+  const row = (i, cls = '') => {
+    const t = track(i), p = S.queue[i], k = n.get(p) || 0;
+    n.set(p, k + 1);
+    items.push({ i, move: `${p}\u0001${k}`, key: `${p}\u0001${k}\u0001${cls}\u0001${t.title}\u0001${t.artist}\u0001${t.cover}`, html: () => qItem(i, cls) });
+  };
+  if (!S.queue.length) label('empty', tl('Очередь пуста.'), 'muted', 'padding:16px');
+  else {
+    label('now', tl('Сейчас'));
+    row(S.qi, 'current');
+    const end = Math.min(S.queue.length, S.qi + 301);
+    if (S.qi + 1 < end) label('next', tl(`Далее · ${S.queue.length - S.qi - 1}`));
+    for (let i = S.qi + 1; i < end; i++) row(i);
+    if (S.queue.length > end) label('more', tl(`И ещё ${S.queue.length - end}…`), 'caption', 'padding:8px');
+  }
+  drawQueue(list, items);
 }
 
 export function moveInQueue(from, to) {

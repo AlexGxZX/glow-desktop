@@ -34,6 +34,7 @@ import { initKino, kinoFs, kinoOn, toggleKino } from './kinetic.js';
 import { pickCity } from './weather.js';
 import { closeKaraoke, karaokeCmd, karaokeOn, karaokeOpen, prepareKaraoke, setKaraoke } from './karaoke.js';
 import { togglePalette } from './palette.js';
+import { bindQueueDrag } from './queuelist.js';
 
 /** Мини-плеер из быстрого поиска (1.38). */
 export const openMiniPlayer = () => setMini(true);
@@ -221,22 +222,7 @@ export function bindUi() {
     const t = track(+it.dataset.qi);
     if (t) trackMenu(e, t);
   });
-  let dragFrom = -1;
-  ql.addEventListener('dragstart', (e) => { const it = e.target.closest('[data-qi]'); if (!it) return; dragFrom = +it.dataset.qi; e.dataTransfer.effectAllowed = 'move'; });
-  ql.addEventListener('dragover', (e) => {
-    const it = e.target.closest('[data-qi]');
-    if (!it || dragFrom < 0) return;
-    e.preventDefault();
-    $$('.drag-over', ql).forEach((x) => x.classList.remove('drag-over'));
-    it.classList.add('drag-over');
-  });
-  ql.addEventListener('drop', (e) => {
-    const it = e.target.closest('[data-qi]');
-    $$('.drag-over', ql).forEach((x) => x.classList.remove('drag-over'));
-    if (it && dragFrom >= 0) { e.preventDefault(); moveInQueue(dragFrom, Math.max(S.qi + 1, +it.dataset.qi)); }
-    dragFrom = -1;
-  });
-  ql.addEventListener('dragend', () => { dragFrom = -1; $$('.drag-over', ql).forEach((x) => x.classList.remove('drag-over')); });
+  bindQueueDrag(ql, moveInQueue);
 
   // Экран воспроизведения
   $('#now-close').onclick = closeNow;

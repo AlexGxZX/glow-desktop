@@ -7,7 +7,7 @@ import { renderWall } from './wall.js';
 import { renderSettings, row } from './settings.js';
 import { evalSmart, ruleText } from './smart.js';
 import { S, SORTS, favs, meta, settings, sortTracks, stub, track } from './state.js';
-import { albumCard, artistCard, emptyHtml, folderArt, folderCard, folderDur, folderName, listMeta, mountList, viewHead } from './ui.js';
+import { albumCard, artistCard, emptyHtml, folderArt, folderCard, folderDur, folderName, listMeta, mountGrid, mountList, viewHead } from './ui.js';
 import { $, $$, LOCALE, UNKNOWN_ARTIST, esc, fmtLong, norm, plural, tracksWord } from './util.js';
 import { renderDupes, renderWrapped } from './collection.js';
 import { renderSync } from './sync.js';
@@ -98,7 +98,8 @@ export const VIEWS = {
   albums(c) {
     c.innerHTML = viewHead({ title: 'Альбомы', metaText: plural(S.albums.length, 'альбом', 'альбома', 'альбомов'), noCover: true, actions: false,
       extra: `<button class="btn" data-go="wall">${I.wall}Стена обложек</button>` })
-      + `<div class="grid">${S.albums.map(albumCard).join('')}</div>`;
+      + '<div class="grid"></div>';
+    mountGrid($('.grid', c), S.albums, albumCard);
   },
 
   album(c, key) {
@@ -111,7 +112,8 @@ export const VIEWS = {
 
   artists(c) {
     c.innerHTML = viewHead({ title: 'Исполнители', metaText: plural(S.artists.length, 'исполнитель', 'исполнителя', 'исполнителей'), noCover: true, actions: false })
-      + `<div class="grid">${S.artists.map(artistCard).join('')}</div>`;
+      + '<div class="grid"></div>';
+    mountGrid($('.grid', c), S.artists, artistCard);
   },
 
   artist(c, name) {
@@ -148,8 +150,9 @@ export const VIEWS = {
     const toggle = `<span class="spacer"></span><div class="chips"><button class="chip${grid ? ' on' : ''}" data-cmd="folder-view" data-key="grid">Плитка</button><button class="chip${grid ? '' : ' on'}" data-cmd="folder-view" data-key="list">Список</button></div>`;
     c.innerHTML = viewHead({ title: 'Папки', metaText: `${plural(S.folders.length, 'папка', 'папки', 'папок')} · ${fmtLong(S.folders.reduce((s, f) => s + folderDur(f), 0), true)}`, noCover: true, actions: false, extra: toggle })
       + (grid
-        ? `<div class="grid">${S.folders.map(folderCard).join('')}</div>`
-        : `<div class="list-rows">${S.folders.map((f) => `<div class="lrow" data-go="folder" data-key="${esc(f.path)}" title="${esc(f.path)}"><div class="r-cover">${folderArt(f, true)}</div><div class="grow">${esc(folderName(f.path))}${twins(f)}</div><span class="caption">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f), true)}</span></div>`).join('')}</div>`);
+        ? '<div class="grid"></div>'
+        : '<div class="list-rows"></div>');
+    mountGrid($(grid ? '.grid' : '.list-rows', c), S.folders, grid ? folderCard : (f) => `<div class="lrow" data-go="folder" data-key="${esc(f.path)}" title="${esc(f.path)}"><div class="r-cover">${folderArt(f, true)}</div><div class="grow">${esc(folderName(f.path))}${twins(f)}</div><span class="caption">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f), true)}</span></div>`);
   },
 
   folder(c, path) {

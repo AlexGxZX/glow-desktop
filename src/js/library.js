@@ -2,11 +2,12 @@
 
 import { relinkDialog } from './features.js';
 import { next, playTracks, prev, setVolume, toggleFav, togglePlay, updateButtons, updateNowPlaying } from './player.js';
-import { S, curTrack, engine, favs, isFav, flushNow, saveSettings, setLibrary, settings } from './state.js';
+import { S, curTrack, engine, favs, isFav, flushNow, meta, saveSettings, setLibrary, settings } from './state.js';
 import { $, TAURI, invoke, toast, tracksWord } from './util.js';
 import { gameNotify, hotkeysForRust } from './game.js';
 import { render } from './views.js';
 import { videoMedia } from './video.js';
+import { keepPics } from './ui.js';
 
 // ================= Медиатека: сканирование =================
 
@@ -21,6 +22,38 @@ export async function addFolder() {
   scan();
 }
 
+/** Нашлось ровно то, что уже показано: те же файлы с теми же тегами. */
+export function sameLibrary(tracks) {
+  if (tracks === S.tracks) return true;
+  if (tracks.length !== S.tracks.length) return false;
+  const had = new Map(S.tracks.map((t) => [t.path, t]));
+  for (const t of tracks) {
+    const o = had.get(t.path);
+    if (!o) return false;
+    for (const k in t) {
+      if (o[k] === t[k] || (o[k] == null && t[k] == null)) continue;
+      // Громкость без тега Glow посчитал сам (setLibrary).
+      if (k === 'rg_track' && t[k] == null && meta.rgCalc[t.path] !== undefined) continue;
+      if (t[k] && typeof t[k] === 'object' && JSON.stringify(o[k]) === JSON.stringify(t[k])) continue;
+      return false;
+    }
+  }
+  return true;
+}
+
+// Этим разделам состав медиатеки не важен: их не перерисовываем (там может быть недописанный текст).
+const ALONE = ['lab', 'flow', 'video', 'yandex', 'connect', 'catalog'];
+/** Раздел после сканирования: место прокрутки и обложки остаются, меняется только то, что изменилось. */
+function redraw() {
+  if (ALONE.includes(S.view.name)) return;
+  const c = $('#content');
+  const old = document.createElement('div');
+  const top = c.scrollTop;
+  old.append(...c.childNodes);
+  render(top);
+  keepPics(old, c);
+}
+
 export async function scan(quiet = false) {
   if (S.scanning) { S.rescan = true; return; }
   if (!settings.folders.length) { setLibrary([]); render(); return; }
@@ -31,10 +64,12 @@ export async function scan(quiet = false) {
   if (!S.tracks.length) render();
   try {
     const tracks = await invoke('scan_library', { folders: settings.folders, excluded: settings.excluded });
+    // 1.39.4: на диске всё по-прежнему — экран не трогаем.
+    if (S.tracks.length && sameLibrary(tracks)) { setTimeout(() => relinkDialog(false), 400); return; }
     const before = S.tracks.length;
     const old = new Set(S.tracks.map((t) => t.path));
     setLibrary(tracks);
-    render($('#content').scrollTop);
+    redraw();
     const diff = tracks.length - before;
     const added = tracks.filter((t) => !old.has(t.path));
     if (before && added.length === 1 && diff === 1) toast(`Добавлен трек: ${added[0].title}`);

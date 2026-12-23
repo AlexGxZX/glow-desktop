@@ -1595,6 +1595,132 @@ await scenario('плавная прокрутка колесом и мягкое
   check(!(await pg.$('.modal-back')), 'погасшее окно осталось');
 });
 
+await scenario('сетка альбомов: в разметке только видимое, прокрутка без сдвигов (1.39.4)', async (pg) => {
+  const r = await pg.evaluate(async () => {
+    const st = await import('./js/state.js'), v = await import('./js/views.js'), { S } = st, c = document.querySelector('#content');
+    const base = S.tracks[0];
+    st.setLibrary(Array.from({ length: 1500 }, (_, i) => ({ ...base, path: `D:/m/${i}.flac`, title: `Песня ${i}`, artist: `Артист ${i}`, album_artist: `Артист ${i}`, album: `Альбом ${String(i).padStart(4, '0')}`, folder: `D:/m/${i}` })));
+    const frame = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
+    const out = [];
+    const look = async (tag) => {
+      await frame(); await frame();
+      const g = c.querySelector('.grid, .list-rows'), box = c.getBoundingClientRect();
+      const cards = [...g.children].map((el) => ({ k: el.dataset.key, r: el.getBoundingClientRect() }));
+      // Экран закрыт карточками сверху донизу, порядок верный.
+      const top = Math.min(...cards.map((x) => x.r.top)), bot = Math.max(...cards.map((x) => x.r.bottom));
+      const all = S.view.name === 'albums' ? S.albums.map((a) => a.key) : S.view.name === 'artists' ? S.artists.map((a) => a.name) : S.folders.map((x) => x.path);
+      const k0 = all.indexOf(cards[0].k);
+      out.push({ tag, n: cards.length, full: (c.scrollTop < 200 || top <= box.top) && (c.scrollTop > c.scrollHeight - c.clientHeight - 200 || bot >= box.bottom), order: cards.every((x, i) => x.k === all[k0 + i]), h: c.scrollHeight });
+    };
+    for (const name of ['albums', 'artists', 'folders']) {
+      v.go(name); await look(name);
+      const h = c.scrollHeight;
+      for (const p of [0.13, 0.5, 0.51, 1, 0.3]) { c.scrollTop = p * (h - c.clientHeight); await look(`${name} ${p}`); }
+      if (Math.abs(c.scrollHeight - h) > 1) out.push({ tag: `${name}: высота ${h} → ${c.scrollHeight}`, n: 0 });
+      // Последняя карточка достижима.
+      c.scrollTop = 1e9; await look(`${name} конец`);
+      const all = name === 'albums' ? S.albums.at(-1).key : name === 'artists' ? S.artists.at(-1).name : S.folders.at(-1).path;
+      if (c.querySelector('.grid, .list-rows').lastElementChild.dataset.key !== all) out.push({ tag: `${name}: нет последней`, n: 0 });
+    }
+    // Соседние положения: карточка едет ровно на величину прокрутки, без рывков при смене рядов.
+    v.go('albums'); await new Promise((ok) => setTimeout(ok, 500)); c.scrollTop = 3000; await frame(); await frame();
+    let jump = 0;
+    for (let q = 0; q < 60; q++) {
+      const el = [...c.querySelectorAll('.card')].find((x) => x.getBoundingClientRect().top > 100), a = el.getBoundingClientRect().top;
+      c.scrollTop += 37; await frame();
+      jump = Math.max(jump, Math.abs(a - 37 - el.getBoundingClientRect().top));
+    }
+    // Другой вид карточек и ширина: сетка пересчитывается сама.
+    for (const lib of ['list', 'poster', 'shelf', 'cards']) { document.body.dataset.lib = lib; await frame(); await look(`вид ${lib}`); }
+    return { out, jump };
+  });
+  for (const x of r.out) check(x.n > 0 && x.n < 260 && x.full && x.order, `сетка: ${JSON.stringify(x)}`);
+  check(r.jump < 1, `карточки дёргаются при прокрутке на ${r.jump}`);
+  await pg.setViewportSize({ width: 900, height: 700 });
+  await sleep(200);
+  check(await pg.evaluate(() => { const c = document.querySelector('#content'), b = c.getBoundingClientRect(), k = [...c.querySelectorAll('.card')].map((x) => x.getBoundingClientRect()); return Math.min(...k.map((x) => x.top)) <= b.top && Math.max(...k.map((x) => x.bottom)) >= b.bottom; }), 'после смены ширины видна пустота');
+});
+
+await scenario('повторное сканирование не трогает экран, изменения не мигают обложками (1.39.4)', async (pg) => {
+  const r = await pg.evaluate(async () => {
+    const lib = await import('./js/library.js'), { S, settings } = await import('./js/state.js'), v = await import('./js/views.js');
+    if (!settings.folders.length) settings.folders.push('D:/Music');
+    await new Promise((ok) => setTimeout(ok, 700));
+    const invoke = window.__TAURI__.core.invoke;
+    let answer = null;
+    window.__TAURI__.core.invoke = (cmd, a) => (cmd === 'scan_library' ? Promise.resolve(answer) : invoke(cmd, a));
+    v.go('tracks');
+    const plain = () => S.tracks.map((t) => { const x = { ...t }; for (const k in x) if (k[0] === '_') delete x[k]; return x; });
+    const row = document.querySelector('#content .row');
+    answer = plain();
+    await lib.scan(true);
+    const kept = row.isConnected;
+    // Один трек сменил название: строка новая, обложки соседей — те же элементы.
+    await Promise.all([...document.querySelectorAll('#content .row img')].map((m) => m.decode().catch(() => {})));
+    const pics = [...document.querySelectorAll('#content .row img')].filter((m) => m.complete && m.naturalWidth);
+    answer = plain(); answer[0].title = 'Новое имя';
+    await lib.scan(true);
+    return { kept, scanning: S.scanning, shown: document.querySelector('#content').textContent.includes('Новое имя'), pics: pics.length, same: pics.filter((m) => m.isConnected).length };
+  });
+  check(r.kept, 'раздел перерисован, хотя ничего не изменилось');
+  check(!r.scanning, 'сканирование не закончилось');
+  check(r.shown, 'новое название не показано');
+  // Переименованный трек мог уйти за край списка.
+  check(r.pics > 5 && r.same >= r.pics - 1, `обложки созданы заново: ${r.same} из ${r.pics}`);
+});
+
+await scenario('очередь: перенос мышью, удаление и смена трека без перерисовки (1.39.4)', async (pg) => {
+  await pg.evaluate(async () => {
+    const { S } = await import('./js/state.js'), p = await import('./js/player.js');
+    const l = []; while (l.length < 14) l.push(...S.tracks); // с повторами: одинаковые треки не путаются
+    p.playTracks(l.slice(0, 14), 0); p.toggleQueue(true);
+  });
+  await sleep(500);
+  const names = () => pg.evaluate(async () => { const { S } = await import('./js/state.js'); return { q: [...S.queue], dom: [...document.querySelectorAll('#queue-list .q-item')].map((x) => +x.dataset.qi), qi: S.qi }; });
+  const at = (i) => pg.evaluate((i) => { const r = document.querySelector(`#queue-list [data-qi="${i}"]`).getBoundingClientRect(); return [r.left + 90, r.top + r.height / 2, r.height]; }, i);
+  const a = await names();
+  await pg.evaluate(() => { [...document.querySelectorAll('#queue-list .q-item')].forEach((x, i) => { x.__n = i; }); });
+  const [x, y, h] = await at(2);
+  await pg.mouse.move(x, y); await pg.mouse.down();
+  await pg.mouse.move(x, y + 10); await pg.mouse.move(x, y + h * 3, { steps: 6 });
+  await sleep(300);
+  // Строки раздвинулись: 3, 4 и 5 поднялись на место перетаскиваемой.
+  const up = await at(3);
+  check(Math.abs(up[1] - y) < 2, `соседи не раздвинулись: ${up[1]} вместо ${y}`);
+  await pg.mouse.up();
+  await sleep(350);
+  const b = await names(), want = [...a.q]; want.splice(5, 0, want.splice(2, 1)[0]);
+  check(b.q.join() === want.join(), 'после переноса порядок не тот');
+  check(b.qi === a.qi, 'перенос включил другой трек');
+  check(b.dom.every((v, i) => v === i), `номера строк сбились: ${b.dom}`);
+  check(await pg.evaluate(() => [...document.querySelectorAll('#queue-list .q-item')].map((e) => e.__n).join() === '0,1,3,4,5,2,6,7,8,9,10,11,12,13'), 'строки созданы заново, а не переставлены');
+  check(await pg.evaluate(() => [...document.querySelectorAll('#queue-list .q-item')].every((e) => !e.style.transform)), 'остался сдвиг строк');
+  // Escape отменяет перенос.
+  const p2 = await at(4);
+  await pg.mouse.move(p2[0], p2[1]); await pg.mouse.down(); await pg.mouse.move(p2[0], p2[1] - 80, { steps: 4 });
+  await pg.keyboard.press('Escape'); await pg.mouse.up(); await sleep(300);
+  check((await names()).q.join() === want.join(), 'Escape не отменил перенос');
+  // Удаление: нижние строки съезжают, а не прыгают.
+  const jump = await pg.evaluate(async () => {
+    document.querySelector('#queue-list').scrollTop = 0;
+    const el = document.querySelector('#queue-list [data-qi="5"]'), t0 = el.getBoundingClientRect().top;
+    document.querySelector('#queue-list [data-qx="3"]').click();
+    const now = el.getBoundingClientRect().top;
+    await Promise.all(el.getAnimations().map((x) => x.finished)); // под нагрузкой кадры идут реже
+    return [t0 - now, t0 - el.getBoundingClientRect().top, el.dataset.qi];
+  });
+  check(Math.abs(jump[0]) < 3 && jump[1] > 30 && jump[2] === '4', `удаление рывком: ${jump}`);
+  // Следующий трек: строки те же, «Сейчас» сменилось.
+  await pg.evaluate(async () => { (await import('./js/player.js')).next(); });
+  await sleep(400);
+  const c = await names();
+  check(c.qi === 1 && c.dom[0] === 1 && c.dom.length === c.q.length - 1, `после смены трека: ${JSON.stringify(c.dom)}`);
+  // Щелчок по строке по-прежнему включает трек.
+  const p3 = await at(3);
+  await pg.mouse.click(p3[0], p3[1]); await sleep(300);
+  check((await names()).qi === 3, 'щелчок по строке не включил трек');
+});
+
 await scenario('быстрый поиск Ctrl+K: трек, настройка, действие, раскладка (1.38)', async (pg) => {
   const open = async (q) => { await pg.keyboard.press('Control+k'); await pg.waitForSelector('.pal'); if (q) await pg.keyboard.type(q); };
   const first = () => pg.textContent('.pal-it.on .body-strong');

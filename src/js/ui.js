@@ -169,6 +169,108 @@ export function rowHtml(t, i, ctx) {
 }
 
 /** Виртуальный список: рисуем только видимые строки, чтобы медиатека на 20 000 треков не тормозила. */
+/** Окно видимых строк [a, b) → [start, end): при прокрутке меняются только края, при обновлении — только
+ *  строки, у которых сменился текст разметки. Остальные вместе с обложками остаются как были. */
+function slide(box, [first, last], [start, end], html, force, added = () => {}) {
+  const make = (a, b, where) => {
+    if (a >= b) return;
+    const t = document.createElement('template');
+    const list = [];
+    for (let i = a; i < b; i++) list.push(html(i).trim());
+    t.innerHTML = list.join('');
+    [...t.content.children].forEach((el, k) => { el._h = list[k]; });
+    box[where](t.content);
+    added(a, b);
+  };
+  if (start >= last || end <= first || box.children.length !== last - first) {
+    box.textContent = '';
+    make(start, end, 'append');
+    return;
+  }
+  for (let i = first; i < start; i++) box.firstElementChild.remove();
+  for (let i = end; i < last; i++) box.lastElementChild.remove();
+  if (force) {
+    let i = Math.max(first, start);
+    for (const el of [...box.children]) {
+      const h = html(i).trim();
+      if (h !== el._h) {
+        const t = document.createElement('template');
+        t.innerHTML = h;
+        const now = t.content.firstElementChild;
+        now._h = h;
+        keepPics(el, now);
+        el.replaceWith(now);
+      } else if (el.matches('.row')) el.classList.toggle('sel', S.sel === i);
+      i++;
+    }
+  }
+  make(start, Math.min(first, end), 'prepend');
+  make(Math.max(last, start), end, 'append');
+}
+
+/** Та же картинка остаётся тем же элементом: она уже раскодирована и не моргнёт. */
+export function keepPics(from, to) {
+  const had = new Map();
+  for (const m of from.querySelectorAll('img')) if (m.complete && m.naturalWidth && !m.className) had.set(m.getAttribute('src'), [...(had.get(m.getAttribute('src')) || []), m]);
+  if (!had.size) return;
+  for (const m of to.querySelectorAll('img')) {
+    const l = !m.className && had.get(m.getAttribute('src'));
+    if (l && l.length) m.replaceWith(l.pop());
+  }
+}
+
+/** Сетка карточек (1.39.4): в разметке только видимые ряды и запас вокруг, остальное место держат отступы. */
+export function mountGrid(box, items, card) {
+  const content = $('#content');
+  let first = 0, last = 0, cols = 1, pitch = 0, padT = 0, padB = 0, busy = false;
+  const pads = (a, b) => { padT = a; padB = b; box.style.paddingTop = `${a}px`; box.style.paddingBottom = `${b}px`; };
+  const measure = () => {
+    if (!box.children.length) return;
+    const st = getComputedStyle(box);
+    const c = st.display === 'grid' ? st.gridTemplateColumns.split(' ').length : 1;
+    const gap = parseFloat(st.rowGap) || 0;
+    const rows = Math.ceil(box.children.length / c);
+    cols = c;
+    pitch = (box.offsetHeight ? box.getBoundingClientRect().height - padT - padB + gap : 0) / rows;
+  };
+  const update = (force) => {
+    if (!box.isConnected || busy) return;
+    busy = true;
+    try {
+      if (!last && items.length) { slide(box, [0, 0], [0, Math.min(items.length, 24)], (i) => card(items[i]), false); last = Math.min(items.length, 24); }
+      if (force) measure();
+      if (!pitch) return;
+      const vh = content.clientHeight, top = box.getBoundingClientRect().top - content.getBoundingClientRect().top;
+      const rows = Math.ceil(items.length / cols), more = Math.max(2, Math.ceil(vh / pitch * 0.7));
+      // Наклон фото у «Полароида» зависит от номера карточки: сдвигаем начало так, чтобы он не менялся.
+      const step = document.body.dataset.cover === 'polaroid' ? (cols % 6 === 0 ? 1 : cols % 3 === 0 ? 2 : cols % 2 === 0 ? 3 : 6) : 1;
+      let a = Math.max(0, Math.min(rows - 1, Math.floor(-top / pitch) - more));
+      a -= a % step;
+      const b = Math.max(a + 1, Math.min(rows, Math.ceil((vh - top) / pitch) + more));
+      const start = a * cols, end = Math.min(items.length, b * cols);
+      if (!force && start === first && end === last) return;
+      slide(box, [first, last], [start, end], (i) => card(items[i]), force);
+      first = start; last = end;
+      pads(a * pitch, Math.max(0, rows - b) * pitch);
+    } finally { busy = false; }
+  };
+  // Сменилась ширина, стиль или шрифт: колонок и высота ряда другие. Верхняя карточка остаётся на месте.
+  const ro = new ResizeObserver(() => {
+    if (!box.isConnected) { ro.disconnect(); return; }
+    const c0 = cols, p0 = pitch;
+    if (!p0 || !box.offsetHeight) return;
+    const off = content.scrollTop + box.getBoundingClientRect().top - content.getBoundingClientRect().top;
+    const i = (content.scrollTop - off) / p0 * c0;
+    measure();
+    if (cols === c0 && Math.abs(pitch - p0) < 0.05) return;
+    update(true);
+    if (i > 0) { content.scrollTop = off + Math.floor(i / cols) * pitch + (c0 === cols ? (i / cols % 1) * pitch : 0); update(); }
+  });
+  S.vl = { update, refresh: () => update(true), box };
+  update(true);
+  ro.observe(box);
+}
+
 export function mountList(host, items, ctx = {}) {
   S.viewList = items;
   S.viewCtx = ctx;
@@ -186,17 +288,7 @@ export function mountList(host, items, ctx = {}) {
     const start = Math.max(0, Math.floor(-top / ROW) - 6);
     const end = Math.min(items.length, Math.ceil((vh - top) / ROW) + 6);
     if (!force && start === first && end === last) return;
-    const html = (a, b) => { let h = ''; for (let i = a; i < b; i++) h += rowHtml(items[i], i, ctx); return h; };
-    if (force || start >= last || end <= first || box.children.length !== last - first) {
-      box.innerHTML = html(start, end);
-      askRows(items.slice(start, end));
-    } else {
-      // 1.39.3: при прокрутке меняются только крайние строки, остальные вместе с обложками стоят на месте.
-      for (let i = first; i < start; i++) box.firstElementChild.remove();
-      for (let i = end; i < last; i++) box.lastElementChild.remove();
-      if (start < first) { box.insertAdjacentHTML('afterbegin', html(start, first)); askRows(items.slice(start, first)); }
-      if (end > last) { box.insertAdjacentHTML('beforeend', html(last, end)); askRows(items.slice(last, end)); }
-    }
+    slide(box, [first, last], [start, end], (i) => rowHtml(items[i], i, ctx), force, (a, b) => askRows(items.slice(a, b)));
     first = start; last = end;
   };
   S.vl = { update, refresh: () => update(true), box };

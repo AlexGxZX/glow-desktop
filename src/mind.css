@@ -126,3 +126,11 @@ body:not(.light) .k-now > div { text-shadow: 0 1px 8px rgb(0 0 0 / .55); }
 .r-fav, .row .stars { transition: opacity .14s; }
 .slider.soft:not(.drag) .sl-fill { transition: width .16s ease-out; }
 .slider.soft:not(.drag) .sl-thumb { transition: left .16s ease-out, opacity .15s, transform .15s; }
+
+/* ---------- Очередь: перенос строк (1.39.4) ---------- */
+.queue-list { position: relative; overflow-anchor: none; }
+.q-item[data-qi]:not(.current) .grip { cursor: grab; }
+.q-dragging { cursor: grabbing; user-select: none; }
+.q-dragging .q-item { transition: transform .18s var(--ease), background-color .12s; }
+.q-dragging .q-item:not(.q-drag) { pointer-events: none; }
+.q-dragging .q-item.q-drag { position: relative; z-index: 3; transition: none; background: linear-gradient(var(--strong), var(--strong)), var(--bg); box-shadow: 0 10px 26px -8px rgb(0 0 0 / .55), inset 0 0 0 1px rgb(var(--accent-rgb) / .5); }
