@@ -6,6 +6,7 @@ import { I } from './icons.js';
 import { t as tl } from './i18n.js';
 import { kinoOn, toggleKino } from './kinetic.js';
 import { makeSlider, nextIndex, openNow, toggleQueue } from './player.js';
+import { toastGo } from './setpages.js';
 import { S, curTrack, engine, saveSettings, settings, track } from './state.js';
 import { row, sel } from './settings.js';
 import { $, $$, TAURI, invoke, toast, tracksWord } from './util.js';
@@ -41,7 +42,7 @@ async function status() {
 // ================= Включение и громкость =================
 
 export function setKaraoke(on, say = false) {
-  if (on && !usable()) { toast(engine.casting ? 'Караоке работает, когда звук идёт с этого ПК' : 'Караоке работает со звуковым ядром Glow: Настройки → Звук и плеер', 4500); return; }
+  if (on && !usable()) { if (engine.casting) toast('Караоке работает, когда звук идёт с этого ПК', 4500); else toastGo('Караоке работает со звуковым ядром Glow', 'player', 'out', 'Звуковое ядро'); return; }
   K.on = !!on;
   send({ on: K.on, solo: K.on && settings.karSolo, ...(settings.karSolo ? {} : { voice: settings.karVoice }) });
   K.key = '';

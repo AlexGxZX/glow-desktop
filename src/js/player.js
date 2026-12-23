@@ -11,6 +11,7 @@ import { findLrcInFolder, measureTrack } from './features.js';
 import { fetchOnlineLyrics, onlineSeeked, onlineStateChanged, onlineTrackChanged, scrobbleTick } from './online.js';
 import { updateMediaSession } from './main.js';
 import { gameNotify, smtcSync } from './game.js';
+import { toastGo } from './setpages.js';
 import { LS, S, curTrack, engine, favs, isFav, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
 import { endShrink, growNow, motionOn, shrinkNow, swapCover } from './morph.js';
@@ -779,7 +780,7 @@ export async function translateLyrics() {
 }
 
 export function toggleTranslate() {
-  if (!settings.lyrTranslate && settings.offline) { toast('Включён режим без интернета — выключи его в Настройки → Онлайн'); return; }
+  if (!settings.lyrTranslate && settings.offline) { toastGo('Включён режим без интернета', 'online'); return; }
   settings.lyrTranslate = !settings.lyrTranslate;
   saveSettings();
   if (settings.lyrTranslate) translateLyrics();

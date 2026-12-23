@@ -263,7 +263,7 @@ function openHelp(btn) {
 /** Новые функции: где поставить точку и что сказать. Точка гаснет после первого клика. */
 export const NEW = [
   { id: 'skins', sel: '#btn-mini', text: 'Новое: скины мини-плеера. Открой мини-плеер и нажми по нему правой кнопкой.' },
-  { id: 'tips', sel: '#sidebar .nav[data-view="settings"]', text: 'Новое: подсказки. Включаются и выключаются в Настройках → Система.' },
+  { id: 'tips', sel: '#sidebar .nav[data-view="settings"]', go: ['system', 'tips'], text: 'Новое: подсказки. Включаются и выключаются в Настройках → Система → «Подсказки».' },
   // 1.34
   { id: 'discover', sel: '#sidebar .nav[data-view="discover"]', text: 'Новое: «Открытия» — каждый день треки из твоей медиатеки, которые ты ещё не слушал или давно забыл.' },
   { id: 'ymsearch', sel: '#sidebar .nav[data-view="yandex"]', text: 'Новое в Яндекс Музыке: поиск, альбомы и исполнители, волна по треку и исполнителю, быстрая перемотка вперёд.' },
@@ -276,22 +276,22 @@ export const NEW = [
   // 1.36
   { id: 'wall', sel: '#sidebar .nav[data-view="wall"]', text: 'Новое: стена обложек. Тяни её мышью, колесом приближай, двойной щелчок включает альбом.' },
   { id: 'kino', sel: '#now-kino', text: 'Новое: кинотекст (T) — строки песни крупно на весь экран, у каждого стиля свой характер.' },
-  { id: 'weather', sel: '#sidebar .nav[data-view="settings"]', text: 'Новое: дождь, снег и листопад. Настройки → Вид → «Погода и сезон».' },
+  { id: 'weather', sel: '#sidebar .nav[data-view="settings"]', go: ['look', 'weather'], text: 'Новое: дождь, снег и листопад. Настройки → Вид → «Погода и праздники».' },
   // 1.37
-  { id: 'material', sel: '#sidebar .nav[data-view="settings"]', text: 'Новое: единый свет, настоящее стекло и живая краска. Настройки → Вид → «Свет и материал».' },
+  { id: 'material', sel: '#sidebar .nav[data-view="settings"]', go: ['look', 'light'], text: 'Новое: единый свет, настоящее стекло и живая краска. Настройки → Вид → «Свет и стекло».' },
   { id: 'motion', sel: '#now-more', text: 'Новое: анимированные обложки. Поставь треку или альбому свой GIF или видео.' },
   // 1.38
   { id: 'karaoke', sel: '#b-karaoke', text: 'Новое: караоке. Убери голос из любой песни или оставь только его.' },
   { id: 'palette', sel: '#btn-pal', text: 'Новое: Ctrl+K — одна строка для треков, настроек и действий.' },
-  { id: 'twoout', sel: '#sidebar .nav[data-view="settings"]', text: 'Новое: эксклюзивный режим и музыка сразу на двух устройствах. Настройки → Звук и плеер.' },
+  { id: 'twoout', sel: '#sidebar .nav[data-view="settings"]', go: ['player', 'out'], text: 'Новое: эксклюзивный режим и музыка сразу на двух устройствах. Настройки → Звук и плеер → «Вывод звука».' },
   // 1.39
-  { id: 'dj', sel: '#c-next', text: 'Новое: «Диджей» сводит треки по битам. Включается в Настройках → Звук и плеер.' },
-  { id: 'director', sel: '#sidebar .nav[data-view="settings"]', text: 'Новое: Glow понимает музыку. Перед дропом свет гаснет, название двигается под звук, у текста есть настроение. Настройки → Вид.' },
-  { id: 'bpm', sel: '#c-shuffle', text: 'Новое: Glow знает темп и тональность треков. Включи «Умный микс» в Настройках → Звук — перемешивание подберёт треки, которые сводятся.' },
+  { id: 'dj', sel: '#c-next', text: 'Новое: «Диджей» сводит треки по битам. Включается в Настройках → Звук и плеер → «Переходы между треками».' },
+  { id: 'director', sel: '#sidebar .nav[data-view="settings"]', go: ['look', 'beat'], text: 'Новое: Glow понимает музыку. Перед дропом свет гаснет, название двигается под звук, у текста есть настроение. Настройки → Вид → «Реакция на музыку».' },
+  { id: 'bpm', sel: '#c-shuffle', text: 'Новое: Glow знает темп и тональность треков. Включи «Умный микс» в Настройках → Звук и плеер → «Что играет дальше» — перемешивание подберёт треки, которые сводятся.' },
   // 1.40
-  { id: 'eras', sel: '#sidebar .nav[data-view="settings"]', text: 'Новое: стили эпох — XP, Frutiger Aero, терминал, журнал 70-х, аниме по ТВ и газета. Настройки → Вид.' },
+  { id: 'eras', sel: '#sidebar .nav[data-view="settings"]', go: ['look', 'style'], text: 'Новое: стили эпох — XP, Frutiger Aero, терминал, журнал 70-х, аниме по ТВ и газета. Настройки → Вид → «Стиль».' },
   // 1.40.1
-  { id: 'picstyle', sel: '#btn-pal', text: 'Новое: перетащи картинку в окно Glow, и он оденется в её цвета. А ещё стиль умеет меняться сам под жанр альбома: Настройки → Вид.' },
+  { id: 'picstyle', sel: '#btn-pal', text: 'Новое: перетащи картинку в окно Glow, и он оденется в её цвета. А ещё стиль умеет меняться сам под жанр альбома: Настройки → Вид → «Смена стиля».' },
 ];
 
 function newFor(el) {
@@ -319,6 +319,9 @@ function seeNew(el) {
   const n = el && el.closest('.has-new');
   if (!n) return;
   const id = n.dataset.newId;
+  // Подсказка на экране говорит, где искать, — щелчок по ней туда и ведёт (1.40.2).
+  const fresh = tipEl && tipEl.classList.contains('on') && tipFor === n && newFor(n);
+  if (fresh && fresh.go) S.setGo = fresh.go;
   n.classList.remove('has-new');
   if (!id) return;
   // У одной кнопки может быть несколько новинок: одно нажатие гасит точку совсем.
@@ -485,9 +488,9 @@ export function initTips() {
   document.addEventListener('pointerover', onOver, { passive: true });
   document.addEventListener('pointerout', onOut, { passive: true });
   document.addEventListener('pointerdown', (e) => {
+    seeNew(e.target); // до hideTip: важно, была ли подсказка на экране
     hideTip();
     if (popEl && !popEl.contains(e.target) && !e.target.closest('.help-q')) closeHelp();
-    seeNew(e.target);
   }, true);
   document.addEventListener('click', (e) => {
     const q = e.target.closest && e.target.closest('.help-q');

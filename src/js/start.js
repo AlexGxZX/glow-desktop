@@ -8,6 +8,7 @@ import { karaokeOn } from './karaoke.js';
 import { kinoOn } from './kinetic.js';
 import { afterSetting } from './settings.js';
 import { renderSidebar, shortSidebar } from './sidebar.js';
+import { showSetting } from './setpages.js';
 import { DEFAULTS, FRESH, S, favs, saveSettings, settings } from './state.js';
 import { offerTour, tipsState } from './tips.js';
 import { toastUndo } from './undo.js';
@@ -126,7 +127,7 @@ export const GUIDE = [
   { id: 'lyrics', sel: ['#now-lyrics'], when: (c) => c.now && !c.lyrics && settings.nowSide !== 'lyrics', title: 'Здесь текст песни', text: 'Glow находит его сам и ведёт строку за голосом.' },
   { id: 'drag', sel: ['.row.playing .r-main', '.row .r-main'], when: (c) => c.list && c.played >= 2, title: 'Тяни трек мышью', text: 'В плейлист, в «Избранное» или на кнопку очереди. Ctrl+Z отменит.' },
   { id: 'palette', sel: ['#btn-pal', '#search'], when: (c) => c.played >= 5 && !c.now, title: 'Всё в одной строке', text: 'Ctrl+K находит треки, разделы, настройки и действия.' },
-  { id: 'styles', sel: ['#sidebar .nav[data-view="settings"]'], when: (c) => c.played >= 8 && !c.now, title: 'Glow можно переодеть', text: 'Десятки стилей: от газеты до терминала. Настройки → Вид.' },
+  { id: 'styles', sel: ['#sidebar .nav[data-view="settings"]'], when: (c) => c.played >= 8 && !c.now, go: ['look', 'style'], title: 'Glow можно переодеть', text: 'Десятки стилей: от газеты до терминала. Настройки → Вид.' },
   { id: 'sleep', sel: ['#b-timer'], when: (c) => !c.now && (c.hour >= 23 || c.hour < 4), title: 'Засыпаешь под музыку?', text: 'Таймер сна плавно убавит звук и остановит плеер.' },
   { id: 'smart', sel: ['#sidebar [data-navcmd="more"]'], when: (c) => c.favs >= 10 && !c.now, title: 'Подборки собираются сами', text: 'Например, «любимое, что давно не слушал». Они лежат в меню под «Ещё».' },
 ];
@@ -173,11 +174,12 @@ export function guideStep(force = false) {
   hintEl = document.createElement('div');
   hintEl.className = 'guide';
   hintEl.setAttribute('role', 'status');
-  hintEl.innerHTML = `<div class="guide-h">${g.title}</div><div class="guide-t">${g.text}</div><div class="guide-a"><button class="btn-text" data-gd="off">Больше не показывать</button><button class="btn primary" data-gd="ok">Понятно</button></div>`;
+  hintEl.innerHTML = `<div class="guide-h">${g.title}</div><div class="guide-t">${g.text}</div><div class="guide-a"><button class="btn-text" data-gd="off">Больше не показывать</button>${g.go ? '<button class="btn" data-gd="go">Открыть</button>' : ''}<button class="btn primary" data-gd="ok">Понятно</button></div>`;
   hintEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-gd]');
     if (!b) return;
     if (b.dataset.gd === 'off') { settings.tipsGuide = false; saveSettings(); }
+    if (b.dataset.gd === 'go') showSetting(g.go[0], '', g.go[1]);
     closeHint();
   });
   document.body.appendChild(hintEl);

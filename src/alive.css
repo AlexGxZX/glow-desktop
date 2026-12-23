@@ -13,16 +13,16 @@ body.mat-key { --pt: .035s; --rt: .12s; --deep: 0; --drop: 2px; --spring: cubic-
 body.mat-neon { --pt: .04s; --rt: .34s; --deep: .035; --spring: cubic-bezier(.2, .9, .3, 1); }
 body.mat-stone { --pt: .06s; --rt: .2s; --deep: .03; --spring: cubic-bezier(.2, .8, .2, 1); }
 
-body.alive :is(.btn, .icon-btn, .play-btn, .chip, .set-tab, .swatch, .card-play, .style-card) {
+body.alive :is(.btn, .icon-btn, .play-btn, .chip, .set-tab, .swatch, .card-play, .style-card, .set-block) {
   --press: 0;
   scale: calc(1 - var(--press) * var(--deep));
   transition: --press var(--rt) var(--spring), transform .2s var(--ease), color .15s, background-color .2s, border-color .15s, box-shadow .25s, filter .2s, opacity .2s, border-radius .35s var(--ease), clip-path .35s var(--ease);
 }
-body.alive :is(.btn, .icon-btn, .play-btn, .chip, .set-tab, .swatch, .card-play, .style-card):active:not(:disabled) {
+body.alive :is(.btn, .icon-btn, .play-btn, .chip, .set-tab, .swatch, .card-play, .style-card, .set-block):active:not(:disabled) {
   --press: 1;
   transition: --press var(--pt) ease-out, transform .1s, color .1s, background-color .1s, border-color .1s, box-shadow .1s, filter .1s;
 }
-body.alive .style-card { --deep: .015; }
+body.alive :is(.style-card, .set-block) { --deep: .015; }
 /* Прежнее «сжатие» заменяет пружина; крупная кнопка тяжелее мелкой. */
 body.alive :is(.btn, .icon-btn):active { transform: none; }
 body.alive .play-btn { --deep: .085; }

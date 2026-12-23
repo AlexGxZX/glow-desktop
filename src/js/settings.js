@@ -40,6 +40,7 @@ import { applyAlive, materialOf, tapSound } from './alive.js';
 import { checkGenreStyle, genreNote, genreStyleOf } from './genrestyle.js';
 import { RARE, applyRare } from './rare.js';
 import { GENRES } from './pure.js';
+import { SET_TABS, layoutSettings, applySettingsFilter, openSetPage, openSetTab, settingsBack } from './setpages.js';
 import { WEATHER, applyWeather, fetchWeather, weatherText } from './weather.js';
 
 // ================= Настройки =================
@@ -155,95 +156,13 @@ export const range = (key, min, max, step, val, label) => `<input type="range" d
 /** Что даёт включённый режим; если эффекты настроены по-своему — так и скажем. */
 const modeHint = () => (modeNow() ? MODES[modeNow()][1] : 'Сейчас эффекты настроены по-своему. Режим меняет их все сразу, вернуть можно через «Отменить»');
 
-// Вкладки настроек: какая группа где. Группы без записи попадают во «Вид».
-const SET_TABS = [
-  ['look', 'Вид', 'palette', ['Режим Glow', 'Язык', 'Мои стили', 'Стиль', 'Стиль под жанр альбома', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свет и материал', 'Живой интерфейс', 'Свечение и анимации', 'Погода и сезон', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
-  ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение', 'Караоке', 'Защита слуха']],
-  ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
-  ['online', 'Онлайн', 'globe', ['Интернет', 'Прокси', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
-  ['system', 'Система', 'settings', ['Игровой режим', 'Подсказки', 'Трей и панель задач', 'Горячие клавиши', 'Обмен с Android', 'Данные и резервные копии']],
-  ['about', 'О программе', 'info', ['О программе']],
-];
-const tabOf = (heading) => (SET_TABS.find((t) => t[3].includes(heading)) || SET_TABS[0])[0];
-
-// 1.40: простой вид. Группа → true (вся) или подписи строк, которые остаются. Остальное — в «Тонких», и находится поиском.
-const SIMPLE = {
-  'Режим Glow': true, Язык: true, Стиль: true, Цвет: ['Откуда брать цвет', 'Палитра из обложки', 'Светлая или тёмная'],
-  'Свечение и анимации': ['Сила свечения', 'Анимации'], 'Погода и сезон': ['Что за окном', 'Город'],
-  'Звук и воспроизведение': ['Эквалайзер, усиление, баланс', 'Устройство вывода', 'Плавный переход между треками', 'Ночной режим', 'Продолжать похожими', 'Продолжать с места'],
-  Медиатека: ['Папки с музыкой', 'Следить за папками', 'Плейлисты из других плееров'], 'Боковое меню': true,
-  Интернет: ['Без интернета', 'Тексты песен из интернета'], 'Яндекс Музыка': true, Скробблинг: ['Last.fm', 'ListenBrainz'], Discord: ['Статус «Слушает» в Discord'],
-  Подсказки: ['Знакомить с функциями', 'Тур по Glow'], 'Трей и панель задач': ['Закрывать в трей'], 'Горячие клавиши': true, 'Обмен с Android': true,
-  'Данные и резервные копии': ['Резервная копия'], 'О программе': true,
-};
-export const isSimple = () => settings.setMode === 'simple';
-const setKey = (head, label) => `${head}/${label}`;
-
-/** Отметить строки и группы, которых нет в простом виде. Подписи ещё русские: перевод идёт после вставки. */
-function markFine(c) {
-  for (const g of c.querySelectorAll('.set-group')) {
-    const head = g.querySelector('.heading').textContent.trim(), keep = SIMPLE[head];
-    if (keep === true) continue;
-    let left = 0;
-    for (const r of g.querySelectorAll('.set-row')) {
-      const label = (r.querySelector('.lbl > div')?.textContent || '').trim();
-      r.dataset.key = setKey(head, label);
-      if (keep && keep.includes(label)) left++; else r.dataset.fine = '1';
-    }
-    if (!left) g.dataset.fine = '1';
-  }
-}
-
-/** Простые или тонкие настройки (1.40). Сами значения не меняются — только сколько строк видно. */
-export function setSettingsMode(mode) {
-  settings.setMode = mode === 'simple' ? 'simple' : 'fine';
-  S.setOpen = null;
-  saveSettings();
-  const c = $('#content');
-  if (S.view.name !== 'settings') return;
-  applySettingsFilter(c);
-  if (settings.animations !== false) for (const g of c.querySelectorAll('.set-group:not([hidden])')) g.animate([{ opacity: 0, translate: '0 8px' }, {}], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
-}
-
-/** Показать группы активной вкладки или, если идёт поиск, все строки, где он нашёлся. */
-export function applySettingsFilter(c) {
-  const q = (S.setQuery || '').trim().toLowerCase(), simple = isSimple();
-  let more = 0;
-  for (const g of c.querySelectorAll('.set-group')) {
-    if (!q) {
-      const open = (r) => S.setOpen && S.setOpen.has(r.dataset.key);
-      const rows = [...g.querySelectorAll('.set-row, .styles-grid > *, .keys > *')];
-      g.hidden = g.dataset.tab !== S.setTab || (simple && !!g.dataset.fine && !rows.some(open));
-      for (const r of rows) {
-        r.hidden = simple && !!r.dataset.fine && !open(r);
-        if (r.hidden && g.dataset.tab === S.setTab) more++;
-      }
-      continue;
-    }
-    const inHead = g.querySelector('.heading').textContent.toLowerCase().includes(q);
-    let any = inHead;
-    for (const r of g.querySelectorAll('.set-row')) {
-      const hit = inHead || r.textContent.toLowerCase().includes(q);
-      r.hidden = !hit;
-      any ||= hit;
-    }
-    g.hidden = !any;
-  }
-  for (const b of c.querySelectorAll('[data-settab]')) b.classList.toggle('on', !q && b.dataset.settab === S.setTab);
-  const empty = c.querySelector('.set-empty');
-  for (const b of c.querySelectorAll('[data-setmode]')) b.classList.toggle('on', b.dataset.setmode === (simple ? 'simple' : 'fine'));
-  const note = c.querySelector('.set-more');
-  if (note) { note.hidden = !more || !!q; if (more) note.querySelector('span').textContent = tl(`Ещё настроек здесь: ${more}`); }
-  if (empty) empty.hidden = !q || !!c.querySelector('.set-group:not([hidden])');
-}
-
 export function renderSettings(c) {
   if (!S.setTab) S.setTab = 'look';
   const folders = settings.folders.map((f, i) => `<div class="folder-row">${I.folder}<div class="grow">${esc(f)}</div><button class="icon-btn" data-cmd="rm-folder" data-i="${i}" title="Убрать">${I.close}</button></div>`).join('');
   const excl = settings.excluded.map((f, i) => `<div class="folder-row">${I.folder}<div class="grow">${esc(f)}</div><button class="icon-btn" data-cmd="rm-excl" data-i="${i}" title="Убрать">${I.close}</button></div>`).join('');
   c.innerHTML = `<div class="settings">${viewHead({ title: 'Настройки', noCover: true, actions: false })}
     <div class="set-tabs">
-      ${SET_TABS.map(([id, name, icon]) => `<button class="set-tab" data-settab="${id}">${I[icon] || ''}<span>${name}</span></button>`).join('')}
+      ${SET_TABS.map(({ id, name, icon }) => `<button class="set-tab" data-settab="${id}">${I[icon] || ''}<span>${name}</span></button>`).join('')}
       <label class="set-search">${I.search}<input id="set-q" placeholder="Поиск" value="${esc(S.setQuery || '')}" spellcheck="false"></label>
     </div>
     <div class="set-mode chips" role="group" aria-label="Сколько настроек показывать"><button class="chip" data-setmode="simple" title="Только главное">Простые</button><button class="chip" data-setmode="fine" title="Все настройки Glow">Тонкие</button></div>
@@ -259,10 +178,14 @@ export function renderSettings(c) {
       ${row('Сканировать при запуске', 'При открытии Glow проверяет папки целиком', tog('scanOnStart', settings.scanOnStart))}
       ${row('Следить за папками', 'Скачал или скопировал трек — он появится в медиатеке сам, без перезапуска. Удалённые и изменённые файлы тоже обновятся', tog('watchFolders', settings.watchFolders))}
       ${row('Папка с текстами .lrc', settings.lyricsFolder ? `${esc(settings.lyricsFolder)} · найдено ${S.lrcIndex ? S.lrcIndex.size : 0}` : 'Тексты ищутся по имени файла или «Исполнитель - Название»', `<button class="btn" data-cmd="lrc-folder">${I.folder}${settings.lyricsFolder ? 'Сменить' : 'Выбрать'}</button>${settings.lyricsFolder ? `<button class="icon-btn" data-cmd="lrc-folder-clear" title="Убрать">${I.close}</button>` : ''}`)}
-      ${row('Дубликаты', 'Одинаковые треки в нескольких копиях: покажет, какая лучше по качеству, лишние можно отправить в корзину', `<button class="btn" data-go="dupes">${I.search}Найти</button>`)}
-      ${row('Плейлисты из других плееров', 'Импорт .m3u и .m3u8 — или просто перетащи файл плейлиста в окно Glow', `<button class="btn" data-cmd="m3u-import">${I.playlist}Импорт .m3u</button>`)}
-      ${row('Пропавшие треки', 'Если файлы переместили или переименовали, Glow найдёт их по тегам и перенесёт плейлисты, оценки и историю', `<button class="btn" data-cmd="relink">${I.search}Найти</button>`)}
     </div></div>
+
+    <div class="set-group"><div class="heading">Порядок в медиатеке</div><div class="set-card">
+      ${row('Дубликаты', 'Одинаковые треки в нескольких копиях: покажет, какая лучше по качеству, лишние можно отправить в корзину', `<button class="btn" data-go="dupes">${I.search}Найти</button>`)}
+      ${row('Пропавшие треки', 'Если файлы переместили или переименовали, Glow найдёт их по тегам и перенесёт плейлисты, оценки и историю', `<button class="btn" data-cmd="relink">${I.search}Найти</button>`)}
+      ${row('Плейлисты из других плееров', 'Импорт .m3u и .m3u8 — или просто перетащи файл плейлиста в окно Glow', `<button class="btn" data-cmd="m3u-import">${I.playlist}Импорт .m3u</button>`)}
+    </div></div>
+
 
     <div class="set-group"><div class="heading">Мои стили</div>
       <div class="caption" style="margin:-4px 0 12px">Собери свой дизайн из слоёв: тема, акцент, формы, шрифт, эффекты, экран плеера. Правый клик по любому стилю ниже — «Создать на его основе».</div>
@@ -319,8 +242,9 @@ export function renderSettings(c) {
       ${row('Настоящее стекло', 'Панели преломляют фон, край переливается радугой, блик идёт за мышью', sel('realGlass', { auto: 'Где подходит стилю', all: 'Во всех стилях', off: 'Выключено' }))}
       ${row('Живая краска', 'Цвета обложки растекаются по фону, как чернила в воде. Бас толкает волны, мышь оставляет след', sel('ink', { all: 'Окно и экран плеера', now: 'Только экран плеера', off: 'Выключена' }))}
       ${settings.ink !== 'off' ? row('Густота краски', '', range('inkPower', 0.2, 1, 0.05, settings.inkPower, Math.round(settings.inkPower * 100) + '%')) : ''}
-      ${row('Обложка из частиц', 'При смене трека обложка рассыпается и собирается в новую', tog('coverDust', settings.coverDust !== false))}
-      ${row('Анимированные обложки', 'Свой GIF или видео вместо картинки: правой кнопкой по треку или альбому → «Анимированная обложка»', tog('motionCovers', settings.motionCovers !== false))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Праздники</div><div class="set-card">
       ${row('Праздники', 'Маленькие сюрпризы в особенные дни', tog('holiday', settings.holiday !== false))}
       ${row('Редкие дни', 'Приходят сами в свою дату. Нажми, чтобы посмотреть сейчас', `<div class="chips rare-chips">${Object.entries(RARE).map(([k, r]) => `<button class="chip" data-rare="${k}">${r[0]}</button>`).join('')}</div>`)}
     </div></div>
@@ -341,8 +265,6 @@ export function renderSettings(c) {
     <div class="set-group"><div class="heading">Glow понимает музыку</div><div class="set-card">
       ${row('Режиссёр', 'Glow заранее знает, где дроп: перед ним свет гаснет и камера замирает, потом всё взрывается', tog('director', settings.director !== false))}
       ${row('Буквы под музыку', 'Название трека толстеет на басу, тянется на вокале и дрожит на тарелках', tog('letters', settings.letters !== false))}
-      ${row('Текст с настроением', 'Грустная строка гаснет и стекает, злая трескается, крик занимает весь экран', tog('lyrMood', settings.lyrMood !== false))}
-      ${row('Какой трек играет, в кинотексте', 'Обложка, название и исполнитель в углу, пока на экране большие слова', tog('kinoTrack', settings.kinoTrack !== false))}
     </div></div>
 
     <div class="set-group"><div class="heading">Погода и сезон</div><div class="set-card">
@@ -358,52 +280,78 @@ export function renderSettings(c) {
       ${row('Сцена', 'Что в центре вместо обложки. «Как в стиле» — у Dark Premium винил, у Studio кассета, у Deep Space планета…', sel('scene', { auto: 'Как в стиле', ...SCENES }))}
       ${row('Фон', '', sel('backdrop', BACKDROPS))}
       ${row('Фон открытой песни', 'Цвет дизайна — цвет стиля, а не обложки. Размытая обложка при этом скрывается', sel('nowBg', { cover: 'Из обложки', design: 'Цвет дизайна' }))}
+      ${row('Справа от обложки', '', sel('nowSide', { lyrics: 'Текст песни', queue: 'Очередь' }))}
+      ${row('Качество графики', 'Меньше — легче для слабых видеокарт: меньше частиц и детализация жидкого света', sel('quality', QUALITIES))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Обложка</div><div class="set-card">
       ${row('Движение обложки', '«Бит» — обложка и свечение пульсируют на ударах баса', sel('coverMotion', MOTIONS))}
       ${row('Живая обложка', 'Обложка чуть поворачивается за мышью, у картинки мягкий объём и блик, на басе она подаётся вперёд. Не работает с «Ken Burns» и при низком качестве графики', tog('liveCover', settings.liveCover !== false))}
       ${settings.liveCover !== false || settings.coverMotion === 'parallax' ? row('Наклон и глубина обложки', '', range('livePower', 0.1, 1, 0.05, settings.livePower, Math.round(settings.livePower * 100) + '%')) : ''}
+      ${row('Обложка из частиц', 'При смене трека обложка рассыпается и собирается в новую', tog('coverDust', settings.coverDust !== false))}
+      ${row('Анимированные обложки', 'Свой GIF или видео вместо картинки: правой кнопкой по треку или альбому → «Анимированная обложка»', tog('motionCovers', settings.motionCovers !== false))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Текст песни</div><div class="set-card">
       ${row('Караоке-подсветка', 'Текущая строка заполняется по мере пения; если в .lrc есть метки на словах, подсвечиваются слова', tog('karaoke', settings.karaoke !== false))}
       ${settings.karaoke !== false ? row('Караоке по словам', 'Подсвечивается каждое слово, даже если в тексте есть только время строк: Glow делит строку по слогам', tog('karaokeWords', settings.karaokeWords !== false)) : ''}
       ${row('Язык перевода текстов', 'Кнопка «Перевод» под текстом песни показывает перевод под каждой строкой. Перевод сохраняется у себя', sel('lyrTransLang', { auto: 'Как язык интерфейса', ru: 'Русский', en: 'English', uk: 'Українська', de: 'Deutsch', es: 'Español', fr: 'Français', it: 'Italiano', pt: 'Português', pl: 'Polski', tr: 'Türkçe', ja: '日本語', ko: '한국어', 'zh-CN': '中文' }))}
+      ${row('Текст с настроением', 'Грустная строка гаснет и стекает, злая трескается, крик занимает весь экран', tog('lyrMood', settings.lyrMood !== false))}
+      ${row('Какой трек играет, в кинотексте', 'Обложка, название и исполнитель в углу, пока на экране большие слова', tog('kinoTrack', settings.kinoTrack !== false))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Частицы и удары</div><div class="set-card">
       ${row('Частицы в бит', 'Вылетают из-за обложки на ударах; у каждого стиля свои', tog('particles', settings.particles))}
-      ${row('Качество графики', 'Меньше — легче для слабых видеокарт: меньше частиц и детализация жидкого света', sel('quality', QUALITIES))}
       ${row('Форма частиц', 'Как выглядят частицы на ударах и в потоке. «Как в стиле» — прежние формы стиля', sel('partPreset', PART_PRESETS))}
       ${row('Количество частиц', 'Сколько частиц на ударах и в потоке под музыку', range('partCount', 0.5, 2, 0.1, settings.partCount, Math.round(settings.partCount * 100) + '%'))}
       ${row('Чувствительность к ударам', 'Выше — чаще срабатывает на всплески (в том числе на хай-хетах)', range('beatSens', 0, 1, 0.05, settings.beatSens, Math.round(settings.beatSens * 100) + '%'))}
-      ${row('Сила колец на вокале', 'Кольца от обложки на средних частотах; 0% — выключить', range('ringStrength', 0, 1, 0.05, settings.ringStrength, Math.round(settings.ringStrength * 100) + '%'))}
       ${row('Сила реакции обложки','Масштаб, поворот и вспышка обложки на ударах (работает при «Движении обложки: Бит»)', range('coverStrength', 0, 1, 0.05, settings.coverStrength, Math.round(settings.coverStrength * 100) + '%'))}
+      ${row('Сила колец на вокале', 'Кольца от обложки на средних частотах; 0% — выключить', range('ringStrength', 0, 1, 0.05, settings.ringStrength, Math.round(settings.ringStrength * 100) + '%'))}
       ${row('Синхронизация вспышек', 'Если вспышки опережают удары, прибавь. Для Bluetooth обычно 150–300 мс', range('beatDelay', 0, 600, 10, settings.beatDelay, settings.beatDelay + ' мс'))}
-      ${row('Справа от обложки', '', sel('nowSide', { lyrics: 'Текст песни', queue: 'Очередь' }))}
     </div></div>
 
-    <div class="set-group"><div class="heading">Звук и воспроизведение</div><div class="set-card">
+
+    <div class="set-group"><div class="heading">Звук</div><div class="set-card">
       ${row('Эквалайзер, усиление, баланс', 'Параметрический: свои полосы, профили наушников AutoEQ, пресеты, лимитер', `<button class="btn" data-cmd="open-eq">${I.eq}Открыть</button>`)}
+      ${row('Ночной режим', 'Сжимает громкость: тихое громче, громкое тише. Для фильмов и музыки на ночь', tog('nightMode', settings.nightMode))}
       ${row('ReplayGain', 'Выравнивание громкости по тегам', sel('replayGain', { off: 'Выкл', track: 'По треку', album: 'По альбому' }))}
-      ${row('Звуковое ядро', 'Glow — своё ядро на Rust: все форматы (ALAC, APE, AIFF, WMA, DSD), переход без пауз до сэмпла. Браузер — прежний движок', sel('audioCore', { rust: 'Glow (Rust)', web: 'Браузер' }))}
+      ${settings.replayGain !== 'off' ? row('Уровень выравнивания', 'Насколько громко звучат треки после ReplayGain. Песни сейчас пишут громче этого уровня, поэтому без выравнивания они ещё громче', sel('rgTarget', { '-18': 'Тихо, −18 LUFS', '-14': 'Как в стриминге, −14', '-11': 'Громко, −11' })) : ''}
+      ${row('Считать громкость при проигрывании', 'Для трека без ReplayGain громкость измеряется в фоне при первом запуске и применяется со следующего', tog('rgAuto', settings.rgAuto))}
+      ${row('Громкость для файлов без ReplayGain', `Glow сам измерит громкость (как ReplayGain 2, −18 LUFS). Посчитано: ${Object.keys(meta.rgCalc || {}).length}`, `<button class="btn" data-cmd="rg-scan">${I.eq}${S.rgScan ? 'Остановить' : 'Посчитать все'}</button>`)}
+      ${row('Кроссфид для наушников', 'Немного низов из одного канала подмешивается в другой — звук не «сидит в голове», как в колонках', sel('crossfeed', { 0: 'Выкл', 1: 'Мягкий', 2: 'Средний', 3: 'Сильный' }))}
+      ${row('Моно', 'Оба канала смешиваются в один — удобно с одним наушником', tog('mono', settings.mono))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Вывод звука</div><div class="set-card">
       ${row('Устройство вывода', 'Колонки, наушники или ЦАП. Работает с ядром Glow', deviceSelect())}
-      ${row('Эксклюзивный режим', `<span id="out-st">${outText()}</span>`, tog('audioExclusive', settings.audioExclusive))}
       ${row('Второе устройство', 'Музыка играет сразу на двух: например, колонки и наушники. Эквалайзер и громкость Glow действуют на оба', deviceSelect('audioDevice2', 'Нет'))}
       ${settings.audioDevice2 ? `${row('Громкость второго устройства', '', range('audioVol2', 0, 1, 0.01, settings.audioVol2, `${Math.round(settings.audioVol2 * 100)}%`))}
       ${row('Сдвиг второго устройства', 'Слышно эхо — подвинь, пока звук не сойдётся. У Bluetooth своя задержка: второе отстаёт — веди влево', range('audioShift2', -500, 500, 5, settings.audioShift2, `${settings.audioShift2 > 0 ? '+' : ''}${settings.audioShift2} мс`))}` : ''}
-      ${row('Пропускать тишину', 'Тишина в начале и в конце трека не играет. Файлы не меняются', tog('trimSilence', settings.trimSilence))}
+      ${row('Эксклюзивный режим', `<span id="out-st">${outText()}</span>`, tog('audioExclusive', settings.audioExclusive))}
+      ${row('Звуковое ядро', 'Glow — своё ядро на Rust: все форматы (ALAC, APE, AIFF, WMA, DSD), переход без пауз до сэмпла. Браузер — прежний движок', sel('audioCore', { rust: 'Glow (Rust)', web: 'Браузер' }))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Переходы между треками</div><div class="set-card">
       ${row('Без пауз между треками', 'Следующий трек загружается заранее', tog('gapless', settings.gapless))}
+      ${row('Пропускать тишину', 'Тишина в начале и в конце трека не играет. Файлы не меняются', tog('trimSilence', settings.trimSilence))}
       ${row('Плавный переход между треками', 'Кроссфейд: конец трека плавно перетекает в начало следующего. 0 — выключен', range('crossfade', 0, 12, 1, settings.crossfade, settings.crossfade ? settings.crossfade + ' с' : 'выкл'))}
       ${row('Умный кроссфейд', 'Внутри альбома — без кроссфейда, между альбомами переход начинается, когда трек затихает. Работает с ядром Glow', tog('smartCrossfade', settings.smartCrossfade !== false))}
       ${row('Диджей', 'Сводит соседние треки по долям и фразам: темп подгоняется, басы меняются на сильной доле. Концовка уходящего и вступление нового могут не доиграть. Внутри альбома не вмешивается', tog('dj', settings.dj))}
       ${settings.dj ? row('Длина сведения', '', sel('djBars', { 4: '4 такта', 8: '8 тактов', 16: '16 тактов' })) : ''}
-      ${row('Моно', 'Оба канала смешиваются в один — удобно с одним наушником', tog('mono', settings.mono))}
-      ${row('Кроссфид для наушников', 'Немного низов из одного канала подмешивается в другой — звук не «сидит в голове», как в колонках', sel('crossfeed', { 0: 'Выкл', 1: 'Мягкий', 2: 'Средний', 3: 'Сильный' }))}
-      ${settings.replayGain !== 'off' ? row('Уровень выравнивания', 'Насколько громко звучат треки после ReplayGain. Песни сейчас пишут громче этого уровня, поэтому без выравнивания они ещё громче', sel('rgTarget', { '-18': 'Тихо, −18 LUFS', '-14': 'Как в стриминге, −14', '-11': 'Громко, −11' })) : ''}
-      ${row('Ночной режим', 'Сжимает громкость: тихое громче, громкое тише. Для фильмов и музыки на ночь', tog('nightMode', settings.nightMode))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Что играет дальше</div><div class="set-card">
+      ${row('Умный микс', 'При перемешивании и «Продолжать похожими» следующий трек подбирается по темпу и тональности — переходы ровнее', tog('smartMix', settings.smartMix))}
+      ${row('Продолжать похожими', 'Когда очередь кончилась — тот же исполнитель, жанр и любимые', tog('autoContinue', settings.autoContinue))}
+      ${row('Продолжать с места', 'После перезапуска очередь и позиция восстанавливаются', tog('resume', settings.resume))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Анализ музыки</div><div class="set-card">
       ${row('Полоса перемотки', '«Волна» показывает громкость по всему треку, «Почерк» — рукописный узор песни и точки на дропах', sel('seekLook', { wave: 'Волна', print: 'Почерк', line: 'Простая линия' }))}
       ${row('Почерк трека в списках', 'У каждой песни свой узор из её звука: в строках, на альбоме под мышкой и на карточке для сторис', tog('trackPrint', settings.trackPrint !== false))}
       ${row('Разбирать медиатеку в фоне', `Glow слушает треки заранее и запоминает доли, куплеты и дропы. Без этого трек разбирается, когда включишь. ${mapsStatus()}`, tog('mapAuto', settings.mapAuto !== false))}
-      ${row('Громкость для файлов без ReplayGain', `Glow сам измерит громкость (как ReplayGain 2, −18 LUFS). Посчитано: ${Object.keys(meta.rgCalc || {}).length}`, `<button class="btn" data-cmd="rg-scan">${I.eq}${S.rgScan ? 'Остановить' : 'Посчитать все'}</button>`)}
-      ${row('Считать громкость при проигрывании', 'Для трека без ReplayGain громкость измеряется в фоне при первом запуске и применяется со следующего', tog('rgAuto', settings.rgAuto))}
-      ${row('Умный микс', 'При перемешивании и «Продолжать похожими» следующий трек подбирается по темпу и тональности — переходы ровнее', tog('smartMix', settings.smartMix))}
       ${row('Темп и тональность', `Glow сам определяет BPM и тональность (или берёт из тегов) — в фоне, по одному треку. ${bpmStatus()}`, `<button class="btn" data-cmd="bpm-scan">${I.eq}${BKQ.running ? 'Остановить' : 'Посчитать все'}</button>`)}
       ${row('Темп и тональность в списках', 'Рядом с исполнителем: «128 · 8A» (BPM и ключ Camelot)', tog('showBpm', settings.showBpm !== false))}
-      ${row('Продолжать похожими', 'Когда очередь кончилась — тот же исполнитель, жанр и любимые', tog('autoContinue', settings.autoContinue))}
-      ${row('Продолжать с места', 'После перезапуска очередь и позиция восстанавливаются', tog('resume', settings.resume))}
     </div></div>
 
     <div class="set-group"><div class="heading">Боковое меню</div><div class="set-card">
@@ -418,6 +366,9 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Интернет</div><div class="set-card">
       ${row('Без интернета', 'Glow не ходит в сеть совсем: ни тексты, ни обложки, ни скробблинг. Прослушивания копятся и уйдут, когда выключишь', tog('offline', settings.offline))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Тексты и обложки</div><div class="set-card">
       ${row('Тексты песен из интернета', 'Если у трека нет своего текста, Glow найдёт его в открытых базах и сохранит у себя — дальше он работает без сети. Синхронный текст важнее обычного', tog('onlineLyrics', settings.onlineLyrics))}
       ${settings.onlineLyrics ? `${row('LRCLIB', 'Открытая база синхронных текстов', tog('lyrLrclib', settings.lyrLrclib !== false))}
       ${settings.ymOn ? row('Яндекс Музыка', 'Синхронные тексты из каталога Яндекса для любых треков, в том числе русских. Нужен вход в Яндекс Музыку', tog('lyrYandex', settings.lyrYandex !== false)) : ''}
@@ -505,27 +456,13 @@ export function renderSettings(c) {
       ${row('Проверять обновления при запуске', 'Не чаще раза в сутки. Glow спросит, прежде чем что-то ставить', tog('autoUpdate', settings.autoUpdate))}
     </div></div>
   </div>`;
-  // Раскладываем группы по вкладкам и в порядке, заданном в SET_TABS.
-  const order = SET_TABS.flatMap((t) => t[3]);
-  const groups = [...c.querySelectorAll('.set-group')];
-  for (const g of groups) g.dataset.tab = tabOf(g.querySelector('.heading').textContent.trim());
-  const rank = (g) => { const i = order.indexOf(g.querySelector('.heading').textContent.trim()); return i < 0 ? 999 : i; };
-  const box = c.querySelector('.settings');
-  groups.sort((a, b) => rank(a) - rank(b)).forEach((g) => box.appendChild(g));
-  box.insertAdjacentHTML('beforeend', '<div class="set-more" hidden><span data-noi18n></span><button class="btn" data-setmode="fine">Показать все</button></div>');
-  markFine(c);
-  applySettingsFilter(c);
-  const tabs = c.querySelector('.set-tabs');
-  tabs.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-settab]');
+  layoutSettings(c);
+  c.querySelector('.settings').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-settab], [data-setpage], [data-setback]');
     if (!b) return;
-    S.setTab = b.dataset.settab;
-    S.setQuery = '';
-    S.setOpen = null;
-    c.querySelector('#set-q').value = '';
-    applySettingsFilter(c);
-    const top = tabs.offsetTop - 12;
-    if (c.scrollTop > top) c.scrollTop = top;
+    if (b.dataset.settab) openSetTab(b.dataset.settab, c);
+    else if (b.dataset.setpage) openSetPage(b.dataset.setpage, c);
+    else settingsBack();
   });
   const q = c.querySelector('#set-q');
   q.addEventListener('input', () => { S.setQuery = q.value; applySettingsFilter(c); });

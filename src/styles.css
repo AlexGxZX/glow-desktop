@@ -2201,3 +2201,36 @@ body.casting #b-cast { color: var(--accent-text); }
 
 .ly-tried { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
 .ly-tried .err { color: var(--warn, #e0a030); }
+
+/* ---------- Настройки по страницам (1.40.2) ---------- */
+.set-blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 12px; }
+.set-blocks[hidden], .set-block[hidden], .set-ph[hidden] { display: none; }
+.set-block {
+  display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 14px; text-align: left; cursor: pointer;
+  color: var(--text); font: inherit; transition: border-color .2s, box-shadow .25s, background-color .2s;
+}
+.set-block:hover { border-color: rgb(var(--accent-rgb) / .5); box-shadow: 0 10px 30px -18px rgb(var(--accent-rgb) / calc(.9 * var(--glow))); }
+.sb-ic {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: min(14px, var(--radius));
+  color: var(--accent-text, var(--accent)); background: rgb(var(--accent-rgb) / .13); transition: background-color .2s;
+}
+.sb-ic svg { width: 22px; height: 22px; }
+.set-block:hover .sb-ic { background: rgb(var(--accent-rgb) / .22); }
+.sb-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sb-t b { font-weight: 600; }
+.sb-t .caption { display: block; }
+.sb-now { flex: none; max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--accent-text, var(--accent)); }
+.sb-go { flex: none; display: grid; color: var(--muted); transition: translate .25s var(--ease); }
+.sb-go svg { width: 18px; height: 18px; }
+.set-block:hover .sb-go { translate: 3px 0; }
+.set-ph { display: flex; align-items: center; gap: 16px; }
+.set-ph h2 { margin: 0; font-size: 22px; }
+.set-ph .btn svg { rotate: 180deg; }
+.settings.one .set-group > .heading { display: none; }
+.settings.one .set-group { margin-top: 18px; }
+/* Первый экран вкладки: по одной-две строки, отдельные заголовки только мешают. */
+.set-tabs { margin-bottom: 26px; }
+.set-group.flat { margin-top: 12px; }
+.set-blocks.single { grid-template-columns: 1fr; }
+.set-group.flat > .heading { display: none; }
+body.no-anim :is(.set-block, .sb-go, .sb-ic) { transition: none; }

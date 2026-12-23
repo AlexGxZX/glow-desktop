@@ -184,6 +184,7 @@ await scenario('все разделы меню открываются', async (p
 
 await scenario('все стили применяются без ошибок', async (pg) => {
   await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-setpage="style"]');
   await sleep(200);
   const styles = await pg.$$eval('[data-style]', (els) => els.map((e) => e.dataset.style));
   check(styles.length >= 20, `стилей в настройках: ${styles.length}`);
@@ -241,6 +242,7 @@ await scenario('обмен .glowsync: экспорт и импорт', async (pg
   await pg.click('#sidebar [data-view="settings"]');
   await sleep(200);
   await pg.click('[data-settab="system"]');
+  await pg.click('[data-setpage="phone"]');
   await pg.click('[data-cmd="sync-export"]');
   await sleep(300);
   const doc = JSON.parse(await pg.evaluate(() => sessionStorage.getItem('savedSync')));
@@ -291,6 +293,7 @@ await scenario('команды из трея и клавиш', async (pg) => {
 
 await scenario('редактор стиля: светлый фон включает светлую тему', async (pg) => {
   await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-setpage="style"]');
   await pg.click('[data-style="aurora"]');
   await pg.click('[data-cmd="style-new"]');
   await sleep(400);
@@ -308,12 +311,14 @@ await scenario('настройки: вкладки и поиск', async (pg) =>
   await pg.click('#sidebar [data-view="settings"]');
   await sleep(200);
   const visible = () => pg.$$eval('.set-group:not([hidden]) > .heading', (els) => els.map((e) => e.textContent.trim()));
-  check((await visible()).includes('Стиль') && !(await visible()).includes('Горячие клавиши'), 'вкладка «Вид» показывает не то');
+  check((await visible()).includes('Режим Glow') && !(await visible()).includes('Горячие клавиши'), 'вкладка «Вид» показывает не то');
   await pg.click('[data-settab="player"]');
-  check((await visible()).join() === 'Экран воспроизведения,Звук и воспроизведение' || (await visible()).includes('Звук и воспроизведение'), `вкладка «Звук и плеер»: ${await visible()}`);
+await pg.click('[data-setpage="trans"]');
+  check((await visible()).join() === 'Переходы между треками', `страница переходов: ${await visible()}`);
   await pg.click('[data-toggle="gapless"]');
   await sleep(200);
   check(await pg.$eval('[data-settab="player"]', (b) => b.classList.contains('on')), 'после переключения настройки вкладка сбросилась');
+  check((await visible()).join() === 'Переходы между треками', 'после переключения настройки страница сбросилась');
   await pg.fill('#set-q', 'кроссфейд');
   await sleep(100);
   const rows = await pg.$$eval('.set-row:not([hidden])', (r) => r.filter((x) => x.closest('.set-group:not([hidden])')).length);
@@ -420,6 +425,7 @@ await scenario('скробблинг: подключение и отправка
   await pg.click('#sidebar [data-view="settings"]');
   await sleep(200);
   await pg.click('[data-settab="online"]');
+  await pg.click('[data-setpage="scrob"]');
   await pg.click('[data-cmd="lfm-connect"]');
   await sleep(300);
   await pg.click('#lfm-done');
@@ -452,6 +458,7 @@ await scenario('плейлист .m3u: экспорт и импорт', async (p
   await pg.evaluate(() => sessionStorage.setItem('savedSync', '#EXTM3U\n#EXTINF:12,Neon Coast - Свет\nC:\\Music\\Afterglow\\1.wav#1\n#EXTINF:12,Mira Vale - Echoes\nE:\\Other\\echoes.mp3\nD:\\nope.mp3\n'));
   await pg.click('#sidebar [data-view="settings"]');
   await pg.click('[data-settab="library"]');
+  await pg.click('[data-setpage="tidy"]');
   await pg.click('[data-cmd="m3u-import"]');
   await sleep(500);
   check(/Импортировано плейлистов: 1, треков: 2, не найдено в медиатеке: 1/.test(await pg.textContent('#toast')), `импорт: ${await pg.textContent('#toast')}`);
@@ -476,6 +483,7 @@ await scenario('дубликаты', async (pg) => {
   await pg.reload(); await pg.waitForSelector('.row');
   await pg.click('#sidebar [data-view="settings"]');
   await pg.click('[data-settab="library"]');
+  await pg.click('[data-setpage="tidy"]');
   await pg.click('[data-go="dupes"]');
   await sleep(300);
   check(await pg.$$eval('.dupe-group', (g) => g.length) === 1, 'группа дубликатов не найдена');
@@ -562,6 +570,7 @@ await scenario('игровой режим: своя клавиша, всплыв
   check(sm[0] && sm[0].title && sm[1].state === 'playing', 'SMTC не получил трек: ' + JSON.stringify(sm));
   await pg.click('#sidebar [data-view="settings"]');
   await pg.click('[data-settab="system"]');
+  await pg.click('[data-setpage="game"]');
   await sleep(200);
   check(/Игровой режим/.test(await pg.textContent('#content')), 'нет группы «Игровой режим»');
   await pg.click('[data-cmd="hk-set"][data-key="like"]');
@@ -716,6 +725,7 @@ await scenario('подсказки: всплывашки, «?», тур, точ�
   await pg.click('#sidebar [data-view="settings"]');
   check(!(await pg.$('#sidebar .nav[data-view="settings"].has-new')), 'точка у настроек не погасла');
   await pg.click('[data-settab="player"]');
+  await pg.click('[data-setpage="out"]');
   await sleep(200);
   const q = await pg.$('.set-group:not([hidden]) .help-q[data-help="Звуковое ядро"]');
   check(q, 'нет значка «?» у звукового ядра');
@@ -725,6 +735,7 @@ await scenario('подсказки: всплывашки, «?», тур, точ�
   await pg.keyboard.press('Escape');
   check(await pg.waitForSelector('.help-pop', { state: 'detached', timeout: 1500 }).then(() => true, () => false), '«?» не закрылся по Esc');
   await pg.click('[data-settab="system"]');
+  await pg.click('[data-setpage="tips"]');
   await sleep(150);
   await pg.click('[data-cmd="tips-tour"]');
   await pg.waitForSelector('.tour', { timeout: 1500 });
@@ -756,6 +767,7 @@ await scenario('1.34: открытия, перевод, караоке по сл
   await pg.click('#sidebar [data-view="settings"]');
   await sleep(200);
   await pg.click('[data-settab="player"]');
+  await pg.click('[data-setpage="scan"]');
   await pg.click('[data-cmd="bpm-scan"]');
   await sleep(9000);
   await pg.click('#sidebar [data-view="tracks"]');
@@ -793,6 +805,7 @@ await scenario('1.34: открытия, перевод, караоке по сл
   await pg.click('#sidebar [data-view="settings"]');
   await sleep(200);
   await pg.click('[data-settab="online"]');
+  await pg.click('[data-setpage="proxy"]');
   await pg.fill('#proxy-in', '127.0.0.1:8080');
   await pg.click('[data-cmd="proxy-apply"]');
   await sleep(200);
@@ -804,6 +817,7 @@ await scenario('1.34: открытия, перевод, караоке по сл
   await pg.click('#sidebar [data-view="settings"]');
   await sleep(200);
   await pg.click('[data-settab="online"]');
+  await pg.click('[data-setpage="texts"]');
   await sleep(300);
   check((await pg.textContent('#mxm-st')).includes('просит капчу'), 'нет статуса паузы Musixmatch');
   check(await pg.isVisible('#mxm-check'), 'нет кнопки «Проверить сейчас»');
@@ -816,6 +830,7 @@ await scenario('1.34: Яндекс Музыка — поиск, альбом, и
   await pg.click('#sidebar [data-view="settings"]');
   await sleep(200);
   await pg.click('[data-settab="online"]');
+  await pg.click('[data-setpage="yandex"]');
   await pg.click('[data-toggle="ymOn"]');
   await sleep(300);
   await pg.click('#sidebar [data-view="yandex"]');
@@ -859,6 +874,12 @@ await scenario('английский интерфейс', async (pg) => {
     await pg.click(`[data-settab="${tab}"]`);
     await sleep(150);
     (await leftovers()).forEach((x) => bad.add(x));
+    for (const p of await pg.$$eval('.set-blocks:not([hidden]) [data-setpage]', (e) => e.map((x) => x.dataset.setpage))) {
+      await pg.click(`[data-setpage="${p}"]`);
+      await sleep(80);
+      (await leftovers()).forEach((x) => bad.add(x));
+      await pg.click('[data-setback]');
+    }
   }
   for (const v of ['albums', 'artists', 'genres', 'folders', 'video', 'favorites', 'history', 'stats', 'wrapped', 'sync']) {
     await pg.click(`#sidebar [data-view="${v}"]`);
@@ -888,6 +909,7 @@ await scenario('сцены экрана плеера', async (pg) => {
     await pg.keyboard.press('Escape');
     await pg.click('#sidebar [data-view="settings"]');
     await pg.click('[data-settab="look"]');
+    await pg.click('[data-setpage="now"]');
     await pg.selectOption('[data-set="scene"]', sc);
     await sleep(100);
     await pg.keyboard.press('n');
@@ -903,6 +925,7 @@ await scenario('стиль сам включает свою сцену', async (
   for (const [style, sc] of [['premium', 'vinyl'], ['studio', 'cassette'], ['space', 'planet'], ['aura', 'none'], ['graphite', 'led']]) {
     await pg.keyboard.press('Escape');
     await pg.click('#sidebar [data-view="settings"]');
+    await pg.click('[data-setpage="style"]');
     await pg.click(`[data-style="${style}"]`);
     await sleep(150);
     await pg.keyboard.press('n');
@@ -914,6 +937,7 @@ await scenario('стиль сам включает свою сцену', async (
 
 await scenario('облик у стилей разный', async (pg) => {
   await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-setpage="style"]');
   const styles = await pg.$$eval('[data-style]', (els) => [...new Set(els.map((e) => e.dataset.style))]);
   const looks = new Set();
   for (const s of styles) {
@@ -935,6 +959,7 @@ await scenario('подписи стилей', async (pg) => {
   await pg.screenshot({ path: path.join(shots, 'style-grid-md3.png') });
   for (const st of ['aura', 'noir', 'nordic', 'softdark', 'copper', 'obsidian', 'midnight', 'paper', 'amethyst']) {
     await pg.click('#sidebar [data-view="settings"]');
+    await pg.click('[data-setpage="style"]');
     await pg.click(`[data-style="${st}"]`);
     await pg.click('#sidebar [data-view="albums"]');
     await sleep(1200);
@@ -1072,6 +1097,7 @@ await scenario('тексты: новые базы включены и отклю
   await pg.click('#sidebar [data-view="settings"]');
   await sleep(200);
   await pg.click('[data-settab="online"]');
+  await pg.click('[data-setpage="texts"]');
   await sleep(200);
   const card = await pg.textContent('#content');
   check(card.includes('BiniLyrics') && card.includes('KuGou'), 'в настройках нет новых баз');
@@ -1334,6 +1360,7 @@ await scenario('стена обложек: полотно, полка, поря�
 await scenario('погода и сезон: город, снег, дождь (1.36)', async (pg) => {
   check(!(await pg.$('#wx canvas')) || await pg.evaluate(async () => (await import('./js/state.js')).settings.weather === 'off'), 'погода включилась сама');
   await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-setpage="weather"]');
   await pg.selectOption('[data-set="weather"]', 'auto');
   await pg.fill('#wx-city', 'Пермь');
   await pg.click('[data-cmd="wx-city"]');
@@ -1404,6 +1431,7 @@ await scenario('единый свет: кнопки ловят цвет обло
   await pg.keyboard.press('Escape');
   await sleep(600);
   await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-setpage="light"]');
   await pg.click('[data-toggle="unilight"]');
   await sleep(300);
   check(!(await pg.$('#lux')) && !(await pg.evaluate(() => document.body.classList.contains('lit'))), 'свет не выключился');
@@ -1560,6 +1588,7 @@ await scenario('караоке: модель, голос, только голо�
   check(await pg.evaluate(() => window.__glowWant.at(-1).later.length === 1), 'подготовка заранее не ушла в ядро');
   await pg.click('#sidebar .nav[data-view="settings"]');
   await pg.click('[data-settab="player"]');
+  await pg.click('[data-setpage="karaoke"]');
   await pg.waitForFunction(() => /Причина: не хватило видеопамяти/.test((document.querySelector('#kar-gpu') || {}).textContent || ''));
   await pg.evaluate(() => { document.querySelector('#kar-gpu').scrollIntoView({ block: 'center' }); });
   await pg.screenshot({ path: path.join(shots, 'karaoke-set.png') });
@@ -1847,6 +1876,7 @@ await scenario('эксклюзивный режим и второе устрой
   await sleep(200);
   await pg.click('#sidebar [data-view="settings"]');
   await pg.click('[data-settab="player"]');
+  await pg.click('[data-setpage="out"]');
   await pg.click('[data-toggle="audioExclusive"]');
   await pg.waitForFunction(() => /44,1 кГц, 24 бит/.test(document.querySelector('#out-st').textContent), null, { timeout: 4000 });
   check(await pg.evaluate(() => window.__glowOpen.exclusive === true), 'ядро не узнало про эксклюзивный режим');
@@ -1857,6 +1887,8 @@ await scenario('эксклюзивный режим и второе устрой
   await sleep(100);
   const s = await pg.evaluate(() => window.__glowSecond);
   check(s.device === 'Наушники' && s.shift === -120 && s.volume === 1, `второе устройство: ${JSON.stringify(s)}`);
+  await pg.click('[data-setback]');
+  await pg.click('[data-setpage="karaoke"]');
   await pg.locator('.set-group:has(#kar-model)').screenshot({ path: path.join(shots, 'karaoke-settings.png') });
 }, { init: "sessionStorage.setItem('core', '1');" });
 
@@ -1971,16 +2003,15 @@ await scenario('настройки 1.39 на месте и ищутся', async 
   await pg.click('#sidebar [data-view="settings"]');
   for (const k of ['director', 'letters', 'lyrMood', 'kinoTrack', 'trackPrint', 'mapAuto', 'dj']) {
     let ok = false;
-    for (const t of await pg.$$eval('[data-settab]', (e) => e.map((x) => x.dataset.settab))) {
-      await pg.click(`[data-settab="${t}"]`);
+    const at = await pg.evaluate((k) => { const g = document.querySelector(`[data-toggle="${k}"]`)?.closest('.set-group'); return g && [g.dataset.tab, g.dataset.page]; }, k);
+    if (at) {
+      await pg.click(`[data-settab="${at[0]}"]`);
+      await pg.click(`[data-setpage="${at[1]}"]`);
       await sleep(120);
-      const b = pg.locator(`[data-toggle="${k}"]:visible`);
-      if (!(await b.count())) continue;
       const v = await pg.evaluate(async (k) => (await import('./js/state.js')).settings[k], k);
-      await b.first().click();
+      await pg.click(`[data-toggle="${k}"]`);
       check(await pg.evaluate(async (k) => (await import('./js/state.js')).settings[k], k) !== v, `${k} не переключился`);
       ok = true;
-      break;
     }
     check(ok, `нет настройки ${k}`);
   }
@@ -2027,7 +2058,7 @@ await scenario('первый запуск: выбор режима, просты
   await pg.waitForFunction(() => [...document.querySelectorAll('.set-row')].some((r) => r.checkVisibility() && r.textContent.includes('Кроссфид для наушников')), null, { timeout: 3000 });
   check(await rows() === few + 1, 'вместе со строкой открылось лишнее');
   await pg.click('.set-more [data-setmode="fine"]');
-  check(await rows() > 20, 'тонкие настройки не открылись');
+  check(await pg.$$eval('.set-blocks:not([hidden]) .set-block:not([hidden])', (e) => e.length) >= 6, 'тонкие настройки не открылись');
   // Режим меняется одной кнопкой и отменяется.
   await pg.click('[data-settab="look"]');
   await pg.click('[data-glowmode="max"]');
@@ -2170,6 +2201,7 @@ await scenario('карточка: подпись песни её почерко�
 
 await scenario('стиль из картинки: окно, выбор, готовый стиль, отмена и редактор (1.40.1)', async (pg) => {
   await pg.click('#sidebar .nav[data-view="settings"]');
+  await pg.click('[data-setpage="style"]');
   await pg.click('[data-cmd="style-pic"]');
   await pg.waitForSelector('.pic-empty [data-pic="file"]');
   await pg.click('[data-pic="file"]');
@@ -2206,6 +2238,7 @@ await scenario('стиль под жанр альбома: включается,
   await sleep(1900);
   check(await style() === 'aura', 'выключенная настройка сменила стиль');
   await pg.click('#sidebar .nav[data-view="settings"]');
+  await pg.click('[data-setpage="auto"]');
   await pg.click('[data-toggle="genreOn"]');
   await wears('premium');
   await pg.waitForSelector('.genre-grid select');
@@ -2281,6 +2314,67 @@ await scenario('редкие дни: каждый виден по кнопке �
   await mod(pg, 'state', '(m) => { m.settings.holiday = false; }');
   await mod(pg, 'settings', "(m) => m.afterSetting('holiday')");
   await pg.waitForSelector('#moon', { state: 'detached', timeout: 3000 });
+});
+
+// ---------- 1.40.2 ----------
+
+await scenario('настройки по страницам: блоки, «Назад», поиск, Ctrl+K, плавно (1.40.2)', async (pg) => {
+  await pg.click('#sidebar .nav[data-view="settings"]');
+  const heads = () => pg.$$eval('.set-group:not([hidden]) > .heading', (e) => e.map((x) => x.textContent.trim()));
+  const blocks = () => pg.$$eval('.set-blocks:not([hidden]) .set-block:not([hidden])', (e) => e.map((x) => x.dataset.setpage));
+  // Каждая группа где-то лежит, каждая страница не пустая.
+  check(await pg.evaluate(async () => { const { homeOf } = await import('./js/setpages.js'); return [...document.querySelectorAll('.set-group > .heading')].filter((h) => homeOf(h.textContent.trim()).rank === 999).map((h) => h.textContent).join(); }) === '', 'есть группа без страницы');
+  for (const t of await pg.$$eval('[data-settab]', (e) => e.map((x) => x.dataset.settab))) {
+    await pg.click(`[data-settab="${t}"]`);
+    for (const p of await blocks()) {
+      await pg.click(`[data-setpage="${p}"]`);
+      check((await heads()).length >= 1, `страница ${t}/${p} пустая`);
+      check(!(await blocks()).length && await pg.isVisible('[data-setback]'), `${t}/${p}: блоки остались или нет «Назад»`);
+      await pg.click('[data-setback]');
+      check((await blocks()).includes(p), `${t}/${p}: «Назад» не вернул блоки`);
+    }
+  }
+  // Esc, боковая кнопка мыши и повторный вход.
+  await pg.click('[data-settab="look"]');
+  await pg.click('[data-setpage="light"]');
+  await pg.keyboard.press('Escape');
+  check((await blocks()).length > 6, 'Esc не вернул блоки');
+  await pg.click('[data-setpage="light"]');
+  await pg.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 3, bubbles: true, cancelable: true })));
+  check((await blocks()).length > 6 && await pg.isVisible('.set-tabs'), 'кнопка «назад» мыши ушла мимо блоков');
+  await pg.click('[data-setpage="light"]');
+  await pg.click('#sidebar .nav[data-view="settings"]');
+  check((await blocks()).length > 6, 'заново вошли — а там старая страница');
+  // По кадрам: страница проявляется и доезжает без скачка.
+  await sleep(400);
+  const fr = await pg.evaluate(() => new Promise((done) => {
+    const out = [];
+    document.querySelector('[data-setpage="anim"]').click();
+    const t0 = performance.now();
+    (function f() {
+      const g = document.querySelector('.set-group:not([hidden])');
+      out.push([g.getBoundingClientRect().left, g.getBoundingClientRect().top, +getComputedStyle(g).opacity]);
+      if (performance.now() - t0 < 700) requestAnimationFrame(f); else done(out);
+    })();
+  }));
+  check(fr.every((f, i) => !i || (f[0] <= fr[i - 1][0] + 0.5 && f[2] >= fr[i - 1][2] - 0.01)), `страница дёргается: ${JSON.stringify(fr.slice(0, 12))}`);
+  check(new Set(fr.map((f) => Math.round(f[1]))).size === 1 && fr.at(-1)[2] === 1, 'страница прыгает по высоте');
+  // Поиск находит страницу по имени, быстрый поиск открывает сразу её.
+  await pg.fill('#set-q', 'свет и стекло');
+  check((await heads()).includes('Свет и материал'), 'поиск не нашёл страницу');
+  await pg.fill('#set-q', '');
+  await pg.keyboard.press('Control+k');
+  await pg.fill('#pal-in', 'эксклюзивный режим');
+  await sleep(150);
+  await pg.keyboard.press('Control+Enter');
+  await pg.waitForSelector('.set-row.found');
+  check((await heads()).join() === 'Вывод звука' && /Эксклюзивный/.test(await pg.textContent('.set-row.found')), `Ctrl+K привёл не туда: ${await heads()}`);
+  // Сообщение с кнопкой.
+  await pg.evaluate(async () => (await import('./js/setpages.js')).toastGo('Включён режим без интернета', 'online'));
+  await pg.click('.toast-undo');
+  check((await heads()).join() === 'Интернет', 'кнопка в сообщении не открыла раздел');
+  await pg.screenshot({ path: path.join(shots, 'set-blocks.png') });
+  check(!pg.errors.length, pg.errors.join());
 });
 
 await browser.close();

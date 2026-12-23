@@ -5,6 +5,7 @@
 import { I } from './icons.js';
 import { t as tl } from './i18n.js';
 import { openModal } from './dialogs.js';
+import { toastGo } from './setpages.js';
 import { S, engine, meta, saveMeta, saveSettings, settings } from './state.js';
 import { $, TAURI, UNKNOWN_ARTIST, esc, fileSrc, fmt, invoke, toast } from './util.js';
 
@@ -57,7 +58,7 @@ export async function applyProxy(fromUi = false) {
 /** 1.34: ручной поиск текста — свои исполнитель и название, варианты из всех источников, выбор. */
 export function lyricsSearchDialog(t, onPick) {
   if (!t) return;
-  if (settings.offline) { toast('Включён режим без интернета — выключи его в Настройки → Онлайн'); return; }
+  if (settings.offline) { toastGo('Включён режим без интернета', 'online'); return; }
   const m = openModal(`<div class="modal-head"><div class="heading">Найти текст</div><button class="icon-btn" data-close>${I.close}</button></div>
     <div class="caption">Поправь исполнителя или название, если в тегах они записаны иначе, и выбери подходящий текст.</div>
     <div class="lc-form"><input class="field" id="lc-artist" placeholder="Исполнитель" spellcheck="false" data-noi18n><input class="field" id="lc-title" placeholder="Название" spellcheck="false" data-noi18n><button class="btn primary" id="lc-go">${I.search}Искать</button></div>

@@ -12,7 +12,8 @@ import { karaokeOn, karaokeSolo, setKaraoke } from './karaoke.js';
 import { toggleKino } from './kinetic.js';
 import { addToQueue, cycleRepeat, next, openNow, playTracks, prev, setSleep, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
 import { FIND_WORDS, findMarks, findScore, swapLayout } from './pure.js';
-import { afterSetting, applySettingsFilter, isSimple, renderSettings, setSettingsMode, useStyle } from './settings.js';
+import { afterSetting, renderSettings, useStyle } from './settings.js';
+import { isSimple, placeName, setSettingsMode, showSetting } from './setpages.js';
 import { BUILTIN_NAV, toggleNav } from './sidebar.js';
 import { LS, S, curTrack, engine, isFav, meta, saveSettings, settings } from './state.js';
 import { MODES, setGlowMode } from './start.js';
@@ -67,15 +68,13 @@ function actions() {
   ].map(([id, icon, title, run]) => ({ id: `a:${id}`, g: 'a', icon, title: tl(title), extra: `${FIND_WORDS[id] || (id.startsWith('m-') ? FIND_WORDS.mode : '')} ${title}`, run }));
 }
 
-const SET_TAB = { look: 'Вид', player: 'Звук и плеер', library: 'Медиатека', online: 'Онлайн', system: 'Система', about: 'О программе' };
-
 /** Строки настроек берём из самой страницы настроек — отдельного списка нет, забыть нечего. */
 function settingRows() {
   const box = document.createElement('div');
-  const keep = [S.setQuery, S.setTab];
+  const keep = [S.setQuery, S.setTab, S.setPage];
   S.setQuery = '';
   renderSettings(box);
-  [S.setQuery, S.setTab] = keep;
+  [S.setQuery, S.setTab, S.setPage] = keep;
   const out = [];
   for (const g of box.querySelectorAll('.set-group')) {
     const head = g.querySelector('.heading').textContent.trim();
@@ -86,28 +85,13 @@ function settingRows() {
       const cap = r.querySelector('.lbl > .caption');
       const tg = r.querySelectorAll('[data-toggle]');
       const key = tg.length === 1 && r.querySelectorAll('button, select, input').length === 1 ? tg[0].dataset.toggle : '';
-      const tab = g.dataset.tab;
+      const { tab, page } = g.dataset;
       const hint = cap ? cap.textContent.replace(/\s+/g, ' ').trim() : '';
-      out.push({ id: `s:${head}/${label}`, g: 's', icon: 'settings', title: tl(label), sub: `${tl(SET_TAB[tab] || '')} · ${tl(head)}`, extra: `${label} ${head} ${tl(head)} ${hint} ${tl(hint)}`, key,
-        run: () => showSetting(tab, label), stay: key ? () => { settings[key] = !settings[key]; afterSetting(key); } : null });
+      out.push({ id: `s:${head}/${label}`, g: 's', icon: 'settings', title: tl(label), sub: placeName(tab, page) || tl(head), extra: `${label} ${head} ${tl(head)} ${hint} ${tl(hint)}`, key,
+        run: () => showSetting(tab, label, page), stay: key ? () => { settings[key] = !settings[key]; afterSetting(key); } : null });
     }
   }
   return out;
-}
-
-/** Открыть настройки на нужной строке и подсветить её. */
-export function showSetting(tab, label) {
-  S.setTab = tab;
-  S.setQuery = '';
-  go('settings');
-  const want = new Set([label, tl(label)]);
-  const r = $$('#content .set-row').find((x) => want.has((x.querySelector('.lbl > div')?.firstChild?.textContent || '').trim()) && x.closest('.set-group').dataset.tab === tab);
-  if (!r) return;
-  // В простом виде этой строки может не быть на экране: открываем её одну, остальное не разворачиваем (1.40).
-  if (r.dataset.fine && isSimple()) { (S.setOpen ||= new Set()).add(r.dataset.key); applySettingsFilter($('#content')); }
-  glideInto($('#content'), r, { center: true, near: 1, tau: 110 });
-  r.classList.add('found');
-  setTimeout(() => r.classList.remove('found'), 2400);
 }
 
 /** Всё, кроме треков: их много, они проверяются отдельно. */

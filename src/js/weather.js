@@ -5,6 +5,7 @@
 import { loadImg, makeGl, program, texture } from './glu.js';
 import { hexToRgb, mix, rgba } from './theme.js';
 import { seasonKind, weatherKind } from './pure.js';
+import { toastGo } from './setpages.js';
 import { S, curTrack, engine, saveSettings, settings } from './state.js';
 import { $, LANG, clamp, esc, invoke, toast, picSrc } from './util.js';
 import { t as tl } from './i18n.js';
@@ -493,7 +494,7 @@ export function weatherText() {
 /** Поиск города: из нескольких одноимённых выбирает человек. */
 export async function pickCity(q, x, y, done) {
   if (!q) return;
-  if (settings.offline) { toast('Включён режим без интернета — выключи его в Настройки → Онлайн'); return; }
+  if (settings.offline) { toastGo('Включён режим без интернета', 'online'); return; }
   let list = [];
   try { list = await invoke('weather_city', { name: q, lang: LANG }); } catch (e) { toast(`Погода не ответила: ${e}`); return; }
   if (!list || !list.length) { toast('Такой город не нашёлся'); return; }

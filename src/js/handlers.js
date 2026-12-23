@@ -11,7 +11,7 @@ import { addFolder, scan, watchFolders } from './library.js';
 import { setMini } from './main.js';
 import { toggleTranslate } from './player.js';
 import { addToQueue, clearQueue, closeNow, cycleRepeat, loadLyrics, makeSlider, onWheelStep, stepVolume, moveInQueue, next, openNow, playNext, playTracks, prev, removeFromQueue, renderNowRight, setRating, setSleep, setVolume, startCurrent, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
-import { afterSetting, importStyle, setSettingsMode, useStyle, range, sel, setAppIcon, userStyleMenu } from './settings.js';
+import { afterSetting, importStyle, useStyle, range, sel, setAppIcon, userStyleMenu } from './settings.js';
 import { applyProfile, exportProfile, importProfile, removeProfile, saveCurrent } from './vprofiles.js';
 import { addToPlaylist, bindSidebar, newPlaylist, pinToSidebar, renderPlaylists, saveSidebar, setNavMode, startNavEdit, toggleNav, toggleShortNav } from './sidebar.js';
 import { smartEditor } from './smart.js';
@@ -24,6 +24,7 @@ import { S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, se
 import { folderMenu } from './ui.js';
 import { $, $$, ROW, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast } from './util.js';
 import { go, goBack, render } from './views.js';
+import { setSettingsMode, settingsBack, toastGo } from './setpages.js';
 import { yandexCmd, ymLogin, ymLogout } from './yandex.js';
 import { discoverMore } from './discover.js';
 import { BKQ, scheduleBk, stopBk } from './bpmkey.js';
@@ -248,7 +249,7 @@ export function bindUi() {
     const c = e.target.closest('[data-ncmd]');
     if (c && curTrack()) {
       if (c.dataset.ncmd === 'lyrics-edit') lyricsEditor(curTrack());
-      else if (c.dataset.ncmd === 'lyrics-online') { if (settings.offline) toast('Включён режим без интернета — выключи его в Настройки → Онлайн'); else loadLyrics(true); }
+      else if (c.dataset.ncmd === 'lyrics-online') { if (settings.offline) toastGo('Включён режим без интернета', 'online'); else loadLyrics(true); }
       else if (c.dataset.ncmd === 'lyrics-wrong') { forgetOnlineLyrics(curTrack()).then(() => { toast('Этот текст больше не покажется. Можно ввести свой.'); loadLyrics(); }); }
       else if (c.dataset.ncmd === 'lyrics-tr') toggleTranslate();
       else if (c.dataset.ncmd === 'lyrics-search') lyricsSearchDialog(curTrack(), () => loadLyrics());
@@ -512,6 +513,7 @@ export function onKey(e) {
     if (S.mini) return;
     if (typing) e.target.blur();
     else if (S.sel >= 0) selectRow(-1);
+    else settingsBack();
     return;
   }
   if (typing || topModal()) return;

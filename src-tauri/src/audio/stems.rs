@@ -773,7 +773,64 @@ fn pick() -> Option<(String, bool)> {
         .or_else(|| q.later.first().map(|p| (p.clone(), false)))
 }
 
+/// Очередь к видеокарте: пока нейросеть считает, наш процесс уступает (1.40.2). Окно Glow рисует
+/// отдельный процесс WebView2, его кадры проходят первыми и не ждут модель. Видео через libmpv
+/// живёт в нашем процессе, поэтому без работы приоритет сразу обычный.
+#[cfg(windows)]
+fn gpu_yield(on: bool) {
+    use windows::core::{s, w};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    static NOW: AtomicBool = AtomicBool::new(false);
+    if NOW.swap(on, Ordering::Relaxed) == on {
+        return;
+    }
+    // D3DKMT_SCHEDULINGPRIORITYCLASS: 0 — IDLE, 1 — BELOW_NORMAL, 2 — NORMAL.
+    type SetClass = unsafe extern "system" fn(HANDLE, i32) -> i32;
+    unsafe {
+        let Ok(m) = LoadLibraryW(w!("gdi32.dll")) else { return };
+        if let Some(f) = GetProcAddress(m, s!("D3DKMTSetProcessSchedulingPriorityClass")) {
+            let f: SetClass = std::mem::transmute(f);
+            let st = f(GetCurrentProcess(), if on { 1 } else { 2 });
+            if st < 0 {
+                eprintln!("glow karaoke: gpu priority {st:#x}");
+            }
+        }
+    }
+}
+#[cfg(not(windows))]
+fn gpu_yield(_on: bool) {}
+
+/// Сколько секунд голоса готово подряд после места воспроизведения.
+fn ready_ahead(stem: &Stem, pos: f64) -> f64 {
+    let step = STEP as f64 / RATE as f64;
+    let r = stem.regions.read().unwrap();
+    let from = (pos / step) as usize;
+    let n = r.iter().skip(from).take_while(|x| x.is_some()).count();
+    if from + n >= r.len() {
+        return f64::INFINITY; // до конца трека всё есть
+    }
+    ((from + n) as f64 * step - pos).max(0.0)
+}
+
+/// Передышка видеокарты после куска, с. Пока запас маленький — считаем без остановки; дальше
+/// карта отдыхает столько же, сколько работала. Медленной карте отдыхать некогда.
+fn rest_for(secs: f64, ahead: f64) -> f64 {
+    let step = STEP as f64 / RATE as f64;
+    if ahead < 24.0 || secs * 2.0 > step * 0.6 {
+        0.0
+    } else {
+        secs.min(1.5)
+    }
+}
+
 fn worker(dir: PathBuf, cache: PathBuf) {
+    worker_loop(dir, cache);
+    gpu_yield(false);
+}
+
+fn worker_loop(dir: PathBuf, cache: PathBuf) {
     let stft = Stft::new();
     let mut model: Option<Model> = None;
     let mut job: Option<Job> = None;
@@ -783,6 +840,7 @@ fn worker(dir: PathBuf, cache: PathBuf) {
     loop {
         let Some((path, current)) = pick() else {
             job = None;
+            gpu_yield(false);
             let q = lock(&QUEUE);
             let (mut q, _) = WAKE
                 .wait_timeout(q, Duration::from_secs(5))
@@ -920,6 +978,7 @@ fn worker(dir: PathBuf, cache: PathBuf) {
             continue;
         };
         let spec = stft.forward(&cut(&j.audio, c));
+        gpu_yield(m.gpu);
         match m.mask(spec.clone()) {
             Ok(mask) => {
                 let v = stft.masked(&spec, &mask);
@@ -939,6 +998,19 @@ fn worker(dir: PathBuf, cache: PathBuf) {
                 // Во сколько раз быстрее музыки: кусок двигает готовое на STEP.
                 let speed = if pace > 0.0 { STEP as f64 / RATE as f64 / pace } else { 0.0 };
                 tell(&j.path, &j.stem, m.gpu, speed, true);
+                if m.gpu && warm && pace > 0.0 {
+                    // Спим на очереди: перемотка или другой трек разбудят сразу.
+                    let ahead = if current {
+                        ready_ahead(&j.stem, f64::from_bits(POS.load(Ordering::Relaxed)))
+                    } else {
+                        f64::INFINITY
+                    };
+                    let rest = rest_for(secs, ahead);
+                    if rest > 0.0 {
+                        let q = lock(&QUEUE);
+                        drop(WAKE.wait_timeout(q, Duration::from_secs_f64(rest)));
+                    }
+                }
             }
             Err(e) if m.gpu => {
                 // Готовые куски остаются: после перезагрузки модели продолжим с того же места.
@@ -1289,6 +1361,7 @@ pub fn karaoke_want(app: AppHandle, paths: Vec<String>, pos: f64, later: Vec<Str
             .spawn(move || {
                 let r = std::panic::catch_unwind(|| worker(d, c));
                 if r.is_err() {
+                    gpu_yield(false);
                     lock(&QUEUE).running = false;
                 }
             });
@@ -1502,4 +1575,23 @@ pub(super) mod tests {
         assert!(d < 1e-6 && voice > 0.0);
         let _ = fs::remove_dir_all(&cache);
     }
+
+    #[test]
+    fn card_rests_only_with_a_reserve() {
+        assert_eq!(rest_for(0.5, 8.0), 0.0); // запас мал — считаем
+        assert_eq!(rest_for(0.5, 60.0), 0.5);
+        assert_eq!(rest_for(2.0, 60.0), 0.0); // медленная карта не отстаёт от музыки
+        let s = Stem::new(STEP * 10);
+        for i in 0..5 {
+            s.regions.write().unwrap()[i] = Some(Arc::new(Vec::new()));
+        }
+        let step = STEP as f64 / RATE as f64;
+        assert!((ready_ahead(&s, step) - step * 4.0).abs() < 1e-9);
+        assert_eq!(ready_ahead(&s, step * 6.0), 0.0);
+        for r in s.regions.write().unwrap().iter_mut() {
+            *r = Some(Arc::new(Vec::new()));
+        }
+        assert!(ready_ahead(&s, 0.0).is_infinite());
+    }
+
 }
