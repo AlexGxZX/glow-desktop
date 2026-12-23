@@ -11,7 +11,7 @@ import { TAURI, invoke } from './util.js';
 const M = { path: '', map: null, at: 0, et: -1, shift: 0 };
 const subs = new Set();
 /** Подписка: карта играющего трека появилась или сменилась. */
-export const onMap = (f) => subs.add(f);
+export const onMap = (f) => { subs.add(f); return () => subs.delete(f); };
 const tell = () => subs.forEach((f) => { try { f(M.map); } catch (e) { console.warn('map', e); } });
 
 /** Карта играющего трека или null. */

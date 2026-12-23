@@ -1073,8 +1073,8 @@ body.holo-style .row.playing .r-title {
 body.liquid #bg-art { opacity: 0 !important; }
 body.liquid { --mx: 50vw; --my: 50vh; --sheen: .1; }
 body.liquid .playerbar, body.liquid .queue, body.liquid .menu, body.liquid .modal, body.liquid .editor, body.liquid .scroll-head {
-  backdrop-filter: blur(var(--gblur)) saturate(1.7);
-  -webkit-backdrop-filter: blur(var(--gblur)) saturate(1.7);
+  backdrop-filter: blur(var(--gblur)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--gblur)) saturate(1.25);
   background-color: var(--strong);
   /* Блик за мышкой: одна точка света на все стеклянные панели сразу */
   background-image: radial-gradient(520px circle at var(--mx) var(--my), rgba(255,255,255,var(--sheen)), transparent 62%);
@@ -1091,7 +1091,7 @@ body.liquid .now { background: transparent; }
 body.liquid.now-open #app { visibility: hidden; }
 /* Эффект линзы: фон по краям стекла слегка искажается */
 body.lens .playerbar, body.lens .queue, body.lens .menu, body.lens .modal, body.lens .scroll-head {
-  backdrop-filter: url(#glass-lens) blur(var(--gblur)) saturate(1.7);
+  backdrop-filter: url(#glass-lens) blur(var(--gblur)) saturate(1.25);
 }
 
 /* Парящая нижняя панель (Material Glass) */
@@ -1361,6 +1361,14 @@ body[data-layout="stage"] .now-cover { width: min(420px, 44vh, 32vw); }
 body[data-layout="stage"] .now-body { row-gap: 64px; }
 body[data-layout="stage"] .now-title { font-size: 24px; line-height: 30px; }
 body[data-layout="stage"] .now-right { opacity: .85; }
+
+/* 1.40: открыт текст — обложка слева, слова справа на половину экрана (переезд — placeText в player.js) */
+body:is([data-layout="center"], [data-layout="stage"]) .now.with-text .now-body {
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); grid-template-areas: "cover right" "meta right"; column-gap: 40px;
+}
+body:is([data-layout="center"], [data-layout="stage"]) .now.with-text .now-right { justify-self: stretch; width: auto; height: min(600px, 66vh); opacity: 1; }
+body:is([data-layout="center"], [data-layout="stage"]) .now.with-text .now-right .lyrics:not(.plain) .ly { font-size: clamp(22px, 2vw, 30px); line-height: 1.36; }
+body:is([data-layout="center"], [data-layout="stage"]) .now.with-text .now-meta { max-width: min(520px, 40vw); }
 
 /* Кино: фон-обложка на весь экран, огромное название внизу слева, как титры */
 body[data-layout="cinema"] .now-body {

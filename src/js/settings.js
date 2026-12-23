@@ -35,6 +35,7 @@ import { applyKaraoke, karaokeGroup } from './karaoke.js';
 import { outText } from './output.js';
 import { placeStage } from './stage.js';
 import { applyHoliday } from './newyear.js';
+import { MODES, modeNow } from './start.js';
 import { WEATHER, applyWeather, fetchWeather, weatherText } from './weather.js';
 
 // ================= Настройки =================
@@ -62,6 +63,7 @@ const STYLE_GROUPS = [
   ['Свечение', ['aura', 'dynamic', 'premium', 'aurora', 'noir', 'space', 'holo', 'ambient']],
   ['Стекло', ['glass', 'mglass', 'fluent']],
   ['Спокойные', ['softdark', 'studio', 'mono', 'swiss']],
+  ['Эпохи', ['xp', 'aero', 'term', 'mag70', 'anime', 'gazette']],
   ['Светлые', ['light', 'soft', 'nordic', 'paper']],
 ];
 
@@ -143,9 +145,12 @@ export const sel = (key, opts) => `<select class="select" data-set="${key}">${Ob
 export const row = (label, hint, control) => `<div class="set-row"><div class="lbl"><div>${label}</div>${hint ? `<div class="caption">${hint}</div>` : ''}</div>${control}</div>`;
 export const range = (key, min, max, step, val, label) => `<input type="range" data-range="${key}" min="${min}" max="${max}" step="${step}" value="${val}" style="width:220px;accent-color:var(--accent)"><span class="time" data-range-v="${key}" style="width:64px;text-align:right">${label}</span>`;
 
+/** Что даёт включённый режим; если эффекты настроены по-своему — так и скажем. */
+const modeHint = () => (modeNow() ? MODES[modeNow()][1] : 'Сейчас эффекты настроены по-своему. Режим меняет их все сразу, вернуть можно через «Отменить»');
+
 // Вкладки настроек: какая группа где. Группы без записи попадают во «Вид».
 const SET_TABS = [
-  ['look', 'Вид', 'palette', ['Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свет и материал', 'Свечение и анимации', 'Погода и сезон', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
+  ['look', 'Вид', 'palette', ['Режим Glow', 'Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свет и материал', 'Свечение и анимации', 'Погода и сезон', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
   ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение', 'Караоке', 'Защита слуха']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
   ['online', 'Онлайн', 'globe', ['Интернет', 'Прокси', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
@@ -154,13 +159,58 @@ const SET_TABS = [
 ];
 const tabOf = (heading) => (SET_TABS.find((t) => t[3].includes(heading)) || SET_TABS[0])[0];
 
+// 1.40: простой вид. Группа → true (вся) или подписи строк, которые остаются. Остальное — в «Тонких», и находится поиском.
+const SIMPLE = {
+  'Режим Glow': true, Язык: true, Стиль: true, Цвет: ['Откуда брать цвет', 'Палитра из обложки', 'Светлая или тёмная'],
+  'Свечение и анимации': ['Сила свечения', 'Анимации'], 'Погода и сезон': ['Что за окном', 'Город'],
+  'Звук и воспроизведение': ['Эквалайзер, усиление, баланс', 'Устройство вывода', 'Плавный переход между треками', 'Ночной режим', 'Продолжать похожими', 'Продолжать с места'],
+  Медиатека: ['Папки с музыкой', 'Следить за папками', 'Плейлисты из других плееров'], 'Боковое меню': true,
+  Интернет: ['Без интернета', 'Тексты песен из интернета'], 'Яндекс Музыка': true, Скробблинг: ['Last.fm', 'ListenBrainz'], Discord: ['Статус «Слушает» в Discord'],
+  Подсказки: ['Знакомить с функциями', 'Тур по Glow'], 'Трей и панель задач': ['Закрывать в трей'], 'Горячие клавиши': true, 'Обмен с Android': true,
+  'Данные и резервные копии': ['Резервная копия'], 'О программе': true,
+};
+export const isSimple = () => settings.setMode === 'simple';
+const setKey = (head, label) => `${head}/${label}`;
+
+/** Отметить строки и группы, которых нет в простом виде. Подписи ещё русские: перевод идёт после вставки. */
+function markFine(c) {
+  for (const g of c.querySelectorAll('.set-group')) {
+    const head = g.querySelector('.heading').textContent.trim(), keep = SIMPLE[head];
+    if (keep === true) continue;
+    let left = 0;
+    for (const r of g.querySelectorAll('.set-row')) {
+      const label = (r.querySelector('.lbl > div')?.textContent || '').trim();
+      r.dataset.key = setKey(head, label);
+      if (keep && keep.includes(label)) left++; else r.dataset.fine = '1';
+    }
+    if (!left) g.dataset.fine = '1';
+  }
+}
+
+/** Простые или тонкие настройки (1.40). Сами значения не меняются — только сколько строк видно. */
+export function setSettingsMode(mode) {
+  settings.setMode = mode === 'simple' ? 'simple' : 'fine';
+  S.setOpen = null;
+  saveSettings();
+  const c = $('#content');
+  if (S.view.name !== 'settings') return;
+  applySettingsFilter(c);
+  if (settings.animations !== false) for (const g of c.querySelectorAll('.set-group:not([hidden])')) g.animate([{ opacity: 0, translate: '0 8px' }, {}], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+
 /** Показать группы активной вкладки или, если идёт поиск, все строки, где он нашёлся. */
-function applySettingsFilter(c) {
-  const q = (S.setQuery || '').trim().toLowerCase();
+export function applySettingsFilter(c) {
+  const q = (S.setQuery || '').trim().toLowerCase(), simple = isSimple();
+  let more = 0;
   for (const g of c.querySelectorAll('.set-group')) {
     if (!q) {
-      g.hidden = g.dataset.tab !== S.setTab;
-      for (const r of g.querySelectorAll('.set-row, .styles-grid > *, .keys > *')) r.hidden = false;
+      const open = (r) => S.setOpen && S.setOpen.has(r.dataset.key);
+      const rows = [...g.querySelectorAll('.set-row, .styles-grid > *, .keys > *')];
+      g.hidden = g.dataset.tab !== S.setTab || (simple && !!g.dataset.fine && !rows.some(open));
+      for (const r of rows) {
+        r.hidden = simple && !!r.dataset.fine && !open(r);
+        if (r.hidden && g.dataset.tab === S.setTab) more++;
+      }
       continue;
     }
     const inHead = g.querySelector('.heading').textContent.toLowerCase().includes(q);
@@ -174,6 +224,9 @@ function applySettingsFilter(c) {
   }
   for (const b of c.querySelectorAll('[data-settab]')) b.classList.toggle('on', !q && b.dataset.settab === S.setTab);
   const empty = c.querySelector('.set-empty');
+  for (const b of c.querySelectorAll('[data-setmode]')) b.classList.toggle('on', b.dataset.setmode === (simple ? 'simple' : 'fine'));
+  const note = c.querySelector('.set-more');
+  if (note) { note.hidden = !more || !!q; if (more) note.querySelector('span').textContent = tl(`Ещё настроек здесь: ${more}`); }
   if (empty) empty.hidden = !q || !!c.querySelector('.set-group:not([hidden])');
 }
 
@@ -186,7 +239,11 @@ export function renderSettings(c) {
       ${SET_TABS.map(([id, name, icon]) => `<button class="set-tab" data-settab="${id}">${I[icon] || ''}<span>${name}</span></button>`).join('')}
       <label class="set-search">${I.search}<input id="set-q" placeholder="Поиск" value="${esc(S.setQuery || '')}" spellcheck="false"></label>
     </div>
+    <div class="set-mode chips" role="group" aria-label="Сколько настроек показывать"><button class="chip" data-setmode="simple" title="Только главное">Простые</button><button class="chip" data-setmode="fine" title="Все настройки Glow">Тонкие</button></div>
     <div class="set-empty muted" hidden>Ничего не нашлось</div>
+    <div class="set-group"><div class="heading">Режим Glow</div><div class="set-card">
+      ${row('Сколько красоты', modeHint(), `<div class="chips">${Object.entries(MODES).map(([k, m]) => `<button class="chip${modeNow() === k ? ' on' : ''}" data-glowmode="${k}">${m[0]}</button>`).join('')}</div>`)}
+    </div></div>
     <div class="set-group"><div class="heading">Медиатека</div><div class="set-card">
       ${row('Папки с музыкой', `${tracksWord(S.tracks.length)} в медиатеке`, `<button class="btn" data-cmd="add-folder">${I.plus}Добавить</button><button class="btn" data-cmd="rescan">${I.refresh}Пересканировать</button>`)}
       ${folders || '<div class="folder-row muted">Пока нет ни одной папки</div>'}
@@ -331,6 +388,7 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Боковое меню</div><div class="set-card">
       ${row('Вид меню', 'Кнопка слева в заголовке окна или Ctrl+B прячет и возвращает меню', `<div class="chips">${[['full', 'Полное'], ['compact', 'Только иконки'], ['hidden', 'Скрыто']].map(([k, n]) => `<button class="chip${settings.sidebar.mode === k ? ' on' : ''}" data-navmode="${k}">${n}</button>`).join('')}</div>`)}
+      ${row('Короткое меню', 'Главные разделы на виду, остальные — под «Ещё»', `<button class="toggle${settings.sidebar.more ? ' on' : ''}" data-cmd="short-nav"></button>`)}
       ${row('Пункты и группы', 'Порядок, скрытые пункты, свои группы, закреплённые альбомы, исполнители и папки', `<button class="btn" data-cmd="nav-edit">${I.edit}Настроить</button>`)}
     </div></div>
 
@@ -391,6 +449,7 @@ export function renderSettings(c) {
     ${padGroup()}
 
     <div class="set-group"><div class="heading">Подсказки</div><div class="set-card">
+      ${row('Знакомить с функциями', 'Glow расскажет о функции, когда она к месту: не чаще раза в пять минут и каждую один раз', tog('tipsGuide', settings.tipsGuide))}
       ${row('Подсказки при наведении', 'Задержи мышь на кнопке — появится подпись и горячая клавиша', tog('tipsHover', settings.tipsHover !== false))}
       ${row('Значки «?» у сложных настроек', 'По клику — что это и когда включать', tog('tipsHelp', settings.tipsHelp !== false))}
       ${row('Отмечать новые функции', 'После обновления точка у нового пункта, пока его не откроешь', tog('tipsNew', settings.tipsNew !== false))}
@@ -407,7 +466,8 @@ export function renderSettings(c) {
       <div><span class="kbd">Пробел</span></div><div>Пауза / продолжить</div>
       <div><span class="kbd">←</span><span class="kbd">→</span></div><div>Перемотка на 5 секунд</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">←</span><span class="kbd">→</span></div><div>Предыдущий / следующий трек</div>
-      <div><span class="kbd">↑</span><span class="kbd">↓</span></div><div>Громкость</div>
+      <div><span class="kbd">↑</span><span class="kbd">↓</span></div><div>Громкость. После щелчка по списку — по трекам</div>
+      <div><span class="kbd">Enter</span></div><div>Включить выбранный трек</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">F</span></div><div>Поиск</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">K</span></div><div>Быстрый поиск: треки, настройки и действия</div>
       <div><span class="kbd">K</span></div><div>Караоке</div>
@@ -432,6 +492,8 @@ export function renderSettings(c) {
   const rank = (g) => { const i = order.indexOf(g.querySelector('.heading').textContent.trim()); return i < 0 ? 999 : i; };
   const box = c.querySelector('.settings');
   groups.sort((a, b) => rank(a) - rank(b)).forEach((g) => box.appendChild(g));
+  box.insertAdjacentHTML('beforeend', '<div class="set-more" hidden><span data-noi18n></span><button class="btn" data-setmode="fine">Показать все</button></div>');
+  markFine(c);
   applySettingsFilter(c);
   const tabs = c.querySelector('.set-tabs');
   tabs.addEventListener('click', (e) => {
@@ -439,6 +501,7 @@ export function renderSettings(c) {
     if (!b) return;
     S.setTab = b.dataset.settab;
     S.setQuery = '';
+    S.setOpen = null;
     c.querySelector('#set-q').value = '';
     applySettingsFilter(c);
     const top = tabs.offsetTop - 12;

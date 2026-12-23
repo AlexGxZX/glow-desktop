@@ -12,7 +12,7 @@ import { updateMediaSession } from './main.js';
 import { gameNotify, smtcSync } from './game.js';
 import { LS, S, curTrack, engine, favs, isFav, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
-import { endShrink, growNow, shrinkNow, swapCover } from './morph.js';
+import { endShrink, growNow, motionOn, shrinkNow, swapCover } from './morph.js';
 import { liveFrame, liveOff, turnFrame } from './livecover.js';
 import { kinoOn, toggleKino } from './kinetic.js';
 import { directorFrame, directorOff } from './director.js';
@@ -577,7 +577,31 @@ visuals.onPulse = (p, lv) => {
   el.style.setProperty('--flash', fx.flash.toFixed(3));
 };
 
+/** Раскладки «По центру» и «Сцена» (1.40): открыт текст — обложка отъезжает влево, а словам достаётся половина экрана. */
+let textT = 0;
+function placeText() {
+  const n = $('#now'), want = settings.nowSide === 'lyrics' && !!S.lyrics;
+  clearTimeout(textT);
+  if (n.classList.contains('with-text') === want) return;
+  // Между треками текста мгновение нет: обложка не должна дёргаться туда-сюда. И перелёту обложки не мешаем.
+  const wait = n.classList.contains('morph') ? 620 : !want && settings.nowSide === 'lyrics' ? 700 : 0;
+  if (wait && S.nowOpen) { textT = setTimeout(placeText, wait); return; }
+  const slides = S.nowOpen && motionOn() && !kinoOn() && /^(center|stage)$/.test(document.body.dataset.layout || '');
+  const list = slides ? [$('#now-cover'), ...n.querySelectorAll('.now-meta'), $('#now-right')] : [];
+  // Считаем по раскладке, а не по экрану: наклон и удары баса в место не входят.
+  const at = (el) => { let x = 0, y = 0; for (let e = el; e && e !== n; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2, w: el.offsetWidth }; };
+  const was = list.map(at);
+  n.classList.toggle('with-text', want);
+  list.forEach((el, i) => {
+    const a = was[i], b = at(el), how = { duration: 620, easing: 'cubic-bezier(.3,.7,.15,1)' };
+    if (el.id === 'now-right') { el.animate([{ opacity: 0, translate: `${want ? 60 : -40}px 0` }, {}], { ...how, duration: 480, delay: 60, fill: 'backwards' }); return; }
+    el.animate([{ translate: `${a.x - b.x}px ${a.y - b.y}px` }, { translate: '0px 0px' }], { ...how, composite: 'add' });
+    if (el.id === 'now-cover' && b.w) el.animate([{ scale: String(a.w / b.w) }, { scale: '1' }], how);
+  });
+}
+
 export function renderNowRight() {
+  placeText();
   const box = $('#now-right');
   const t = curTrack();
   if (settings.nowSide === 'lyrics') {

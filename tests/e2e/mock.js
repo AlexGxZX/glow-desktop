@@ -2,6 +2,8 @@
 (() => {
   // Предложение тура (1.33) не мешает другим тестам; свой тест включает его флагом tour.
   if (!sessionStorage.getItem('tour')) window.__GLOW_NO_TOUR = true;
+  // Окно первого запуска (1.40) — тоже: включается флагом welcome.
+  if (!sessionStorage.getItem('welcome')) window.__GLOW_NO_WELCOME = true;
   window.__glowListeners = {};
   window.__glowEmit = (name, payload) => (window.__glowListeners[name] || []).forEach((cb) => cb({ payload }));
   window.__glowCalls = [];
@@ -43,6 +45,7 @@
     core: {
       invoke: async (cmd, args) => {
         window.__glowCalls.push(cmd);
+        if (cmd === 'load_library' && sessionStorage.getItem('empty')) return [];
         if (cmd === 'load_library' || cmd === 'scan_library') return tracks;
         if (cmd === 'store_read_all') return JSON.parse(sessionStorage.getItem('mockFiles') || '{}');
         if (cmd === 'store_write') { const f = JSON.parse(sessionStorage.getItem('mockFiles') || '{}'); f[args.key] = args.content; sessionStorage.setItem('mockFiles', JSON.stringify(f)); return null; }

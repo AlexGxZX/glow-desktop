@@ -36,6 +36,7 @@ import { initPrint } from './print.js';
 import { initMood } from './mood.js';
 import { initDj } from './djui.js';
 import { initStage, placeStage } from './stage.js';
+import { initStart, markFresh } from './start.js';
 import { glideTo, initGlide } from './glide.js';
 
 // Перевод интерфейса включается до первой отрисовки.
@@ -190,6 +191,7 @@ export async function init() {
 
   let lib = [];
   try { lib = await invoke('load_library'); } catch (e) { console.warn(e); }
+  markFresh(lib || []); // новая установка (1.40): короткое меню и выбор режима
   applyProxy(); // прокси для онлайн-функций (1.34) — до первых запросов в сеть
   initYandex(); // треки Яндекса из очереди и истории (1.29)
   initBpmKey();
@@ -222,6 +224,7 @@ export async function init() {
   initWeather();
   initStage();
   initHoliday();
+  initStart();
   startTimeStyle();
   if (settings.scanOnStart && settings.folders.length) scan();
   else setTimeout(() => relinkDialog(false), 800);

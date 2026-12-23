@@ -1,0 +1,110 @@
+/* Glow для ПК — start.css (1.40): первый запуск, простые настройки, короткое меню, подсказки к месту. */
+
+/* ---------- Каким будет твой Glow ---------- */
+#welcome {
+  --a: 255 122 190; --b: 124 92 255; --c: 70 196 255;
+  position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(22px, 4.4vh, 44px);
+  padding: 48px 32px 32px; color: #f6f3ff; background: #0b0914; opacity: 0; transition: opacity .35s; overflow: hidden auto;
+}
+#welcome::before {
+  content: ""; position: absolute; inset: -20%; pointer-events: none; opacity: .5;
+  background: radial-gradient(38% 42% at 22% 30%, rgb(var(--b) / .55), transparent 70%), radial-gradient(34% 40% at 80% 26%, rgb(var(--a) / .42), transparent 70%), radial-gradient(44% 40% at 58% 88%, rgb(var(--c) / .32), transparent 70%);
+  animation: wl-drift 26s ease-in-out infinite alternate;
+}
+@keyframes wl-drift { to { transform: translate(4%, -3%) scale(1.08); } }
+#welcome.on { opacity: 1; }
+#welcome > * { position: relative; }
+.wl-head { text-align: center; }
+#welcome h1 { font: 750 clamp(30px, 4vw, 46px)/1.1 var(--font); letter-spacing: -.025em; color: #fff; margin: 0 0 10px; text-shadow: none; }
+.wl-head p { margin: 0; font-size: 15px; color: rgb(246 243 255 / .66); }
+.wl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 300px)); gap: 20px; }
+.wl-card {
+  display: flex; flex-direction: column; text-align: left; padding: 12px 12px 20px; border-radius: 26px; cursor: pointer; color: inherit; font: inherit;
+  background: rgb(255 255 255 / .055); border: 1px solid rgb(255 255 255 / .1); outline: none; opacity: 0; translate: 0 26px;
+  transition: opacity .5s, translate .6s cubic-bezier(.2,.8,.2,1), background .25s, border-color .25s, box-shadow .35s, scale .45s cubic-bezier(.2,.8,.2,1);
+}
+#welcome.on .wl-card { opacity: 1; translate: 0 0; }
+#welcome.on .wl-card:nth-child(1) { transition-delay: .08s, .08s, 0s, 0s, 0s, 0s; } #welcome.on .wl-card:nth-child(2) { transition-delay: .15s, .15s, 0s, 0s, 0s, 0s; } #welcome.on .wl-card:nth-child(3) { transition-delay: .22s, .22s, 0s, 0s, 0s, 0s; }
+.wl-card:is(:hover, :focus) { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .42); }
+.wl-beauty:is(:hover, :focus) { box-shadow: 0 24px 70px -20px rgb(var(--b) / .75); }
+.wl-max:is(:hover, :focus) { box-shadow: 0 24px 80px -16px rgb(var(--a) / .7); }
+.wl-card:active { scale: .985; }
+.wl-name { font-size: 20px; line-height: 26px; font-weight: 700; margin: 18px 10px 6px; }
+.wl-text { font-size: 13.5px; line-height: 20px; color: rgb(246 243 255 / .68); margin: 0 10px; }
+/* Маленький плеер на карточке: один и тот же, меняется только сколько в нём света. */
+.wl-win { position: relative; aspect-ratio: 1.42; border-radius: 16px; overflow: hidden; background: #16141f; }
+.wl-win i { position: absolute; display: block; }
+.wl-side { display: none !important; }
+.wl-cover { left: 50%; top: 40%; width: 34%; aspect-ratio: 1; margin: -17% 0 0 -17%; border-radius: 10px; background: linear-gradient(140deg, rgb(var(--a)), rgb(var(--b)) 62%, rgb(var(--c))); }
+.wl-line { left: 50%; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .8); translate: -50% 0; }
+.wl-line.a { top: 74%; width: 30%; } .wl-line.b { top: 80.5%; width: 18%; background: rgb(255 255 255 / .34); }
+.wl-bar { left: 12%; right: 12%; bottom: 8%; height: 3px; border-radius: 2px; background: linear-gradient(90deg, rgb(255 255 255 / .85) 42%, rgb(255 255 255 / .2) 0); }
+.wl-lux, .wl-ring, .wl-dots { opacity: 0; }
+.wl-plain .wl-cover { background: linear-gradient(140deg, #b5889f, #6e6696 62%, #6f8ea2); }
+.wl-beauty .wl-win { background: radial-gradient(75% 85% at 50% 40%, rgb(var(--b) / .6), transparent 75%), radial-gradient(60% 60% at 10% 100%, rgb(var(--a) / .34), transparent 70%), #120f1e; }
+.wl-beauty .wl-cover { box-shadow: 0 10px 44px 2px rgb(var(--b) / .85); animation: wl-breathe 3.6s ease-in-out infinite; }
+:is(.wl-beauty, .wl-max) .wl-bar { background: linear-gradient(90deg, rgb(var(--a)), rgb(var(--c)) 42%, rgb(255 255 255 / .2) 0); }
+@keyframes wl-breathe { 50% { transform: scale(1.045); } }
+.wl-max .wl-win { background: radial-gradient(60% 70% at 50% 40%, rgb(var(--a) / .55), transparent 75%), radial-gradient(70% 80% at 0 100%, rgb(var(--b) / .75), transparent 70%), radial-gradient(70% 80% at 100% 0, rgb(var(--c) / .5), transparent 70%), #100a1c; }
+.wl-max .wl-cover { box-shadow: 0 0 60px 6px rgb(var(--a) / .85), 0 0 0 1.5px rgb(255 255 255 / .55); animation: wl-beat 1.1s cubic-bezier(.2,.8,.3,1) infinite; }
+@keyframes wl-beat { 0% { transform: scale(1.09) rotate(-1.2deg); } 60%, 100% { transform: scale(1) rotate(0); } }
+.wl-max .wl-lux { opacity: .85; inset: -40%; background: conic-gradient(from 0deg at 50% 46%, transparent 0 8deg, rgb(255 255 255 / .16) 14deg, transparent 22deg 62deg, rgb(var(--c) / .26) 72deg, transparent 84deg 140deg, rgb(255 255 255 / .14) 148deg, transparent 158deg 214deg, rgb(var(--a) / .3) 226deg, transparent 240deg 300deg, rgb(255 255 255 / .12) 308deg, transparent 318deg); animation: wl-spin 24s linear infinite; }
+@keyframes wl-spin { to { transform: rotate(1turn); } }
+.wl-max .wl-ring { left: 50%; top: 40%; width: 36%; aspect-ratio: 1; margin: -18% 0 0 -18%; border-radius: 14px; border: 1.5px solid rgb(var(--c) / .9); animation: wl-ring 2.2s ease-out infinite; }
+.wl-max .wl-ring.b { animation-delay: 1.1s; border-color: rgb(var(--a) / .9); }
+@keyframes wl-ring { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(2.1); } }
+.wl-max .wl-dots { opacity: 1; position: absolute; inset: 0; }
+.wl-dots i { left: 50%; top: 40%; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px rgb(var(--a)); animation: wl-dot 2.2s cubic-bezier(.15,.7,.4,1) infinite; }
+@keyframes wl-dot { 0% { opacity: 0; transform: rotate(var(--r)) translateX(20px) scale(1.2); } 15% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--r)) translateX(130px) scale(.3); } }
+.wl-dots i:nth-child(1) { --r: 12deg; } .wl-dots i:nth-child(2) { --r: 52deg; animation-delay: 1.1s; } .wl-dots i:nth-child(3) { --r: 94deg; animation-delay: .3s; }
+.wl-dots i:nth-child(4) { --r: 138deg; } .wl-dots i:nth-child(5) { --r: 176deg; animation-delay: 1.1s; } .wl-dots i:nth-child(6) { --r: 214deg; animation-delay: .5s; }
+.wl-dots i:nth-child(7) { --r: 252deg; } .wl-dots i:nth-child(8) { --r: 294deg; animation-delay: 1.1s; } .wl-dots i:nth-child(9) { --r: 334deg; animation-delay: .2s; }
+/* Выбрано: карточка подаётся вперёд, остальные отступают, под окном уже готовый Glow. */
+#welcome.done { opacity: 0; transition: opacity .42s .2s; pointer-events: none; }
+#welcome.done .wl-card.wl-card { transition-delay: 0s; opacity: .25; scale: .96; }
+#welcome.done .wl-card.pick { opacity: 1; scale: 1.06; }
+/* Кнопки окна остаются доступными: окно можно двигать, свернуть и закрыть, не выбирая. */
+body.welcoming #app { position: relative; z-index: 501; pointer-events: none; }
+body.welcoming #app > :not(.titlebar), body.welcoming .titlebar > :not(#win-min, #win-max, #win-close, .tb-fill) { visibility: hidden; }
+body.welcoming .titlebar { pointer-events: auto; background: none; border: 0; box-shadow: none; }
+body.welcoming .titlebar .tb-btn { color: rgb(246 243 255 / .7); background: none; }
+body.welcoming #ny { visibility: hidden; }
+@media (max-height: 620px) { #welcome { padding-top: 40px; gap: 18px; } .wl-win { aspect-ratio: 1.8; } .wl-name { margin-top: 12px; } }
+@media (max-width: 760px) { .wl-cards { gap: 12px; } .wl-card { padding: 8px 8px 14px; border-radius: 20px; } .wl-name { font-size: 17px; line-height: 22px; } .wl-text { font-size: 12.5px; line-height: 18px; } }
+@media (prefers-reduced-motion: reduce) { #welcome *, #welcome::before { animation: none !important; } }
+
+/* ---------- Простые и тонкие настройки ---------- */
+.settings { position: relative; }
+
+.set-mode { position: absolute; right: 0; top: 14px; gap: 6px; z-index: 5; }
+body.style-gazette .set-mode { top: 48px; }
+.set-more { display: flex; align-items: center; gap: 14px; margin-top: 26px; color: var(--muted); font-size: 13px; }
+.set-more[hidden] { display: none; }
+
+/* ---------- «Ещё» в коротком меню ---------- */
+.nav-more > .nav svg { transition: rotate .28s var(--ease); }
+.nav-more.open > .nav svg { rotate: 90deg; }
+.nav-rest { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .3s var(--ease), opacity .2s, visibility 0s .3s; }
+.nav-rest > div { overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
+.nav-more.open .nav-rest { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows .3s var(--ease), opacity .3s .06s, visibility 0s; }
+body.no-anim :is(.nav-rest, .nav-more > .nav svg) { transition: none; }
+
+/* ---------- Выбранная строка под стрелками ---------- */
+.row.sel { box-shadow: inset 2px 0 0 rgb(var(--accent-rgb) / .9); }
+
+/* ---------- Подсказка к месту ---------- */
+.guide {
+  position: fixed; z-index: 310; width: 290px; padding: 14px 16px 12px; border-radius: calc(var(--radius) * .8); color: var(--text); background: var(--strong); border: 1px solid var(--line);
+  box-shadow: 0 18px 50px rgb(0 0 0 / .42), 0 0 calc(26px * var(--glow)) rgb(var(--accent-rgb) / .25); opacity: 0; translate: 0 8px; transition: opacity .22s, translate .3s var(--ease); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+}
+.guide.up { translate: 0 -8px; }
+.guide.on { opacity: 1; translate: 0 0; }
+.guide::before { content: ""; position: absolute; left: var(--ax, 50%); bottom: -6px; width: 11px; height: 11px; margin-left: -6px; rotate: 45deg; background: inherit; border: inherit; border-width: 0 1px 1px 0; }
+.guide.up::before { bottom: auto; top: -6px; border-width: 1px 0 0 1px; }
+.guide-h { font: 650 15px/20px var(--font); }
+.guide-t { margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 19px; }
+.guide-a { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.guide-a .btn { height: 32px; }
+.guide-a .btn-text { font-size: 12.5px; }
+
+.npc-row[hidden] { display: none; }

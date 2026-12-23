@@ -12,9 +12,10 @@ import { karaokeOn, karaokeSolo, setKaraoke } from './karaoke.js';
 import { toggleKino } from './kinetic.js';
 import { addToQueue, cycleRepeat, next, openNow, playTracks, prev, setSleep, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
 import { FIND_WORDS, findMarks, findScore, swapLayout } from './pure.js';
-import { afterSetting, renderSettings, useStyle } from './settings.js';
+import { afterSetting, applySettingsFilter, isSimple, renderSettings, setSettingsMode, useStyle } from './settings.js';
 import { BUILTIN_NAV, toggleNav } from './sidebar.js';
 import { LS, S, curTrack, engine, isFav, meta, saveSettings, settings } from './state.js';
+import { MODES, setGlowMode } from './start.js';
 import { startTour } from './tips.js';
 import { checkUpdates } from './updates.js';
 import { $, $$, esc, fmt, invoke, norm, picSrc, toast } from './util.js';
@@ -58,8 +59,10 @@ function actions() {
     ['folder', 'folder', 'Добавить папку с музыкой', addFolder],
     ['reveal', 'folder', 'Показать играющий файл в папке', has(() => { const c = curTrack(); if (!c.ym) invoke('reveal', { path: c.path }); })],
     ['update', 'refresh', 'Проверить обновления', () => checkUpdates(true)],
+    ['fine', 'settings', isSimple() ? 'Показать все настройки' : 'Простые настройки', () => { setSettingsMode(isSimple() ? 'fine' : 'simple'); go('settings'); }],
+    ...Object.entries(MODES).map(([k, m]) => [`m-${k}`, 'smart', `${tl('Режим Glow')}: ${tl(m[0])}`, () => setGlowMode(k)]),
     ['tour', 'info', 'Тур по Glow', startTour],
-  ].map(([id, icon, title, run]) => ({ id: `a:${id}`, g: 'a', icon, title: tl(title), extra: `${FIND_WORDS[id] || ''} ${title}`, run }));
+  ].map(([id, icon, title, run]) => ({ id: `a:${id}`, g: 'a', icon, title: tl(title), extra: `${FIND_WORDS[id] || (id.startsWith('m-') ? FIND_WORDS.mode : '')} ${title}`, run }));
 }
 
 const SET_TAB = { look: 'Вид', player: 'Звук и плеер', library: 'Медиатека', online: 'Онлайн', system: 'Система', about: 'О программе' };
@@ -96,8 +99,10 @@ export function showSetting(tab, label) {
   S.setQuery = '';
   go('settings');
   const want = new Set([label, tl(label)]);
-  const r = $$('#content .set-row').find((x) => want.has((x.querySelector('.lbl > div')?.firstChild?.textContent || '').trim()));
+  const r = $$('#content .set-row').find((x) => want.has((x.querySelector('.lbl > div')?.firstChild?.textContent || '').trim()) && x.closest('.set-group').dataset.tab === tab);
   if (!r) return;
+  // В простом виде этой строки может не быть на экране: открываем её одну, остальное не разворачиваем (1.40).
+  if (r.dataset.fine && isSimple()) { (S.setOpen ||= new Set()).add(r.dataset.key); applySettingsFilter($('#content')); }
   glideInto($('#content'), r, { center: true, near: 1, tau: 110 });
   r.classList.add('found');
   setTimeout(() => r.classList.remove('found'), 2400);

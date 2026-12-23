@@ -34,18 +34,23 @@ body.lit .card-art.lt::after, body.lit .vh-cover.lt::after {
 }
 body.lit .vh-cover { position: relative; }
 /* Плоские заливки ловят цвет всей поверхностью. */
-body.lit :is(.btn:not(.primary), .chip:not(.on), .set-card, .stat, .select, .nav.active, .row.playing, .row.sel, .q-item.current).lt {
+body.lit:not(.era) :is(.btn:not(.primary), .chip:not(.on), .set-card, .stat, .select, .nav.active, .row.playing, .row.sel, .q-item.current).lt {
   background-image: linear-gradient(var(--la), rgb(var(--lc) / calc(var(--li) * .3)), rgb(var(--lc) / calc(var(--li) * .06)) 60%, transparent);
 }
 body.lit :is(.now-title, .now-artist) { text-shadow: 0 -1px 1px rgb(var(--accent-rgb) / .35), 0 5px 14px rgb(0 0 0 / .5); }
 body.light.lit :is(.now-title, .now-artist) { text-shadow: 0 4px 12px rgb(40 30 20 / .16); }
 
 /* ---------- Настоящее стекло ---------- */
-body.rglass { --glass-fill: color-mix(in srgb, var(--bg) 46%, transparent); --gz: calc(var(--gblur) * .2); }
-body.light.rglass { --glass-fill: color-mix(in srgb, var(--bg) 58%, transparent); }
+body { --gdim: 0; }
+body.rglass { --glass-fill: color-mix(in srgb, var(--bg) calc(46% + var(--gdim) * 22%), transparent); --gz: calc(var(--gblur) * .2); }
+body.light.rglass { --glass-fill: color-mix(in srgb, var(--bg) calc(58% + var(--gdim) * 12%), transparent); }
 body.rglass :is(.playerbar, .queue, .menu, .modal, .scroll-head, .editor, .wall-info, .tips-offer, .help-pop, .toast) {
   background-color: var(--glass-fill); background-image: none; border-color: transparent;
-  -webkit-backdrop-filter: none; backdrop-filter: blur(var(--gz)) var(--lens, blur(0px)) saturate(1.55) brightness(1.06);
+  -webkit-backdrop-filter: none; backdrop-filter: blur(var(--gz)) var(--lens, blur(0px)) saturate(1.15) brightness(1.02);
+}
+/* 1.40: под кнопками нижней панели фон ещё темнее (у светлых стилей — светлее), к краям сходит на нет. */
+body.rglass .playerbar {
+  background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bg) calc(16% + var(--gdim) * 34%), transparent) 26% 74%, color-mix(in srgb, var(--bg) calc(var(--gdim) * 26%), transparent));
 }
 body.rglass :is(.menu, .modal, .editor, .help-pop, .tips-offer, .toast) { --glass-fill: color-mix(in srgb, var(--bg) 54%, transparent); }
 body.rglass:is(.liquid) { --glass-fill: var(--strong); }

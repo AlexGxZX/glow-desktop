@@ -157,6 +157,56 @@ export const STYLES = {
     motif: 'dust',
   },
 
+  // ---- Эпохи (1.40). own — цвета своей эпохи, а не обложки; оформление — eras.css ----
+  xp: {
+    name: 'Millennium', sub: '2001: синие окна и плеер-прибор', light: true, own: true,
+    bg: '#f2f0e4', text: '#1a1a1a', muted: '#5a5a55',
+    surface: '#ffffff', strong: '#ece9d8', line: '#c9c5b0',
+    accent: '#2a62d8', second: '#3c9a2e', btn: '#2a62d8', onBtn: '#ffffff',
+    glow: 0, radius: 6, cover: 3, particle: 'square',
+    preview: 'linear-gradient(#2f6fe8 0 14px, transparent 14px), linear-gradient(100deg, #7ba2e7 0 30%, #f2f0e4 30%)',
+  },
+  aero: {
+    name: 'Frutiger Aero', sub: '2007: глянец, небо и трава', light: true, own: true, blur: true,
+    bg: '#d9f1fb', text: '#0d3550', muted: '#3f6780',
+    surface: 'rgba(255,255,255,0.55)', strong: 'rgba(240,251,255,0.80)', line: 'rgba(20,110,160,0.20)',
+    accent: '#0c86c6', second: '#5fae1f', btn: '#0c86c6', onBtn: '#ffffff',
+    glow: 0.5, radius: 14, cover: 14, particle: 'bubble', motif: 'bubbles',
+    preview: 'radial-gradient(70% 60% at 80% 0, #fff, transparent 70%), linear-gradient(#5cc4f0, #c9f0fb 62%, #8fd048 64%, #4f9a1c)',
+  },
+  term: {
+    name: 'Терминал', sub: '1983: зелёный люминофор', own: true,
+    bg: '#030a05', text: '#8dffa9', muted: '#4fae69',
+    surface: 'rgba(80,255,130,0.06)', strong: '#051009', line: 'rgba(90,255,140,0.26)',
+    accent: '#4dff7c', second: '#1c8f3f', btn: '#4dff7c', onBtn: '#031006',
+    glow: 0.55, radius: 0, cover: 0, particle: 'square',
+    preview: 'repeating-linear-gradient(rgba(0,0,0,.35) 0 1px, transparent 1px 3px), radial-gradient(90% 90% at 50% 50%, #0c2a15, #030a05)',
+  },
+  mag70: {
+    name: 'Журнал 70-х', sub: '1974: полосы, охра, толстые буквы', light: true, own: true,
+    bg: '#f4e4c1', text: '#3a2115', muted: '#7b5a40',
+    surface: '#fbf0d6', strong: '#f9ebcb', line: '#dcc394',
+    accent: '#cf4f1a', second: '#e6a02c', btn: '#3a2115', onBtn: '#fbf0d6',
+    glow: 0, radius: 18, cover: 18, particle: 'dot',
+    preview: 'radial-gradient(circle at 100% 100%, #7a3b1d 0 38px, #cf4f1a 38px 56px, #e6a02c 56px 74px, #2f7f78 74px 92px, transparent 92px), #f4e4c1',
+  },
+  anime: {
+    name: 'Аниме по ТВ', sub: '1995: сумерки, титры и кассета', own: true,
+    bg: '#17133a', text: '#fff3e6', muted: '#b9add9',
+    surface: 'rgba(255,220,240,0.08)', strong: 'rgba(30,23,72,0.95)', line: 'rgba(255,200,230,0.16)',
+    accent: '#ff7eb0', second: '#ffd54a', btn: '#ffd54a', onBtn: '#251a4d',
+    glow: 0.55, radius: 8, cover: 6, particle: 'star',
+    preview: 'radial-gradient(circle at 78% 34%, #ffe9b0 0 15px, transparent 16px), linear-gradient(#221b57, #7b3f8f 60%, #ff8f7a 100%)',
+  },
+  gazette: {
+    name: 'Газета', sub: '1936: чёрная краска и колонки', light: true, own: true,
+    bg: '#efeadd', text: '#1b1916', muted: '#5f594f',
+    surface: 'rgba(27,25,22,0.05)', strong: '#e9e3d4', line: '#a9a294',
+    accent: '#1b1916', second: '#6d665b', btn: '#1b1916', onBtn: '#efeadd',
+    glow: 0, radius: 0, cover: 0, particle: 'dot',
+    preview: 'linear-gradient(#1b1916 0 3px, transparent 3px 6px, #1b1916 6px 7px, transparent 7px), #efeadd',
+  },
+
   // ---- Material You (MD3): тёмные темы, палитра строится по тональным уровням ----
   amethyst: { ...md3Style('Amethyst', 'Material You · кристаллы', '#17131d', '#d0bcff', '#493b60'), motif: 'crystals', particle: 'crystal' },
   teal: { ...md3Style('Deep Teal', 'Material You · глубина', '#101a1a', '#80d5c8', '#294442'), motif: 'bubbles', particle: 'bubble' },
@@ -205,6 +255,12 @@ export const LOOKS = {
   forest: { layout: 'magazine', cover: 'leaf', lib: 'cards', rows: 'pills', play: 'fab', font: 'rounded', weight: 500 },
   obsidian: { layout: 'stage', cover: 'circle', lib: 'grid', rows: 'lines', play: 'ring', font: 'georgia', weight: 400, upper: true, track: 0.12 },
   copper: { layout: 'cinema', cover: 'cookie', lib: 'poster', rows: 'pills', play: 'fab', font: 'georgia', weight: 500 },
+  xp: { layout: 'deck', cover: 'soft', lib: 'cards', rows: 'zebra', play: 'square', font: 'tahoma', weight: 700, track: 0 },
+  aero: { layout: 'center', cover: 'reflect', lib: 'cards', rows: 'pills', play: 'circle', bar: 'float', font: 'rounded', weight: 600, track: 0 },
+  term: { layout: 'deck', cover: 'neon', lib: 'list', rows: 'lines', play: 'square', bar: 'flat', font: 'mono', weight: 700, track: 0 },
+  mag70: { layout: 'magazine', cover: 'arch', lib: 'cards', rows: 'lines', play: 'circle', bar: 'flat', font: 'oi', weight: 400, track: 0 },
+  anime: { layout: 'cinema', cover: 'soft', lib: 'poster', rows: 'soft', play: 'squircle', font: 'dela', weight: 400, track: 0 },
+  gazette: { layout: 'magazine', cover: 'soft', lib: 'grid', rows: 'lines', play: 'square', bar: 'flat', font: 'playfair', weight: 900, track: -0.01 },
   youcustom: { layout: 'split', cover: 'squircle', lib: 'grid', rows: 'pills', play: 'fab', font: 'rounded', weight: 500 },
 };
 
@@ -233,6 +289,9 @@ export const FONT_STACKS = {
   playfair: '"Glow Playfair", serif',
   bungee: '"Glow Bungee", sans-serif',
   caveat: '"Glow Caveat", cursive',
+  tahoma: 'Tahoma, Verdana, "Segoe UI", sans-serif',
+  oi: '"Glow Oi", "Cooper Black", serif',
+  dela: '"Glow Dela", "Arial Black", sans-serif',
 };
 
 /** Сдвиг оттенка цвета на deg градусов (для переливов Aurora и туманностей). */
@@ -564,7 +623,7 @@ export function applyTheme(settings, palette) {
   } else switch (settings.accentMode) {
     case 'custom': accent = settings.customAccent || st.accent; break;
     case 'mix': accent = coverAccent ? mix(settings.customAccent || st.accent, coverAccent, 0.5) : (settings.customAccent || st.accent); break;
-    default: accent = coverAccent || st.accent;
+    default: accent = (!st.own && coverAccent) || st.accent;
   }
 
   // Soft Minimal приглушает цвет обложки, чтобы акцент не кричал на светлом фоне.
@@ -637,6 +696,7 @@ export function applyTheme(settings, palette) {
   if (st.fx && rgbToHsl(hexToRgb(second))[2] < 0.3) second = hueShift(accent, 55);
   if (st.soften) second = mix(second, st.softenTo || '#8a8073', st.soften);
   if (st.mono) second = '#8c8c8c';
+  if (st.own && settings.accentMode === 'cover') second = st.second;
 
   const root = document.documentElement;
   const vars = {
@@ -684,6 +744,7 @@ export function applyTheme(settings, palette) {
   b.toggle('studio', !!st.studio);
   b.toggle('borders', !!st.borders);
   b.toggle('mono', !!st.mono);
+  b.toggle('era', !!st.own);
   b.toggle('md3', !!st.md3 || st.kit === 'md3');
   b.toggle('u-style', !!st.user);
   b.toggle('paper-tex', !!st.paperTex);

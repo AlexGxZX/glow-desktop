@@ -13,6 +13,7 @@ import { go, markSidebar, render } from './views.js';
 import { shiftRows } from './ui.js';
 import { redraw } from './library.js';
 import { toastUndo } from './undo.js';
+import { glideInto } from './glide.js';
 
 // ================= Плейлисты =================
 
@@ -57,6 +58,25 @@ export function defaultSidebar(mode = 'full') {
   };
 }
 
+/** Короткое меню (1.40): главное на виду, остальное под «Ещё». Его получают только новые установки или по выключателю. */
+export const MAIN_NAV = ['tracks', 'albums', 'artists', 'folders', 'favorites', 'history', 'discover', 'yandex'];
+export function shortSidebar(sb = defaultSidebar()) {
+  sb.more = true;
+  for (const g of sb.groups) for (const it of g.items) if (BUILTIN_NAV[it.id] && !MAIN_NAV.includes(it.id)) it.hidden = true;
+  return sb;
+}
+
+/** Выключатель «Короткое меню» в настройках: меняет только видимость, порядок и закреплённое остаются. */
+export function toggleShortNav() {
+  const was = JSON.stringify(settings.sidebar);
+  if (settings.sidebar.more) {
+    delete settings.sidebar.more;
+    for (const g of settings.sidebar.groups) for (const it of g.items) if (BUILTIN_NAV[it.id] && !MAIN_NAV.includes(it.id)) delete it.hidden;
+  } else shortSidebar(settings.sidebar);
+  saveSidebar();
+  toastUndo(settings.sidebar.more ? 'Меню стало короче' : 'Меню снова полное', () => { settings.sidebar = JSON.parse(was); saveSidebar(); if (S.view.name === 'settings') render($('#content').scrollTop); });
+}
+
 /** Чинит сохранённое меню: встроенные пункты не теряются, группа плейлистов всегда есть. */
 export function normalizeSidebar(sb) {
   if (!sb || !Array.isArray(sb.groups)) return defaultSidebar();
@@ -72,8 +92,9 @@ export function normalizeSidebar(sb) {
     const target = (['wrapped', 'lab', 'flow', 'catalog'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
     // 1.36: «Стена обложек» встаёт сразу после «Альбомов», где бы они ни были.
     const al = id === 'wall' && sb.groups.find((g) => g.items.some((it) => it.id === 'albums'));
-    if (al) { al.items.splice(al.items.findIndex((it) => it.id === 'albums') + 1, 0, { id }); continue; }
-    if (target) target.items.push({ id });
+    if (al) { al.items.splice(al.items.findIndex((it) => it.id === 'albums') + 1, 0, sb.more ? { id, hidden: true } : { id }); continue; }
+    // В коротком меню новые разделы ложатся под «Ещё».
+    if (target) target.items.push(sb.more && !MAIN_NAV.includes(id) ? { id, hidden: true } : { id });
   }
   if (!sb.groups.some((g) => g.type === 'playlists')) sb.groups.push({ id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] });
   return sb;
@@ -127,6 +148,12 @@ export function renderSidebar() {
     }
     html += '</div>';
   });
+  // Короткое меню: спрятанные разделы открываются на месте одной кнопкой.
+  const rest = sb.more && !edit ? sb.groups.flatMap((g) => (g.type === 'playlists' ? [] : g.items.filter((it) => (g.hidden || it.hidden) && (it.id !== 'yandex' || settings.ymOn)))) : [];
+  if (rest.length) {
+    html += `<div class="nav-group nav-more${S.navMore ? ' open' : ''}"><button class="nav" data-navcmd="more" aria-expanded="${!!S.navMore}" title="${S.navMore ? 'Свернуть' : 'Ещё разделы'}">${I.right}<span class="nav-label">${S.navMore ? 'Свернуть' : 'Ещё'}</span></button>
+      <div class="nav-rest"><div>${rest.map((it) => { const n = navInfo(it); return `<button class="nav" data-view="${n.view}"${n.param ? ` data-param="${esc(n.param)}"` : ''} title="${esc(n.label)}"${S.navMore ? '' : ' tabindex="-1"'}>${I[n.icon]}<span class="nav-label">${esc(n.label)}</span></button>`; }).join('')}</div></div></div>`;
+  }
   if (edit) {
     html += `<div class="nav-edit-bar">
       <div class="caption">Перетаскивай пункты и группы, глаз скрывает пункт, название группы можно переписать. Альбомы, исполнителей, папки и жанры закрепляй через правый клик → «Закрепить в меню».</div>
@@ -201,6 +228,16 @@ export function bindSidebar() {
       e.stopPropagation();
       const c = nc.dataset.navcmd;
       if (c === 'pl-new') newPlaylist();
+      else if (c === 'more') {
+        // Раскрывается на месте: разметка та же, меняются класс и подписи — иначе не было бы плавности.
+        S.navMore = !S.navMore;
+        const box = nc.closest('.nav-more');
+        box.classList.toggle('open', S.navMore);
+        nc.setAttribute('aria-expanded', String(S.navMore));
+        nc.querySelector('.nav-label').textContent = S.navMore ? 'Свернуть' : 'Ещё';
+        for (const b of $$('.nav-rest .nav', box)) b.tabIndex = S.navMore ? 0 : -1;
+        if (S.navMore) setTimeout(() => glideInto(sbEl, box), 240);
+      }
       else if (c === 'smart-new') smartEditor();
       else if (c === 'done') { S.navEdit = false; saveSidebar(); sbEl.scrollTop = 0; }
       else if (c === 'add-group') {

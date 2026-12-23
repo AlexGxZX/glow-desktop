@@ -22,6 +22,9 @@ export const LS = {
   set(k, v) { try { localStorage.setItem('glow.' + k, JSON.stringify(v)); } catch (e) { console.warn('save', k, e); } },
 };
 
+/** Новая установка (1.40): Glow ещё ничего не сохранял. Считается один раз при запуске, до первой записи. */
+export const FRESH = !window.__glowReadFailed && !Object.keys(localStorage).some((k) => k.startsWith('glow.'));
+
 export const DEFAULTS = {
   folders: [], excluded: [], scanOnStart: true,
   style: 'aura', accentMode: 'cover', customAccent: '#7c5cff', glow: 0.75, animations: true, smoothScroll: true,
@@ -50,6 +53,9 @@ export const DEFAULTS = {
   mapAuto: true, director: true, trackPrint: true, letters: true, lyrMood: true, kinoTrack: true, dj: false, djBars: '8',
   // Подсказки (1.33): всплывашки, значки «?», точки «новое»; tipsTour — тур предложен; tipsSeen — погашенные точки.
   tipsHover: true, tipsHelp: true, tipsNew: true, tipsTour: false, tipsSeen: null,
+  // 1.40: welcome — «ask», пока новичок не выбрал режим; setMode — настройки simple | fine; tipsGuide — знакомство с функциями по ходу дела.
+  // Здесь значения для тех, кто обновился: у них ничего не меняется.
+  welcome: 'done', setMode: 'fine', tipsGuide: false, guideSeen: [], cardPrint: true,
   // bands — полосы параметрического эквалайзера (1.23), hp — профиль наушников AutoEQ; gains — старые 10 полос (для переноса).
   eq: { enabled: true, gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, balance: 0, limiter: true, preset: 'flat', hp: null },
   customPresets: [],

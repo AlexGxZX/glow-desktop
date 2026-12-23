@@ -94,12 +94,15 @@ const I = { cv: null, gl: null, prog: {}, vel: null, dye: null, prs: null, cur: 
   m: { x: 0.5, y: 0.5, vx: 0, vy: 0, k: 0 }, rip: [], ring: [9, 0], drop: null, nextDrop: 4, slow: 0, lvl: 0, weak: false, born: 9, home: '', box: [0.5, 0.5, 0.1, 0.1], frames: 0 };
 
 /** Сколько краски подходит стилю в окне: у строгих её нет, у Aurora и Deep Space свой живой фон. */
-const STYLE = { swiss: 0, studio: 0, aurora: 0.45, space: 0.5, ambient: 0.8, holo: 0.6, glass: 1.15, mglass: 1, aura: 0.85, dynamic: 0.8, mono: 0.7, noir: 0.6, fluent: 0.6, light: 0.8, soft: 0.7, nordic: 0.55, paper: 0.8, graphite: 0.5, obsidian: 0.5, softdark: 0.5 };
+// Эпохи, которым чернила в воде не подходят даже на экране плеера.
+const STYLES0 = new Set(['xp', 'term', 'mag70', 'gazette']);
+const STYLE = { swiss: 0, studio: 0, aurora: 0.45, space: 0.5, ambient: 0.8, holo: 0.6, glass: 1.15, mglass: 1, aura: 0.85, dynamic: 0.8, mono: 0.7, noir: 0.6, fluent: 0.6, light: 0.8, soft: 0.7, nordic: 0.55, paper: 0.8, graphite: 0.5, obsidian: 0.5, softdark: 0.5, xp: 0, aero: 0.45, term: 0, mag70: 0, anime: 0.35, gazette: 0 };
 
 export function inkPower() {
   const m = settings.ink || 'all';
   if (I.dead || m === 'off' || settings.animations === false || S.mini || document.body.classList.contains('vid-open')) return 0;
   const k = (STYLE[settings.style] ?? 0.65) * (settings.inkPower ?? 0.7) * 1.35;
+  if (STYLES0.has(settings.style)) return 0;
   if (nowShown()) return ['gradient', 'lights', 'waves'].includes(vis().backdrop) || $('#now').classList.contains('kino') ? 0 : Math.max(0.35, k);
   return m === 'now' || I.weak || S.view.name === 'wall' ? 0 : k * 0.78;
 }

@@ -42,6 +42,12 @@ const CHARS = {
   leaf: { al: ['left', 'center', 'right'], max: 0.16, lead: 1.22 },
   eclipse: { al: ['center'], max: 0.13, lead: 1.45, w: 0.74 },
   ember: { al: ['left', 'center'], max: 0.2, lead: 1.08 },
+  lcd: { al: ['left'], max: 0.2, lead: 1.1, split: true, w: 0.84 },
+  gloss: { al: ['center', 'left'], max: 0.18, lead: 1.16 },
+  crt: { al: ['left'], max: 0.12, lead: 1.36, split: true, w: 0.8 },
+  groove: { al: ['center', 'left', 'right'], max: 0.21, lead: 1.12, rot: [-3, 2, -1] },
+  subs: { al: ['center'], max: 0.17, lead: 1.2, w: 0.84 },
+  press: { just: true, al: ['center'], max: 0.26, lead: 1.02, w: 0.8 },
   lamp: { al: ['left', 'center'], max: 0.16, lead: 1.2 },
 };
 export const STYLE_CHAR = {
@@ -49,6 +55,7 @@ export const STYLE_CHAR = {
   aurora: 'aurora', noir: 'neon', space: 'warp', soft: 'calm', nordic: 'frost', fluent: 'fluent', mono: 'mono', ambient: 'mist',
   softdark: 'lamp', studio: 'type', paper: 'ink', amethyst: 'crystal', teal: 'bubble', graphite: 'led', midnight: 'moon',
   burgundy: 'velvet', forest: 'leaf', obsidian: 'eclipse', copper: 'ember', youcustom: 'pill',
+  xp: 'lcd', aero: 'gloss', term: 'crt', mag70: 'groove', anime: 'subs', gazette: 'press',
 };
 export function charOf(id) {
   const st = STYLES[id] || {};

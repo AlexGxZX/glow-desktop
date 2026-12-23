@@ -1,7 +1,7 @@
 // 1.39: Glow понимает музыку — режиссёр, диджей, почерк трека, настроение строки.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { directorAt, djPlan, lineMood, mapLevel, printPath } from '../../src/js/pure.js';
+import { directorAt, djPlan, lineMood, mapLevel, signPath, printPath } from '../../src/js/pure.js';
 
 const song = (bpm, dur = 200, extra = {}) => {
   const b = 60 / bpm, n = Math.floor((dur - 0.5) / b);
@@ -70,4 +70,19 @@ test('настроение строки по словам и громкости'
   assert.equal(lineMood('КРИЧИ СО МНОЙ!!', 0.3), '');
   assert.equal(lineMood('Обними меня нежно, любимая', 0.5), 'tender');
   for (const s of ['', '♪', 'Просто строка про город', 'hello, warm evening']) assert.notEqual(lineMood(s, 0.9), 'angry', s);
+});
+
+test('подпись песни: своя у каждой, одна и та же каждый раз и целиком в своём поле (1.40)', () => {
+  const song = (n) => Uint8Array.from({ length: 600 }, (_, i) => 120 + 80 * Math.sin((i % 200) / (9 + n * 2) + n * 1.7) + 30 * Math.sin(i * 1.3 + n));
+  const seen = new Set();
+  for (let n = 0; n < 24; n++) {
+    const d = signPath(song(n), 300, 126);
+    assert.equal(d, signPath(song(n), 300, 126));
+    seen.add(d);
+    const v = d.match(/-?[\d.]+ -?[\d.]+/g).map((s) => s.split(' ').map(Number));
+    assert.ok(v.length > 500 && v.every(([x, y]) => x >= -2 && x <= 302 && y >= -2 && y <= 128), `подпись ${n} вылезла`);
+  }
+  assert.equal(seen.size, 24);
+  assert.ok(signPath(new Uint8Array(600), 300, 126), 'тихий трек остался без подписи');
+  assert.equal(signPath(null, 300, 126), null);
 });

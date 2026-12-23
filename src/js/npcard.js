@@ -6,7 +6,8 @@ import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { S, curTrack, engine, saveSettings, settings } from './state.js';
 import { drawPrint, printsOn } from './print.js';
-import { mapNow, printOf } from './songmap.js';
+import { signPath } from './pure.js';
+import { mapNow, onMap, printOf, wantPrints } from './songmap.js';
 import { $, $$, UNKNOWN_ARTIST, fmt, invoke, toast, picSrc } from './util.js';
 
 const LOOKS = { glow: 'Свечение', vinyl: 'Винил', poster: 'Постер' };
@@ -162,6 +163,17 @@ function draw(cv, look, size, d) {
     g.textAlign = 'left'; g.fillText(d.time, bx, by + 52);
     g.textAlign = 'right'; g.fillText(d.dur, bx + tw, by + 52);
   }
+  // Подпись песни её собственным почерком — как автограф на обложке.
+  if (d.sign) {
+    const w = wide ? 480 : sq ? 380 : 540, h = w * 0.42, s = signPath(d.sign, w, h);
+    const [x, y] = look === 'poster' ? (wide ? [H - w - 70, H - h - 90] : [W - w - 60, sq ? 60 : 90]) : [cx + cov - w * 0.86, cy + cov - h * (look === 'vinyl' ? 0.6 : 0.78)];
+    if (s) {
+      g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(-0.1); g.translate(-w / 2, -h / 2);
+      g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 16; g.shadowOffsetY = 3;
+      g.fillStyle = css(acc.map((v) => Math.round(v + (255 - v) * 0.86)));
+      g.fill(new Path2D(s)); g.restore();
+    }
+  }
   g.font = `800 34px ${ff}`; g.fillStyle = css(acc.map((v) => Math.round(v + (255 - v) * 0.35)));
   g.textAlign = 'center'; g.fillText('Glow', bx + tw / 2, by + 54);
 }
@@ -179,8 +191,9 @@ export async function openCard(t) {
   if (!t) return;
   const cur = t === curTrack();
   const line = currentLine(t);
+  const getPrint = () => printOf(t.path) || (cur && mapNow() ? mapNow().print : null);
   const d0 = {
-    print: printsOn() ? printOf(t.path) || (cur && mapNow() ? mapNow().print : null) : null,
+    print: printsOn() ? getPrint() : null, hand: getPrint(),
     title: t.title, artist: t.artist || UNKNOWN_ARTIST, p: cur && engine.duration ? engine.time / engine.duration : 0,
     time: cur ? fmt(engine.time) : '', dur: cur ? fmt(engine.duration) : '',
   };
@@ -189,20 +202,31 @@ export async function openCard(t) {
     <div class="npc"><div class="npc-prev"><canvas id="npc"></canvas></div><div class="npc-side">
       ${chips('cardLook', LOOKS, (n) => n, 'Вид')}${chips('cardSize', SIZES, (n) => n[0], 'Размер')}
       ${line ? '<div class="npc-row"><span class="caption">Строка песни</span><button class="toggle" id="npc-line"></button></div>' : ''}
+      <div class="npc-row" id="npc-sign-row" title="Автограф, нарисованный звуком этой песни"><span class="caption">Подпись песни</span><button class="toggle" id="npc-sign"></button></div>
       <div class="npc-row npc-btns"><button class="btn primary" id="npc-save">${I.down}Сохранить PNG</button><button class="btn" id="npc-copy">${I.copy}Скопировать</button></div></div></div>`, { wide: true });
   const cv = $('#npc', m.el);
   const img = await loadImg(t.cover ? picSrc(t.cover, 1280) : '');
   const paint = () => {
     if (!LOOKS[settings.cardLook]) settings.cardLook = 'glow';
     if (!SIZES[settings.cardSize]) settings.cardSize = 'story';
-    draw(cv, settings.cardLook, settings.cardSize, { ...d0, img, line: settings.cardLyric !== false ? line : '' });
+    draw(cv, settings.cardLook, settings.cardSize, { ...d0, img, line: settings.cardLyric !== false ? line : '', sign: settings.cardPrint !== false ? d0.hand : null });
+    $('#npc-sign-row', m.el).hidden = !d0.hand;
+    $('#npc-sign', m.el).classList.toggle('on', settings.cardPrint !== false);
     for (const b of $$('[data-npc]', m.el)) b.classList.toggle('on', settings[b.dataset.npc] === b.dataset.v);
     if (line) $('#npc-line', m.el).classList.toggle('on', settings.cardLyric !== false);
   };
   paint();
+  // Почерк ещё не прочитан или трек только разбирается: подпись появится сама.
+  if (!d0.hand) {
+    let off = () => {};
+    const got = () => { if (!m.el.isConnected) { off(); return; } if (d0.hand) return; d0.hand = getPrint(); if (d0.hand) { if (printsOn()) d0.print = d0.hand; paint(); } };
+    wantPrints([t.path], got);
+    if (cur) off = onMap(got);
+  }
   m.el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-npc]');
     if (b) settings[b.dataset.npc] = b.dataset.v;
+    else if (e.target.closest('#npc-sign')) settings.cardPrint = settings.cardPrint === false;
     else if (e.target.closest('#npc-line')) settings.cardLyric = settings.cardLyric === false;
     else return;
     saveSettings(); paint();

@@ -288,6 +288,8 @@ export const NEW = [
   { id: 'dj', sel: '#c-next', text: 'Новое: «Диджей» сводит треки по битам. Включается в Настройках → Звук и плеер.' },
   { id: 'director', sel: '#sidebar .nav[data-view="settings"]', text: 'Новое: Glow понимает музыку. Перед дропом свет гаснет, название двигается под звук, у текста есть настроение. Настройки → Вид.' },
   { id: 'bpm', sel: '#c-shuffle', text: 'Новое: Glow знает темп и тональность треков. Включи «Умный микс» в Настройках → Звук — перемешивание подберёт треки, которые сводятся.' },
+  // 1.40
+  { id: 'eras', sel: '#sidebar .nav[data-view="settings"]', text: 'Новое: стили эпох — XP, Frutiger Aero, терминал, журнал 70-х, аниме по ТВ и газета. Настройки → Вид.' },
 ];
 
 function newFor(el) {
@@ -436,9 +438,10 @@ let offerEl = null;
 function closeOffer() { if (offerEl) { offerEl.remove(); offerEl = null; } }
 
 /** Один раз предлагаем тур: новичкам и тем, кто обновился до 1.33. */
-function offerTour() {
-  if (settings.tipsTour || S.mini || tour || window.__GLOW_NO_TOUR) return;
-  const fresh = !settings.folders.length;
+export function offerTour() {
+  if (settings.welcome === 'ask') return; // сначала выбор режима (1.40), тур — после него
+  if (settings.tipsTour || offerEl || S.mini || tour || window.__GLOW_NO_TOUR) return;
+  const fresh = settings.tipsGuide || !settings.folders.length;
   offerEl = document.createElement('div');
   offerEl.className = 'tips-offer';
   offerEl.setAttribute('role', 'dialog');

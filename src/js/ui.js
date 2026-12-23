@@ -19,6 +19,7 @@ import { askRows, rowPrint } from './print.js';
 import { dressTitle } from './letters.js';
 import { placeStage } from './stage.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
+import { applyEra } from './eras.js';
 import { glideTo } from './glide.js';
 
 // ================= Тема =================
@@ -33,11 +34,15 @@ export async function refreshTheme() {
   if (req !== themeReq) return;
   S.palette = pal;
   S.theme = applyTheme(settings, pal);
+  applyEra(settings.style);
   applyPlayerLook(settings.playerLook ? normalizePlayer(settings.playerLook) : null);
   visuals.setTheme(backgroundTheme(S.theme));
   ambient.set(S.theme.fx || (settings.styleMotifs !== false ? S.theme.motif : null), S.theme, settings.animations);
   applyWeather();
   placeStage();
+  // Яркая обложка — стекло темнее, чтобы кнопки и время читались (1.40): 0 — обычная, 1 — светлая и сочная.
+  const lum = pal ? Math.min(1, Math.max(0, (pal.lightness - 0.38) * 2.2 + Math.max(0, pal.saturation - 0.45) * 0.9)) : 0;
+  document.body.style.setProperty('--gdim', lum.toFixed(2));
   startMeters();
   dressTitle(); // голография красит название целиком, другие стили — по буквам
   const bgUrl = url ? `url("${url}")` : 'none';

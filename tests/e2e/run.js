@@ -80,7 +80,7 @@ async function page(init) {
   if (init) await pg.addInitScript({ content: init });
   await pg.addInitScript({ path: path.join(here, 'mock.js') });
   await pg.goto(BASE);
-  await pg.waitForSelector('.row', { timeout: 10000 });
+  await pg.waitForSelector('.row, #welcome.on', { timeout: 10000 }).catch((e) => { throw new Error(`${e.message} ${pg.errors.join(' | ')}`); });
   return pg;
 }
 // На сборочной машине нет видеокарты: свет, краску и стекло (1.37) считает процессор, поэтому короткие паузы длиннее.
@@ -136,9 +136,25 @@ if (process.env.GLOW_LOOKS) {
     await pg.click('#sidebar [data-view="tracks"]').catch(() => {});
     await pg.dblclick('.row[data-i="2"]');
     await sleep(300);
+    await pg.screenshot({ path: path.join(dir, `${s}-tracks.png`) });
+    await pg.fill('#search', 'свет');
+    await sleep(300);
+    await pg.dblclick('.row[data-i="0"]');
+    await pg.fill('#search', '');
+    await pg.evaluate(() => document.activeElement.blur());
     await pg.keyboard.press('n');
     await sleep(1800);
     await pg.screenshot({ path: path.join(dir, `${s}-now.png`) });
+    await pg.keyboard.press('t');
+    await sleep(1600);
+    await pg.screenshot({ path: path.join(dir, `${s}-kino.png`) });
+    await pg.keyboard.press('Escape');
+    await pg.keyboard.press('Escape');
+    await sleep(500);
+    await pg.click('#sidebar [data-view="settings"]').catch(() => {});
+    await pg.click('[data-settab="player"]').catch(() => {});
+    await sleep(400);
+    await pg.screenshot({ path: path.join(dir, `${s}-set.png`) });
     if (pg.errors.length) console.log(s, pg.errors);
     await pg.context().close();
     console.log('  ' + s);
@@ -1967,6 +1983,147 @@ await scenario('настройки 1.39 на месте и ищутся', async 
     check(ok, `нет настройки ${k}`);
   }
 });
+
+// ---------- 1.40 ----------
+
+const FRESH = "sessionStorage.setItem('seeded', '1'); sessionStorage.setItem('welcome', '1'); sessionStorage.setItem('empty', '1');";
+const conf = (pg) => pg.evaluate(() => JSON.parse(localStorage.getItem('glow.settings')));
+
+await scenario('первый запуск: выбор режима, простые настройки, короткое меню (1.40)', async (pg) => {
+  await pg.waitForSelector('#welcome.on .wl-card');
+  await sleep(900);
+  await pg.screenshot({ path: path.join(shots, 'welcome.png') });
+  check(await pg.$eval('.wl-beauty', (e) => e === document.activeElement), '«Красиво» не под Enter');
+  await pg.keyboard.press('Escape');
+  check(await pg.$('#welcome.on'), 'окно закрылось без выбора');
+  await pg.keyboard.press('ArrowLeft');
+  await pg.keyboard.press('Enter');
+  await pg.waitForSelector('#welcome', { state: 'detached', timeout: 4000 });
+  await sleep(400);
+  const st = await conf(pg);
+  check(st.welcome === 'done' && st.setMode === 'simple' && st.ink === 'off' && st.quality === 'low' && st.tipsGuide === true, `режим не применился: ${JSON.stringify([st.welcome, st.setMode, st.ink, st.quality])}`);
+  const nav = () => pg.$$eval('#sidebar .nav[data-view]', (e) => e.filter((x) => x.checkVisibility({ visibilityProperty: true })).map((x) => x.dataset.view));
+  const short = await nav();
+  check(short.length <= 9 && !short.includes('lab') && short.includes('albums'), `меню не короткое: ${short}`);
+  await pg.click('[data-navcmd="more"]');
+  await sleep(500);
+  check((await nav()).includes('lab'), '«Ещё» не раскрылось');
+  await pg.screenshot({ path: path.join(shots, 'nav-more.png') });
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-settab="player"]');
+  const rows = () => pg.$$eval('.set-row', (e) => e.filter((x) => x.checkVisibility()).length);
+  const few = await rows();
+  await pg.screenshot({ path: path.join(shots, 'set-simple.png') });
+  check(few >= 5 && few <= 8, `в простом виде строк: ${few}`);
+  // Поиск видит всё, быстрый поиск открывает спрятанную строку.
+  await pg.fill('#set-q', 'кроссфид');
+  check(await rows() >= 1, 'поиск не видит тонких настроек');
+  await pg.fill('#set-q', '');
+  await pg.keyboard.press('Control+k');
+  await pg.fill('#pal-in', 'кроссфид');
+  await pg.keyboard.press('Enter');
+  await pg.waitForFunction(() => [...document.querySelectorAll('.set-row')].some((r) => r.checkVisibility() && r.textContent.includes('Кроссфид для наушников')), null, { timeout: 3000 });
+  check(await rows() === few + 1, 'вместе со строкой открылось лишнее');
+  await pg.click('.set-more [data-setmode="fine"]');
+  check(await rows() > 20, 'тонкие настройки не открылись');
+  // Режим меняется одной кнопкой и отменяется.
+  await pg.click('[data-settab="look"]');
+  await pg.click('[data-glowmode="max"]');
+  await sleep(500);
+  let now = await conf(pg);
+  check(now.quality === 'high' && now.ink === 'all', 'режим не сменился');
+  await pg.click('.toast-undo');
+  await sleep(500);
+  now = await conf(pg);
+  check(now.quality === 'low' && now.ink === 'off', 'режим не вернулся');
+  // Второй запуск окна не показывает.
+  await pg.evaluate(() => sessionStorage.removeItem('empty'));
+  await pg.reload();
+  await pg.waitForSelector('.row');
+  await sleep(600);
+  check(!(await pg.$('#welcome')), 'окно выбора показалось второй раз');
+}, { init: FRESH.replace("sessionStorage.setItem('empty', '1');", "if (!sessionStorage.getItem('ran')) { sessionStorage.setItem('ran', '1'); sessionStorage.setItem('empty', '1'); }") });
+
+await scenario('обновление не трогает настройки того, кто уже слушал (1.40)', async (pg) => {
+  await sleep(700);
+  check(!(await pg.$('#welcome')), 'старому пользователю показали окно выбора');
+  await pg.click('#sidebar [data-view="settings"]');
+  check(await pg.$eval('[data-setmode="fine"]', (e) => e.classList.contains('on')), 'настройки не «Тонкие»');
+  check(!(await pg.$('[data-navcmd="more"]')) && await pg.$('#sidebar [data-view="lab"]'), 'меню укоротилось само');
+  await pg.click('[data-setmode="simple"]');
+  await sleep(300);
+  const st = await conf(pg);
+  check(st.style === 'nordic' && st.ink === 'now' && st.partCount === 1.7 && st.setMode === 'simple' && st.tipsGuide === false, `настройки изменились: ${JSON.stringify([st.style, st.ink, st.partCount, st.setMode, st.tipsGuide])}`);
+}, { init: "sessionStorage.setItem('welcome', '1'); sessionStorage.setItem('seeded', '1'); sessionStorage.setItem('mockFiles', JSON.stringify({ settings: JSON.stringify({ folders: [], style: 'nordic', ink: 'now', partCount: 1.7 }) }));" });
+
+await scenario('стрелки ходят по списку после щелчка, иначе меняют громкость (1.40)', async (pg) => {
+  const vol = () => pg.evaluate(async () => (await import('./js/state.js')).settings.volume);
+  const selId = () => pg.evaluate(async () => (await import('./js/state.js')).S.sel);
+  const v0 = await vol();
+  await pg.keyboard.press('ArrowDown');
+  check(await vol() < v0, 'без щелчка стрелка не меняет громкость');
+  await pg.click('.row[data-i="2"] .r-album');
+  const v1 = await vol();
+  for (let i = 0; i < 20; i++) await pg.keyboard.press('ArrowDown');
+  check(await selId() === 22 && await vol() === v1, `строка ${await selId()}`);
+  await sleep(900);
+  const seenRow = () => pg.evaluate(() => {
+    const r = document.querySelector('.row.sel'), b = document.querySelector('#playerbar').getBoundingClientRect(), h = document.querySelector('.tl-head').getBoundingClientRect();
+    if (!r) return false;
+    const q = r.getBoundingClientRect();
+    return q.top >= h.bottom - 1 && q.bottom <= b.top + 1;
+  });
+  check(await seenRow(), 'выбранная строка не на виду');
+  await pg.screenshot({ path: path.join(shots, 'list-keys.png') });
+  for (let i = 0; i < 15; i++) await pg.keyboard.press('ArrowUp');
+  await sleep(900);
+  check(await seenRow(), 'вверх: строка не на виду');
+  await pg.keyboard.press('End');
+  await sleep(900);
+  check(await selId() === 53 && await seenRow(), 'End не в конце');
+  const title = await pg.$eval('.row.sel .r-title', (e) => e.textContent);
+  await pg.keyboard.press('Enter');
+  await pg.waitForFunction((t) => document.querySelector('#pb-title').textContent === t, title, { timeout: 4000 });
+  await pg.keyboard.press('Escape');
+  await pg.keyboard.press('ArrowUp');
+  check(await vol() > v1, 'после Esc стрелка не вернулась к громкости');
+});
+
+await scenario('открыт текст — обложка плавно уходит влево (1.40)', async (pg) => {
+  await pg.evaluate(async () => { const { settings } = await import('./js/state.js'); settings.nowSide = 'queue'; settings.playerLook = null; settings.style = 'aero'; (await import('./js/settings.js')).afterSetting('style'); });
+  await sleep(1200);
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.evaluate(async () => { const m = await import('./js/state.js'), p = await import('./js/player.js'); const i = m.S.viewList.findIndex((t) => t.has_lyrics); p.playTracks(m.S.viewList, i); });
+  await sleep(500);
+  await pg.click('#pb-cover');
+  await sleep(1200);
+  const x = () => pg.$eval('#now-cover', (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; });
+  check(Math.abs(await x() - 640) < 20, `обложка не по центру: ${await x()}`);
+  await pg.evaluate(() => { window.__xs = []; const f = () => { const r = document.querySelector('#now-cover').getBoundingClientRect(); window.__xs.push([Math.round(performance.now()), r.left + r.width / 2, r.width]); if (window.__xs.length < 400) requestAnimationFrame(f); }; f(); });
+  await pg.click('#now-lyrics');
+  await sleep(1400);
+  const x1 = await x();
+  check(x1 < 460, `обложка не сдвинулась: ${x1}`);
+  const xs = await pg.evaluate(() => window.__xs);
+  check(xs.every((p, i) => !i || p[1] <= xs[i - 1][1] + 6), 'обложка дёргается по дороге');
+  await pg.screenshot({ path: path.join(shots, 'now-text.png') });
+  await pg.click('#now-lyrics');
+  await sleep(1100);
+  check(Math.abs(await x() - 640) < 20, 'обложка не вернулась в центр');
+});
+
+await scenario('карточка: подпись песни её почерком (1.40)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  await songAt(pg, 5);
+  await sleep(500);
+  await pg.evaluate(async () => { const { curTrack } = await import('./js/state.js'); (await import('./js/npcard.js')).openCard(curTrack()); });
+  await pg.waitForSelector('#npc-sign-row:not([hidden])', { timeout: 5000 });
+  const px = () => pg.$eval('#npc', (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0; return h; });
+  for (const look of ['glow', 'vinyl', 'poster']) { await pg.click(`[data-npc="cardLook"][data-v="${look}"]`); await (await pg.$('#npc')).screenshot({ path: path.join(shots, `card-${look}.png`) }); }
+  const a = await px();
+  await pg.click('#npc-sign');
+  check(await px() !== a, 'подпись не выключается');
+}, { init: MUSIC });
 
 await browser.close();
 server.close();

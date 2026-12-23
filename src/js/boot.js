@@ -37,6 +37,7 @@ async function boot() {
       }
     } catch (e) {
       console.warn('Не удалось прочитать данные Glow из файлов', e);
+      window.__glowReadFailed = true; // не принять это за новую установку (1.40)
     }
     const setItem = Storage.prototype.setItem;
     const removeItem = Storage.prototype.removeItem;

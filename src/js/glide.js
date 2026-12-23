@@ -43,6 +43,8 @@ export function glideTo(el, top, { tau = TAU, near = 0 } = {}) {
   if (r && Math.abs(y - r.set) <= 2) { r.to = to; r.tau = tau; } else runs.set(el, { to, y, set: y, at: performance.now(), tau });
   if (!raf) raf = requestAnimationFrame(step);
 }
+/** Куда блок едет сейчас: место, на котором он остановится. */
+export const glideGoal = (el) => { const r = runs.get(el); return r && Math.abs(el.scrollTop - r.set) <= 2 ? r.to : el.scrollTop; };
 export function glideBy(el, dy, opts) {
   const r = runs.get(el);
   glideTo(el, (r && Math.abs(el.scrollTop - r.set) <= 2 ? r.to : el.scrollTop) + dy, opts);

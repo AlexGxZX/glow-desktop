@@ -935,6 +935,8 @@ export const FIND_WORDS = {
   reveal: 'проводник explorer',
   update: 'версия update',
   tour: 'помощь help tour',
+  fine: 'простые тонкие расширенные настройки simple advanced settings',
+  mode: 'слабый компьютер память эффекты графика performance memory effects mode',
   settings: 'настройки settings',
   style: 'стиль style тема',
   playlist: 'плейлист playlist',
@@ -1044,6 +1046,79 @@ export function djPlan(a, b, { now = 0, bars = 8, end = 0, stretch = 0.08 } = {}
     return { ...info, kind: 'blend', echo: false, bars: n, at: A[i], len, swap: len / 2, beat: pa, from, ratio, hold: from + len * ratio, ramp: ratio === 1 ? 0 : 16 * pa };
   }
   return null;
+}
+
+/** Буквы подписи: ход пера в своей клетке, x вправо, y вверх от строки. */
+const PEN = {
+  caps: [
+    [[-0.1, 0.75], [0.35, 1.25], [1.15, 1.5], [0.95, 0.75], [0.45, -0.05], [-0.1, -0.15], [-0.15, 0.2], [0.5, 0.35], [1.2, 0.05]],
+    [[0.1, 1.05], [-0.15, 1.3], [0.1, 1.55], [0.35, 1], [0.1, 0], [0.05, 0.1], [0.75, 1.5], [0.8, 0.9], [0.7, 0.02], [1.25, 0.08]],
+    [[1, 1.2], [0.75, 1.5], [0.3, 1.25], [0.6, 0.8], [0.9, 0.45], [0.55, 0], [-0.1, 0.1], [-0.05, 0.35], [1.25, 0.1]],
+    [[0.2, 0.9], [0.05, 1.35], [0.8, 1.55], [1.3, 1], [0.95, 0.15], [0.15, -0.1], [-0.2, 0.55], [0.35, 1.05], [0.75, 0.4], [1.35, 0.06]],
+  ],
+  tall: [[0.45, 0.5], [0.72, 1.02], [0.42, 1.08], [0.32, 0.5], [0.45, 0.02], [0.9, 0.08]],
+  deep: [[0.5, 0.48], [0.2, 0.4], [0.25, 0.06], [0.58, 0.45], [0.55, -0.45], [0.25, -0.82], [0.1, -0.5], [0.95, 0.1]],
+  loop: [[0.55, 0.28], [0.6, 0.52], [0.32, 0.5], [0.25, 0.18], [0.5, 0], [0.95, 0.1]],
+  hump: [[0.14, 0.46], [0.2, 0.03], [0.44, 0.48], [0.58, 0.42], [0.62, 0.04], [1, 0.1]],
+  wave: [[0.35, 0.42], [0.45, 0.08], [0.7, 0.1], [1, 0.16]],
+};
+
+/**
+ * Подпись песни (1.40) для карточки: размашистый автограф, где каждая буква — кусок песни. Громкий бас даёт
+ * петли вниз, вокал — высокие петли, ровная середина — округлые буквы, тихое место — просто волна. Рисуется
+ * одним движением вместе с росчерком под строкой. Возвращает контур в поле w × h или null.
+ */
+export function signPath(p, w, h) {
+  if (!p || p.length < 600 || !(w > 4)) return null;
+  const N = 7, seg = (b, i) => { let s = 0; const a = Math.floor((i * 200) / N), z = Math.floor(((i + 1) * 200) / N); for (let k = a; k < z; k++) s += p[b * 200 + k]; return s / (z - a) / 255; };
+  // Полосы сравниваем с самой песней: и ровный трек должен получить разные буквы.
+  const band = [0, 1, 2].map((b) => { const v = Array.from({ length: N }, (_, i) => seg(b, i)), lo = Math.min(...v), hi = Math.max(...v); return v.map((x) => (hi - lo < 0.01 ? 0.5 : (x - lo) / (hi - lo))); });
+  let seed = 7;
+  for (let i = 0; i < 600; i += 7) seed = (Math.imul(seed, 31) + p[i]) >>> 0;
+  const rnd = (i) => { const x = Math.sin((seed % 9973) * 0.13 + i * 12.9898) * 43758.5453; return x - Math.floor(x); };
+  const key = [], put = (list, x, wide, high) => { for (const [a, b] of list) key.push([x + a * wide, b * high]); };
+  const slant = 0.28 + rnd(2) * 0.22, tight = 0.86 + rnd(3) * 0.3;
+  put(PEN.caps[seed % 4], 0, 0.95, 1);
+  let x = 1.05, prev = '';
+  for (let i = 1; i < N; i++) {
+    const lo = band[0][i], md = band[1][i], hi = band[2][i], calm = lo + md + hi;
+    let kind = calm < 0.7 ? 'wave' : md + rnd(i) * 0.5 > 1.02 ? 'tall' : lo + rnd(i + 9) * 0.4 > 1.02 ? 'deep' : hi > 0.5 ? 'loop' : 'hump';
+    if (kind === prev && kind !== 'loop') kind = kind === 'hump' ? 'loop' : 'hump';
+    prev = kind;
+    // К концу буквы торопятся: ниже и шире.
+    const run = i / N, wide = (kind === 'wave' ? 0.85 : 0.52 + 0.2 * md) * tight * (1 + run * 0.35);
+    put(PEN[kind], x, wide, (kind === 'tall' ? 1.12 : 0.95) * (1 - run * 0.38));
+    x += wide;
+  }
+  // Росчерк тем же движением: хвост вверх, петля назад под всю строку и резкий уход вправо.
+  const f1 = 0.5 + rnd(5) * 0.35, back = 0.05 + rnd(6) * 0.3;
+  key.push([x + 0.35, 0.34], [x + 0.62, f1], [x + 0.35, f1 * 0.62], [x - 0.7, -0.38], [x * 0.5, -0.62], [x * back, -0.72], [x * back + 0.12, -0.92], [x * 0.55, -0.84], [x + 0.75, -0.42]);
+  // Плавная кривая через все точки.
+  const pts = [], at = (i) => key[Math.max(0, Math.min(key.length - 1, i))];
+  for (let i = 0; i + 1 < key.length; i++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    for (let k = 0; k < 14; k++) {
+      const t = k / 14, q = (m) => 0.5 * (2 * b[m] + (c[m] - a[m]) * t + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t * t + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t * t * t);
+      const y = q(1);
+      pts.push([q(0) + y * slant, -y]);
+    }
+  }
+  const box = (m) => { let lo = 1e9, hi = -1e9; for (const q of pts) { lo = Math.min(lo, q[m]); hi = Math.max(hi, q[m]); } return [lo, hi]; };
+  const [x0, x1] = box(0), [y0, y1] = box(1), pad = h * 0.03, k = Math.min((w - pad * 2) / (x1 - x0), (h - pad * 2) / (y1 - y0));
+  const ox = (w - (x1 - x0) * k) / 2, oy = (h - (y1 - y0) * k) / 2;
+  for (const q of pts) { q[0] = ox + (q[0] - x0) * k; q[1] = oy + (q[1] - y0) * k; }
+  // Нажим: вниз — жирно, вверх — волосок; начало и конец сходят на остриё.
+  const M = pts.length - 1, T = pts.map((q, i) => { const a = pts[Math.max(0, i - 1)], c = pts[Math.min(M, i + 1)], dx = c[0] - a[0], dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1; return k * (0.016 + 0.034 * Math.max(0, dy / l) + 0.014 * Math.max(0, dx / l)); });
+  for (let r = 0; r < 4; r++) for (let i = 1; i < M; i++) T[i] = (T[i - 1] + T[i] * 2 + T[i + 1]) / 4;
+  const end = (i) => Math.min(1, 0.25 + i / 14, 0.04 + (M - i) / 34), f = (v) => v.toFixed(1), L = [], R = [];
+  pts.forEach((q, i) => {
+    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(M, i + 1)], dx = c[0] - a[0], dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1, t = T[i] * end(i);
+    L.push(`${f(q[0] - (dy / l) * t)} ${f(q[1] + (dx / l) * t)}`); R.push(`${f(q[0] + (dy / l) * t)} ${f(q[1] - (dx / l) * t)}`);
+  });
+  // Кусками: петли пересекают сами себя, и в одном контуре заливка бы вычиталась.
+  const out = [];
+  for (let i = 0; i < M; i += 5) { const e = Math.min(M, i + 6); out.push(`M${L.slice(i, e + 1).join('L')}L${R.slice(i, e + 1).reverse().join('L')}Z`); }
+  return out.join('');
 }
 
 /**
