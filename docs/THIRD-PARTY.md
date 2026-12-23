@@ -1,0 +1,28 @@
+# Лицензия Glow и чужие компоненты
+
+Copyright (C) 2026 AlexGxZX
+
+Glow распространяется на условиях GNU General Public License версии 3. Полный текст — в файле [LICENSE](../LICENSE). Программа поставляется без каких-либо гарантий.
+
+## Дополнительное разрешение (GPL-3.0, раздел 7)
+
+As an additional permission under section 7 of the GNU GPL version 3, the copyright holder of Glow gives you permission to link or combine Glow with Microsoft DirectML, the Microsoft Visual C++ runtime and Microsoft Edge WebView2, and to convey the resulting work. The GPL applies to all parts of the resulting work other than those components, which stay under their own licenses.
+
+По-русски: Glow можно собирать и распространять вместе с DirectML, библиотеками Visual C++ и WebView2 от Microsoft, хотя их код закрыт.
+
+## Что входит в установщик или скачивается программой
+
+| Компонент | Для чего | Лицензия |
+|---|---|---|
+| [Tauri](https://github.com/tauri-apps/tauri) | окно программы | MIT или Apache-2.0 |
+| [FFmpeg](https://github.com/FFmpeg/FFmpeg), сборка [scripts/build-ffmpeg.sh](../scripts/build-ffmpeg.sh) | звук AC-3, DTS, TrueHD, Opus | LGPL-2.1+ |
+| [libmpv](https://github.com/mpv-player/mpv), сборка [mpv-winbuild](https://github.com/zhongfly/mpv-winbuild) (lgpl) | видео AVI, HEVC и других форматов | LGPL-2.1+, FFmpeg внутри — LGPL-3.0 |
+| [Symphonia](https://github.com/pdeljanov/Symphonia) | декодеры звука | MPL-2.0 |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | автосубтитры | MIT |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | запуск модели караоке | MIT |
+| [DirectML](https://www.nuget.org/packages/Microsoft.AI.DirectML) | караоке на видеокарте | закрытая лицензия Microsoft, распространение с программами разрешено |
+| [Mel-Band RoFormer](https://huggingface.co/KimberleyJSN/melbandroformer), Kimberley Jensen | отделение голоса | MIT |
+| [AutoEq](https://github.com/jaakkopasanen/AutoEq), Jaakko Pasanen | профили наушников | MIT, [текст](../src/data/AUTOEQ-LICENSE.txt) |
+| Шрифты интерфейса | стили | SIL OFL 1.1, [текст](../src/fonts/OFL.txt) |
+
+Остальные библиотеки Rust перечислены в `src-tauri/Cargo.lock`, у каждой своя свободная лицензия.
