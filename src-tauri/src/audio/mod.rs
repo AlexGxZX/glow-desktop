@@ -615,6 +615,13 @@ impl Mixer {
         !self.paused && !self.finished && self.cur.is_some()
     }
 
+    /// Пока тихо, громкость и усиление встают на место сразу (1.40.3). Раньше они доезжали уже
+    /// по звуку, и после запуска первые миллисекунды трека звучали на громкости по умолчанию.
+    fn settle(&mut self) {
+        self.vol_now = if self.muted { 0.0 } else { self.volume };
+        self.dsp.settle();
+    }
+
     fn maybe_crossfade(&mut self) {
         if self.xf.is_some()
             || self.cue.is_some()
@@ -739,6 +746,7 @@ impl Mixer {
     fn mix(&mut self, out: &mut [f32], second: bool) {
         out.iter_mut().for_each(|v| *v = 0.0);
         if !self.playing() {
+            self.settle();
             self.tap.iter_mut().for_each(|v| *v = 0.0);
             if second {
                 second::push(out, self.rate, self.muted);
@@ -1597,6 +1605,10 @@ pub fn audio_set(p: AudioParams) {
         if let Some(c) = m.cur.as_mut() {
             c.gain = v;
         }
+    }
+    // Устройство на паузе может спать и не спрашивать звук: не ждём его.
+    if !m.playing() {
+        m.settle();
     }
 }
 

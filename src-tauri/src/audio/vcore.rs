@@ -50,6 +50,9 @@ impl VMixer {
     fn render(&mut self, out: &mut [f32]) {
         out.iter_mut().for_each(|v| *v = 0.0);
         if !self.playing() {
+            // Как у музыки: громкость, сменённая на паузе, не доезжает по звуку (1.40.3).
+            self.vol_now = if self.muted { 0.0 } else { self.volume };
+            self.dsp.settle();
             return;
         }
         let frames = out.len() / 2;
@@ -229,7 +232,7 @@ fn open() -> Result<(Arc<Mutex<VMixer>>, u32), String> {
             finished: false,
             ended_sent: false,
             volume: m.volume,
-            vol_now: m.volume,
+            vol_now: if m.muted { 0.0 } else { m.volume },
             vol_k: 0.0,
             muted: m.muted,
             dsp: d,

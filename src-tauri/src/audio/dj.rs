@@ -285,6 +285,40 @@ mod tests {
         (out, adv, st)
     }
 
+    /// Запуск Glow: громкость прислали до первого звука — громче неё не должно быть ни отсчёта.
+    #[test]
+    fn starts_at_the_set_volume() {
+        let _solo = SOLO.lock().unwrap_or_else(|e| e.into_inner());
+        let a = clicks("start", 48000, 2.0, 0.05, 2.0);
+        let peak = |vol: f32, muted: bool, db: f64| {
+            let (tx, _rx) = mpsc::channel();
+            let mut m = Mixer::new(tx);
+            m.dsp.set_limiter(false);
+            m.cur = Some(Voice::spawn(1, a.clone(), 0.0, 1.0, 48000).unwrap().0);
+            WAIT.set(true);
+            let mut buf = vec![0f32; 480 * 2];
+            m.mix(&mut buf, false); // пауза
+            (m.volume, m.muted) = (vol, muted);
+            m.dsp.set_preamp(db);
+            m.mix(&mut buf, false);
+            m.paused = false;
+            let mut first = 0f32;
+            for _ in 0..10 {
+                m.mix(&mut buf, false);
+                first = buf.iter().fold(first, |p, v| p.max(v.abs()));
+            }
+            first
+        };
+        let full = peak(1.0, false, 0.0);
+        assert!(full > 0.3, "нет звука: {full}");
+        let quiet = peak(0.01, false, 0.0);
+        assert!((quiet - full * 0.01).abs() < 1e-3, "громкий толчок: {quiet}");
+        assert_eq!(peak(1.0, true, 0.0), 0.0);
+        let half = peak(1.0, false, -6.0206);
+        assert!((half - full * 0.5).abs() < 1e-2, "усиление доезжает по звуку: {half}");
+        let _ = std::fs::remove_file(&a);
+    }
+
     /// Начала щелчков, с.
     fn hits(x: &[f32]) -> Vec<f64> {
         let mut v: Vec<f64> = Vec::new();

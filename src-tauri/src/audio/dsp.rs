@@ -454,6 +454,13 @@ impl Dsp {
         d
     }
 
+    /// Звук молчит: новое усиление вступит сразу, без плавного перехода.
+    pub fn settle(&mut self) {
+        if self.pre_now != self.preamp {
+            self.pre_now = f32::NAN;
+        }
+    }
+
     /// Стерео-буфер (L, R, L, R…) на месте.
     pub fn process(&mut self, buf: &mut [f32]) {
         let any_eq = self.bands.iter().any(|b| b.on);
