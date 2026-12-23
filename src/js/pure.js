@@ -935,6 +935,7 @@ export const FIND_WORDS = {
   reveal: 'проводник explorer',
   update: 'версия update',
   tour: 'помощь help tour',
+  pic: 'фото картинка обои палитра тема photo image wallpaper theme style from picture',
   fine: 'простые тонкие расширенные настройки simple advanced settings',
   mode: 'слабый компьютер память эффекты графика performance memory effects mode',
   settings: 'настройки settings',
@@ -1207,4 +1208,90 @@ export function lineMood(text, en = 0.7) {
   const v = { sad: n.sad * (1.25 - en * 0.45), angry: n.angry * (0.55 + en * 0.7), tender: n.tender * 0.95, joy: n.joy * (0.6 + en * 0.45) };
   const best = Object.keys(v).reduce((x, y) => (v[y] > v[x] ? y : x));
   return v[best] >= 0.7 ? best : '';
+}
+
+// ================= Стиль под жанр (1.40.1) =================
+
+/** Семейства жанров: [id, название, стиль по умолчанию, слова в теге]. Порядок важен: частное раньше общего. */
+export const GENRES = [
+  ['chip', 'Чиптюн и 8 бит', 'term', /chip ?-?tune|8-?bit|чиптюн|8 бит|video ?game|game music|игров/],
+  ['synthwave', 'Синтвейв и ретро', 'noir', /synth ?-?wave|retro ?-?wave|vapor ?-?wave|outrun|dark ?-?wave|cold ?-?wave|synth-?pop|new wave|ретровейв|синтвейв|синти-?поп|80s|80-е/],
+  ['anime', 'Аниме и J-pop', 'anime', /anime|аниме|j-?pop|j-?rock|vocaloid|city pop|k-?pop/],
+  ['metal', 'Метал', 'obsidian', /metal|метал|djent|grindcore|deathcore|doom/],
+  ['punk', 'Панк', 'swiss', /punk|панк|hardcore|хардкор|emo\b|эмо\b|\bska\b/],
+  ['jazz', 'Джаз и блюз', 'premium', /jazz|джаз|blues|блюз|swing|свинг|bossa|bebop/],
+  ['classical', 'Классика', 'paper', /classic(?!.*rock)|классик|классич|orchestr|оркестр|symphon|симфон|opera|опера|baroque|барокко|chamber|piano|фортепиано/],
+  ['disco', 'Диско и фанк', 'mag70', /disco|диско|funk|фанк|motown|70s|70-е/],
+  ['hiphop', 'Хип-хоп и рэп', 'graphite', /hip ?-?hop|хип ?-?хоп|\brap\b|рэп|trap|трэп|grime|drill|phonk|фонк/],
+  ['soul', 'Соул и R&B', 'burgundy', /soul|соул|r ?[&n'’] ?b\b|rnb|gospel|госпел/],
+  ['ambient', 'Эмбиент и чилаут', 'space', /ambient|эмбиент|trip ?-?hop|трип-?хоп|chill|чил|lo-?fi|лоу-?фай|down ?tempo|new age|нью-?эйдж|meditat|медитат|drone|post-?rock|пост-?рок/],
+  ['electronic', 'Электроника', 'aurora', /electro|электро|edm|techno|техно|house|хаус|trance|транс|drum ?(&|and|n|'n') ?bass|dnb|dub ?step|дабстеп|breakbeat|\bidm\b|garage|dance|танцев|rave|club/],
+  ['ost', 'Саундтреки', 'ambient', /soundtrack|саундтрек|\bost\b|score|film|фильм|movie|кино|theme/],
+  ['folk', 'Фолк и авторская', 'forest', /folk|фолк|country|кантри|acoustic|акуст|bard|бард|авторск|singer|celtic|кельт|народн|world|этно|ethnic/],
+  ['rock', 'Рок', 'studio', /rock|рок|grunge|гранж|indie|инди|alternative|альтернатив|shoegaze|britpop|psychedel/],
+  ['pop', 'Поп', 'dynamic', /pop|поп|эстрада|шансон|chanson|reggae|регги|latin|латин|hits/],
+];
+
+/** Тег жанра → id семейства или ''. В теге бывает несколько жанров: берём первый узнанный. */
+export function genreFamily(tag) {
+  for (const part of String(tag || '').toLowerCase().replace(/ё/g, 'е').split(/[;,/|\\]+/)) {
+    const p = part.trim();
+    if (!p) continue;
+    for (const [id, , , re] of GENRES) if (re.test(p)) return id;
+  }
+  return '';
+}
+
+/** Жанр альбома — тот, что у большинства его треков. */
+export function albumFamily(tracks) {
+  const n = new Map();
+  for (const t of tracks) { const f = genreFamily(t.genre); if (f) n.set(f, (n.get(f) || 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
+/**
+ * Что сделать со стилем. st: { style, now, home } — включённый стиль, стиль, который включил жанр, и стиль, к которому вернуться.
+ * want — стиль для жанра ('' — такого нет). Возвращает новые { style, now, home }.
+ */
+export function genreStep({ style, now, home }, want) {
+  if (now && style !== now) { now = ''; home = ''; } // стиль сменили руками — теперь он и есть основной
+  if (!want) return { style: now ? home || style : style, now: '', home: '' };
+  if (style === want) return { style, now, home };
+  return { style: want, now: want, home: now ? home : style };
+}
+
+/**
+ * ReplayGain считает от −18 LUFS, это тише, чем в стриминге. Насколько поднять до выбранного уровня, в дБ (1.40.1).
+ * Без лимитера не поднимаем: тихие треки с плюсовой поправкой начали бы хрипеть.
+ */
+export function rgBoost(target, eq) {
+  if (eq && eq.limiter === false) return 0;
+  const t = Number(target);
+  return t >= -18 && t <= -9 ? t + 18 : 0;
+}
+
+// ================= Редкие дни (1.40.1) =================
+
+const SYNODIC = 29.530588853;
+/** Фаза Луны: 0 — новолуние, 0.5 — полнолуние. Средняя луна ошибается до 14 часов, поэтому добавлены главные поправки (Meeus). */
+export function moonPhase(d) {
+  const jd = d.getTime() / 86400000 + 2440587.5, T = (jd - 2451545) / 36525, r = Math.PI / 180;
+  const D = 297.8501921 + 445267.1114034 * T, M = 357.5291092 + 35999.0502909 * T, A = 134.9633964 + 477198.8675055 * T;
+  const e = D + 6.289 * Math.sin(A * r) - 2.1 * Math.sin(M * r) + 1.274 * Math.sin((2 * D - A) * r) + 0.658 * Math.sin(2 * D * r) + 0.214 * Math.sin(2 * A * r);
+  return (((e % 360) + 360) % 360) / 360;
+}
+/** Сколько суток до ближайшего полнолуния (отрицательное — уже прошло). */
+export const fullMoonIn = (d) => { const p = moonPhase(d); return (0.5 - p) * SYNODIC; };
+
+/** Особый день: moon | stars | bats | cat | orbit | notes | ''. */
+export function rareDay(d) {
+  const m = d.getMonth() + 1, n = d.getDate(), h = d.getHours(), at = m * 100 + n;
+  if (at === 1031 || (at === 1101 && h < 6)) return 'bats';
+  if (n === 13 && d.getDay() === 5) return 'cat';
+  if (at === 412) return 'orbit';
+  if (at === 1001) return 'notes';
+  // Ночь персеид (12–13 августа) и геминид (13–14 декабря): звездопад виден вечером и ночью.
+  if (([812, 1213].includes(at) && h >= 18) || ([813, 1214].includes(at) && (h < 6 || h >= 18))) return 'stars';
+  if (Math.abs(fullMoonIn(d)) < 0.75 && (h >= 17 || h < 8)) return 'moon';
+  return '';
 }

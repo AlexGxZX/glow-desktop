@@ -6,7 +6,7 @@ import { CastEngine } from './cast.js';
 import { confirmModal, hideMenu, showMenu } from './dialogs.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
-import { addToQueue, afterQueueChange, countPlay, cycleRepeat, next, playNext, playTracks, prev, removeFromQueue, setVolume, startCurrent, toggleFav, toggleShuffle, togglePlay, updateButtons } from './player.js';
+import { addToQueue, afterQueueChange, countPlay, cycleRepeat, next, playNext, playTracks, prev, removeFromQueue, stepVolume, startCurrent, toggleFav, toggleShuffle, togglePlay, updateButtons } from './player.js';
 import { partyOp, partyQueue } from './pure.js';
 import { tog } from './settings.js';
 import { LS, S, curTrack, engine, favs, isFav, meta, saveSettings, settings, sortTracks } from './state.js';
@@ -69,7 +69,7 @@ function onCmd(m) {
     case 'next': next(); break;
     case 'prev': prev(); break;
     case 'seek': if (Number.isFinite(m.value)) engine.seek(m.value); break;
-    case 'volume': if (Number.isFinite(m.value)) setVolume(m.value); break;
+    case 'volume': if (Number.isFinite(m.value)) stepVolume(m.value - settings.volume); break;
     case 'mute': settings.muted = !settings.muted; engine.setMuted(settings.muted); saveSettings(); updateButtons(); break;
     case 'shuffle': toggleShuffle(); break;
     case 'repeat': cycleRepeat(); break;

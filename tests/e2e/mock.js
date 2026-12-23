@@ -188,5 +188,5 @@
       listen: async (name, cb) => { (window.__glowListeners[name] ||= []).push(cb); return () => {}; },
     },
   };
-  if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('glow.settings', JSON.stringify({ folders: ['C:\\Music'], scanOnStart: false })); }
+  if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('glow.settings', JSON.stringify({ folders: ['C:\\Music'], scanOnStart: false, splash: !!sessionStorage.getItem('splash'), rareSeen: 'off' })); }
 })();

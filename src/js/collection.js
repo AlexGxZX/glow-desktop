@@ -1,5 +1,6 @@
 // Glow для ПК — медиатека: плейлисты .m3u, перетаскивание файлов в окно, дубликаты, «Итоги года».
 
+import { PIC_FILE, openPicture } from './picdialog.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { confirmModal, openModal } from './dialogs.js';
@@ -62,6 +63,8 @@ export async function importM3u(paths) {
 /** Файлы, перетащенные из Проводника: плейлисты импортируются, музыка играет или идёт в медиатеку. */
 export async function handleDrop(paths) {
   if (!paths || !paths.length) return;
+  // Одна картинка — стиль из неё (1.40.1).
+  if (paths.length === 1 && PIC_FILE.test(paths[0])) { openPicture(paths[0]); return; }
   const lists = paths.filter((p) => /\.m3u8?$/i.test(p));
   if (lists.length) await importM3u(lists);
   let rest = paths.filter((p) => !/\.m3u8?$/i.test(p));
@@ -136,7 +139,12 @@ export function initDrop() {
   over.innerHTML = `<div class="drop-card">${I.music}<div class="title">Отпусти, чтобы играть</div><div class="caption">Музыка, папки или плейлисты .m3u</div></div>`;
   document.body.appendChild(over);
   const ev = TAURI.event;
-  ev.listen('tauri://drag-enter', () => over.classList.add('show'));
+  ev.listen('tauri://drag-enter', (e) => {
+    const p = (e.payload && e.payload.paths) || [], pic = p.length === 1 && PIC_FILE.test(p[0]);
+    over.querySelector('.title').textContent = tl(pic ? 'Отпусти — сделаю стиль из картинки' : 'Отпусти, чтобы играть');
+    over.querySelector('.caption').hidden = pic;
+    over.classList.add('show');
+  });
   ev.listen('tauri://drag-leave', () => over.classList.remove('show'));
   ev.listen('tauri://drag-drop', (e) => {
     over.classList.remove('show');

@@ -162,6 +162,8 @@ if (process.env.GLOW_LOOKS) {
   await browser.close(); server.close(); process.exit(0);
 }
 
+const mod = (pg, file, fn, arg) => pg.evaluate(`(async (a) => (${fn})(await import('./js/${file}.js'), a))(${JSON.stringify(arg ?? null)})`);
+
 await scenario('медиатека загружается, трек играет', async (pg) => {
   check(await pg.$$eval('.row', (r) => r.length) > 5, 'нет строк в списке треков');
   await pg.dblclick('.row[data-i="0"]');
@@ -2056,37 +2058,76 @@ await scenario('обновление не трогает настройки то
   check(st.style === 'nordic' && st.ink === 'now' && st.partCount === 1.7 && st.setMode === 'simple' && st.tipsGuide === false, `настройки изменились: ${JSON.stringify([st.style, st.ink, st.partCount, st.setMode, st.tipsGuide])}`);
 }, { init: "sessionStorage.setItem('welcome', '1'); sessionStorage.setItem('seeded', '1'); sessionStorage.setItem('mockFiles', JSON.stringify({ settings: JSON.stringify({ folders: [], style: 'nordic', ink: 'now', partCount: 1.7 }) }));" });
 
-await scenario('стрелки ходят по списку после щелчка, иначе меняют громкость (1.40)', async (pg) => {
+await scenario('стрелки ходят по списку, громкость — с Ctrl и на экране плеера (1.40.1)', async (pg) => {
   const vol = () => pg.evaluate(async () => (await import('./js/state.js')).settings.volume);
   const selId = () => pg.evaluate(async () => (await import('./js/state.js')).S.sel);
   const v0 = await vol();
   await pg.keyboard.press('ArrowDown');
-  check(await vol() < v0, 'без щелчка стрелка не меняет громкость');
+  check(await selId() === 0 && await vol() === v0, 'без щелчка стрелка не выбирает первую строку');
+  await pg.keyboard.press('Control+ArrowDown');
+  check(await vol() < v0, 'Ctrl+↓ не меняет громкость');
   await pg.click('.row[data-i="2"] .r-album');
   const v1 = await vol();
   for (let i = 0; i < 20; i++) await pg.keyboard.press('ArrowDown');
   check(await selId() === 22 && await vol() === v1, `строка ${await selId()}`);
-  await sleep(900);
-  const seenRow = () => pg.evaluate(() => {
+  // Прокрутка плавная: без видеокарты кадры редкие и список едет дольше. Ждём, пока доедет, а не время.
+  const seenRow = (why) => pg.waitForFunction(() => {
     const r = document.querySelector('.row.sel'), b = document.querySelector('#playerbar').getBoundingClientRect(), h = document.querySelector('.tl-head').getBoundingClientRect();
     if (!r) return false;
     const q = r.getBoundingClientRect();
     return q.top >= h.bottom - 1 && q.bottom <= b.top + 1;
-  });
-  check(await seenRow(), 'выбранная строка не на виду');
+  }, null, { timeout: 8000 }).catch(() => { throw new Error(why); });
+  await seenRow('выбранная строка не на виду');
   await pg.screenshot({ path: path.join(shots, 'list-keys.png') });
   for (let i = 0; i < 15; i++) await pg.keyboard.press('ArrowUp');
-  await sleep(900);
-  check(await seenRow(), 'вверх: строка не на виду');
+  await seenRow('вверх: строка не на виду');
   await pg.keyboard.press('End');
-  await sleep(900);
-  check(await selId() === 53 && await seenRow(), 'End не в конце');
+  await seenRow('End: строка не на виду');
+  check(await selId() === 53, 'End не в конце');
   const title = await pg.$eval('.row.sel .r-title', (e) => e.textContent);
   await pg.keyboard.press('Enter');
   await pg.waitForFunction((t) => document.querySelector('#pb-title').textContent === t, title, { timeout: 4000 });
   await pg.keyboard.press('Escape');
   await pg.keyboard.press('ArrowUp');
-  check(await vol() > v1, 'после Esc стрелка не вернулась к громкости');
+  check(await vol() === v1, 'после Esc стрелка трогает громкость');
+  // На странице без списка стрелки прокручивают.
+  await pg.click('#sidebar .nav[data-view="settings"]');
+  await pg.keyboard.press('ArrowDown');
+  await pg.waitForFunction(() => document.querySelector('#content').scrollTop > 60);
+  check(await vol() === v1, 'в настройках стрелка трогает громкость');
+  await pg.click('#pb-cover');
+  await pg.waitForSelector('#now.open, body.now-open, #now:not(.hidden)');
+  await sleep(600);
+  await pg.keyboard.press('ArrowUp');
+  check(await vol() > v1, 'на экране плеера стрелка не меняет громкость');
+});
+
+await scenario('громкость не уезжает сама: колесо и брошенный ползунок (1.40.1)', async (pg) => {
+  const vol = () => mod(pg, 'state', '(m) => m.settings.volume');
+  const at = async (sel) => { const b = await (await pg.$(sel)).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const v0 = await vol();
+  await pg.mouse.move(...await at('#b-lyrics'));
+  await pg.mouse.wheel(0, 100);
+  await sleep(500);
+  check(await vol() === v0, 'колесо над кнопками меняет громкость');
+  // Прокручивал список, и мышь съехала на ползунок тем же движением.
+  await pg.evaluate(() => { for (const q of ['#content', '#volume', '#volume', '#volume']) document.querySelector(q).dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })); });
+  await pg.mouse.move(...await at('#volume'));
+  check(await vol() === v0, 'прокрутка списка утащила громкость');
+  await sleep(700);
+  await pg.mouse.wheel(0, 100);
+  await pg.waitForFunction(() => /Громкость/.test(document.querySelector('#toast').textContent));
+  check(Math.abs(await vol() - (v0 - 0.05)) < 0.001, `один щелчок колеса — не один шаг: ${await vol()}`);
+  // Кнопку мыши отпустили за окном: отпускания не пришло, мышь едет над ползунком без нажатия.
+  const [x, y] = await at('#volume');
+  const after = await pg.evaluate(async ([x, y]) => {
+    const el = document.querySelector('#volume'), m = await import('./js/state.js');
+    el.classList.add('drag');
+    const v = m.settings.volume;
+    el.dispatchEvent(new PointerEvent('pointermove', { clientX: x - 40, clientY: y, buttons: 0, bubbles: true }));
+    return m.settings.volume === v && !el.classList.contains('drag');
+  }, [x, y]);
+  check(after, 'ползунок едет за мышью без нажатия');
 });
 
 await scenario('открыт текст — обложка плавно уходит влево (1.40)', async (pg) => {
@@ -2124,6 +2165,123 @@ await scenario('карточка: подпись песни её почерко�
   await pg.click('#npc-sign');
   check(await px() !== a, 'подпись не выключается');
 }, { init: MUSIC });
+
+// ---------- 1.40.1 ----------
+
+await scenario('стиль из картинки: окно, выбор, готовый стиль, отмена и редактор (1.40.1)', async (pg) => {
+  await pg.click('#sidebar .nav[data-view="settings"]');
+  await pg.click('[data-cmd="style-pic"]');
+  await pg.waitForSelector('.pic-empty [data-pic="file"]');
+  await pg.click('[data-pic="file"]');
+  await pg.waitForSelector('.pic-win');
+  await sleep(500);
+  await pg.screenshot({ path: path.join(shots, 'pic-style.png') });
+  const bg = () => pg.$eval('.pic-win', (e) => e.getAttribute('style'));
+  const dark = await bg();
+  await pg.click('[data-pick="light"]:not(.on)');
+  check(await bg() !== dark, 'тон не меняется');
+  await pg.click('[data-pick="char"][data-v="poster"]');
+  check(await pg.$eval('.pw-title', (e) => getComputedStyle(e).textTransform) === 'uppercase', 'характер не меняется');
+  await pg.click('[data-pic="use"]');
+  await pg.waitForFunction(() => document.body.classList.contains('u-style'));
+  await pg.waitForSelector('.pic-win', { state: 'detached' });
+  await sleep(900);
+  await pg.click('.toast-undo');
+  await pg.waitForFunction(() => document.body.classList.contains('style-aura'));
+  check(await pg.evaluate(() => JSON.parse(localStorage.getItem('glow.customStyles')).length) === 0, 'отменённый стиль остался в списке');
+  // Картинку перетащили в окно — и сразу в редактор.
+  await pg.evaluate(() => window.__glowEmit('tauri://drag-drop', { paths: ['C:\\covers\\c2.jpg'] }));
+  await pg.waitForSelector('.pic-win');
+  await pg.click('[data-pic="edit"]');
+  await pg.waitForSelector('#editor:not(.hidden)');
+  check(await pg.evaluate(() => document.body.classList.contains('editing') && !document.querySelector('.modal-back:not(.out) .pic-modal')), 'редактор не открылся');
+});
+
+await scenario('стиль под жанр альбома: включается, держит ручной выбор, возвращается (1.40.1)', async (pg) => {
+  const style = () => mod(pg, 'state', '(m) => m.settings.style');
+  const wears = (id) => pg.waitForFunction((id) => document.body.classList.contains(`style-${id}`), id, { timeout: 15000 });
+  const play = (i) => pg.evaluate(async (i) => { const m = await import('./js/state.js'); (await import('./js/player.js')).playTracks([m.S.albums[i].tracks[0]], 0); }, i);
+  await pg.evaluate(async () => { const m = await import('./js/state.js'); ['Jazz', 'Метал', 'Непонятно'].forEach((g, i) => m.S.albums[i].tracks.forEach((t) => { t.genre = g; })); });
+  await play(0);
+  await sleep(1900);
+  check(await style() === 'aura', 'выключенная настройка сменила стиль');
+  await pg.click('#sidebar .nav[data-view="settings"]');
+  await pg.click('[data-toggle="genreOn"]');
+  await wears('premium');
+  await pg.waitForSelector('.genre-grid select');
+  check((await pg.$$('.genre-grid select')).length === 16, 'не все жанры');
+  await pg.evaluate(() => document.querySelector('.genre-grid').scrollIntoView({ block: 'center' }));
+  await sleep(800);
+  await pg.screenshot({ path: path.join(shots, 'genre-style.png') });
+  await play(1);
+  await wears('obsidian');
+  await play(2);
+  await wears('aura');
+  // Своя пара и ручной выбор.
+  await pg.selectOption('select[data-genre="jazz"]', 'paper');
+  await play(0);
+  await wears('paper');
+  await mod(pg, 'settings', "(m) => m.useStyle('nordic')");
+  await sleep(1900);
+  check(await style() === 'nordic', 'ручной выбор перебит');
+  await play(1);
+  await wears('obsidian');
+  await pg.click('[data-toggle="genreOn"]');
+  await wears('nordic');
+});
+
+await scenario('живые кнопки: пружина, материал и звук (1.40.1)', async (pg) => {
+  const btn = await pg.$('.view-head .btn.primary');
+  const b = await btn.boundingBox();
+  const scale = () => btn.evaluate((e) => Number(getComputedStyle(e).scale) || 1);
+  await pg.mouse.move(b.x + 12, b.y + 10);
+  await pg.mouse.down();
+  await sleep(300);
+  check(await scale() < 0.98, `кнопка не прожимается: ${await scale()}`);
+  await pg.mouse.move(b.x + 12, b.y - 60);
+  await pg.mouse.up();
+  await sleep(900);
+  check(await scale() === 1, 'кнопка не вернулась');
+  check(await mod(pg, 'alive', '(m) => m.aliveState().ctx === null'), 'звук включён сам');
+  await mod(pg, 'state', "(m) => { m.settings.tapSound = 'soft'; m.settings.style = 'premium'; }");
+  await mod(pg, 'settings', "(m) => m.afterSetting('style')");
+  await pg.waitForFunction(() => document.body.classList.contains('mat-metal'));
+  await sleep(700);
+  await pg.click('#c-shuffle');
+  check(await mod(pg, 'alive', '(m) => m.aliveState().played') === 2, 'нет щелчка нажатия и отпускания');
+  await mod(pg, 'state', '(m) => { m.settings.alive = false; }');
+  await mod(pg, 'settings', "(m) => m.afterSetting('alive')");
+  check(!(await pg.evaluate(() => /mat-|alive/.test(document.body.className))), 'живые кнопки не выключаются');
+});
+
+await scenario('заставка при запуске показывается и уходит сама (1.40.1)', async (pg) => {
+  await pg.reload();
+  await pg.waitForSelector('#splash', { state: 'attached', timeout: 5000 });
+  await pg.waitForSelector('#splash', { state: 'detached', timeout: 6000 });
+  await pg.reload();
+  await pg.waitForSelector('#splash', { state: 'attached', timeout: 5000 });
+  await pg.keyboard.press('Shift');
+  await pg.waitForSelector('#splash', { state: 'detached', timeout: 3000 });
+  await pg.waitForSelector('.row');
+}, { init: "sessionStorage.setItem('splash', '1');" });
+
+await scenario('редкие дни: каждый виден по кнопке и убирается (1.40.1)', async (pg) => {
+  const show = (k) => mod(pg, 'rare', '(m, k) => m.previewRare(k)', k);
+  const drawn = () => pg.evaluate(() => { const c = document.querySelector('#rare'); if (!c) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 20) n++; return n; });
+  for (const k of ['notes', 'bats', 'cat', 'orbit', 'stars']) {
+    await show(k);
+    let n = 0;
+    for (let i = 0; i < 60 && n < 40; i++) { await sleep(200); n = Math.max(n, await drawn()); }
+    check(n >= 40, `${k}: на экране пусто`);
+  }
+  await show('moon');
+  await pg.waitForSelector('#moon .mo-face');
+  await sleep(4800);
+  await pg.screenshot({ path: path.join(shots, 'moon.png') });
+  await mod(pg, 'state', '(m) => { m.settings.holiday = false; }');
+  await mod(pg, 'settings', "(m) => m.afterSetting('holiday')");
+  await pg.waitForSelector('#moon', { state: 'detached', timeout: 3000 });
+});
 
 await browser.close();
 server.close();

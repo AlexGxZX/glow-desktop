@@ -20,6 +20,8 @@ import { dressTitle } from './letters.js';
 import { placeStage } from './stage.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
 import { applyEra } from './eras.js';
+import { applyAlive } from './alive.js';
+import { rgBoost } from './pure.js';
 import { glideTo } from './glide.js';
 
 // ================= Тема =================
@@ -35,6 +37,7 @@ export async function refreshTheme() {
   S.palette = pal;
   S.theme = applyTheme(settings, pal);
   applyEra(settings.style);
+  applyAlive();
   applyPlayerLook(settings.playerLook ? normalizePlayer(settings.playerLook) : null);
   visuals.setTheme(backgroundTheme(S.theme));
   ambient.set(S.theme.fx || (settings.styleMotifs !== false ? S.theme.motif : null), S.theme, settings.animations);
@@ -110,7 +113,7 @@ export function applyAudio() {
   engine.setMuted(settings.muted);
   engine.gapless = settings.gapless;
   engine.crossfade = settings.crossfade || 0;
-  engine.setReplayGain(settings.replayGain, settings.rgPreamp || 0);
+  engine.setReplayGain(settings.replayGain, (settings.rgPreamp || 0) + rgBoost(settings.rgTarget, settings.eq));
   const eq = settings.eq;
   const chain = eqChain(eq);
   engine.setEq(chain.bands);

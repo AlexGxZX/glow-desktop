@@ -16,6 +16,7 @@ import { afterSetting, applySettingsFilter, isSimple, renderSettings, setSetting
 import { BUILTIN_NAV, toggleNav } from './sidebar.js';
 import { LS, S, curTrack, engine, isFav, meta, saveSettings, settings } from './state.js';
 import { MODES, setGlowMode } from './start.js';
+import { openPicture } from './picdialog.js';
 import { startTour } from './tips.js';
 import { checkUpdates } from './updates.js';
 import { $, $$, esc, fmt, invoke, norm, picSrc, toast } from './util.js';
@@ -61,6 +62,7 @@ function actions() {
     ['update', 'refresh', 'Проверить обновления', () => checkUpdates(true)],
     ['fine', 'settings', isSimple() ? 'Показать все настройки' : 'Простые настройки', () => { setSettingsMode(isSimple() ? 'fine' : 'simple'); go('settings'); }],
     ...Object.entries(MODES).map(([k, m]) => [`m-${k}`, 'smart', `${tl('Режим Glow')}: ${tl(m[0])}`, () => setGlowMode(k)]),
+    ['pic', 'palette', 'Стиль из картинки', () => openPicture()],
     ['tour', 'info', 'Тур по Glow', startTour],
   ].map(([id, icon, title, run]) => ({ id: `a:${id}`, g: 'a', icon, title: tl(title), extra: `${FIND_WORDS[id] || (id.startsWith('m-') ? FIND_WORDS.mode : '')} ${title}`, run }));
 }

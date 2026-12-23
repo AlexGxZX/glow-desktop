@@ -37,6 +37,9 @@ import { initMood } from './mood.js';
 import { initDj } from './djui.js';
 import { initStage, placeStage } from './stage.js';
 import { initStart, markFresh } from './start.js';
+import { initAlive } from './alive.js';
+import { endSplash, startSplash } from './splash.js';
+import { initRare } from './rare.js';
 import { glideTo, initGlide } from './glide.js';
 
 // Перевод интерфейса включается до первой отрисовки.
@@ -184,6 +187,8 @@ export async function init() {
   applyAudio();
   applyVisualSettings();
   S.theme = applyTheme(settings, null);
+  startSplash(); // под заставкой грузится медиатека (1.40.1)
+  initAlive();
   visuals.setTheme(backgroundTheme(S.theme));
   ambient.set(S.theme.fx || (settings.styleMotifs !== false ? S.theme.motif : null), S.theme, settings.animations);
   renderSidebar();
@@ -203,7 +208,7 @@ export async function init() {
   render();
   restoreResume();
   updateNowPlaying();
-  refreshTheme();
+  refreshTheme().finally(() => endSplash());
   indexLrcFolder();
   applyDesktop();
   watchFolders();
@@ -212,7 +217,7 @@ export async function init() {
   initOnline();
   initDrop();
   // Glow открыли двойным щелчком по файлу (1.25.2); если окно уже было открыто — файл приходит событием.
-  invoke('open_files_take').then((p) => openFiles(p, { cold: true })).catch(() => {});
+  invoke('open_files_take').then((p) => { if (p && p.length) endSplash(true); openFiles(p, { cold: true }); }).catch(() => {});
   if (TAURI) TAURI.event.listen('open-files', (e) => openFiles(e.payload || []));
   initSync();
   initConnect();
@@ -224,6 +229,7 @@ export async function init() {
   initWeather();
   initStage();
   initHoliday();
+  initRare();
   initStart();
   startTimeStyle();
   if (settings.scanOnStart && settings.folders.length) scan();

@@ -1,5 +1,7 @@
 // Glow для ПК — handlers.js (часть интерфейса, вынесена из main.js).
 
+import { openPicture } from './picdialog.js';
+import { previewRare } from './rare.js';
 import { I } from './icons.js';
 import { STYLES } from './theme.js';
 import { confirmModal, hideMenu, lyricsEditor, motionCmd, motionMenu, promptModal, showMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
@@ -8,7 +10,7 @@ import { exportSync, importSync, indexLrcFolder, relinkDialog, rgScanAll } from 
 import { addFolder, scan, watchFolders } from './library.js';
 import { setMini } from './main.js';
 import { toggleTranslate } from './player.js';
-import { addToQueue, clearQueue, closeNow, cycleRepeat, loadLyrics, makeSlider, moveInQueue, next, openNow, playNext, playTracks, prev, removeFromQueue, renderNowRight, setRating, setSleep, setVolume, startCurrent, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
+import { addToQueue, clearQueue, closeNow, cycleRepeat, loadLyrics, makeSlider, onWheelStep, stepVolume, moveInQueue, next, openNow, playNext, playTracks, prev, removeFromQueue, renderNowRight, setRating, setSleep, setVolume, startCurrent, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
 import { afterSetting, importStyle, setSettingsMode, useStyle, range, sel, setAppIcon, userStyleMenu } from './settings.js';
 import { applyProfile, exportProfile, importProfile, removeProfile, saveCurrent } from './vprofiles.js';
 import { addToPlaylist, bindSidebar, newPlaylist, pinToSidebar, renderPlaylists, saveSidebar, setNavMode, startNavEdit, toggleNav, toggleShortNav } from './sidebar.js';
@@ -38,7 +40,7 @@ import { bindQueueDrag } from './queuelist.js';
 import { initDrag } from './drag.js';
 import { undoLast } from './undo.js';
 import { setGlowMode } from './start.js';
-import { glideGoal, glideTo } from './glide.js';
+import { glideBy, glideGoal, glideTo } from './glide.js';
 import { deletePlaylist } from './sidebar.js';
 
 /** Мини-плеер из быстрого поиска (1.38). */
@@ -87,7 +89,6 @@ export function bindUi() {
   window.addEventListener('resize', () => S.vl && S.vl.update(true));
   content.addEventListener('click', onContentClick);
   // Щёлкнули мимо списка — стрелки снова меняют громкость.
-  document.addEventListener('pointerdown', (e) => { if (S.listKeys && !e.target.closest('.row, .menu')) S.listKeys = false; }, true);
   content.addEventListener('dblclick', (e) => {
     const r = e.target.closest('.row');
     if (r && !e.target.closest('[data-act]')) playTracks(S.viewList, +r.dataset.i);
@@ -151,6 +152,8 @@ export function bindUi() {
     }
   });
   content.addEventListener('change', (e) => {
+    const gs = e.target.closest('[data-genre]');
+    if (gs) { settings.genreMap = { ...settings.genreMap, [gs.dataset.genre]: gs.value }; afterSetting('genreMap'); return; }
     const s = e.target.closest('[data-set]');
     if (s) { settings[s.dataset.set] = s.value; afterSetting(s.dataset.set); }
     if (e.target.id === 'md3hex') {
@@ -207,12 +210,10 @@ export function bindUi() {
     onInput: (p) => { $('#n-cur').textContent = fmt(p * engine.duration); },
     onCommit: (p) => engine.seek(p * engine.duration),
   });
-  makeSlider($('#volume'), { onInput: setVolume, wheel: (d) => setVolume(settings.volume + d * 0.05) });
-  makeSlider($('#n-volume'), { onInput: setVolume, wheel: (d) => setVolume(settings.volume + d * 0.05) });
-  $('#playerbar').addEventListener('wheel', (e) => {
-    if (e.target.closest('#volume')) return;
-    if (e.target.closest('.pb-right')) { e.preventDefault(); setVolume(settings.volume + (e.deltaY < 0 ? 0.05 : -0.05)); }
-  }, { passive: false });
+  makeSlider($('#volume'), { onInput: setVolume, wheel: (d) => stepVolume(d * 0.05) });
+  makeSlider($('#n-volume'), { onInput: setVolume, wheel: (d) => stepVolume(d * 0.05) });
+  // Раньше колесо меняло громкость над всеми кнопками справа, и она уезжала незаметно. Теперь — только над ползунком и динамиком.
+  onWheelStep($('#b-mute'), (d) => stepVolume(d * 0.05));
   $('#pb-cover').addEventListener('contextmenu', (e) => { const t = curTrack(); if (t) trackMenu(e, t); });
 
   // Очередь
@@ -296,12 +297,23 @@ export function selectRow(i) {
   if (r) r.classList.add('sel');
 }
 
-/** Стрелки в списке (1.40): выбранная строка едет, список прокручивается за ней. false — списка нет, стрелки меняют громкость. */
+/**
+ * ↑↓ (1.40.1): громкость — на экране плеера, в мини-плеере и с Ctrl. В списке стрелки ходят по трекам,
+ * на остальных страницах прокручивают: раньше они там молча убавляли звук.
+ */
+function arrows(up, ctrl) {
+  if (ctrl || S.nowOpen || S.mini) stepVolume(up * 0.05);
+  else if (!walkList(-up)) glideBy($('#content'), -up * 90);
+}
+
+/** Стрелки в списке (1.40): выбранная строка едет, список прокручивается за ней. false — списка нет. */
 export function walkList(step, edge = false) {
   const n = S.viewList.length, vl = S.vl;
-  if (!S.listKeys || S.nowOpen || S.sel < 0 || !n || !vl || !vl.box.isConnected || !vl.box.matches('.vlist')) return false;
-  const i = edge ? (step < 0 ? 0 : n - 1) : clamp(S.sel + step, 0, n - 1);
+  if (S.nowOpen || !n || !vl || !vl.box.isConnected || !vl.box.matches('.vlist')) return false;
   const c = $('#content'), b = c.getBoundingClientRect(), top = vl.box.getBoundingClientRect().top - b.top;
+  // Ничего не выбрано — начинаем с первой строки, которая видна на экране.
+  const first = Math.max(0, Math.ceil(((($('.tl-head', c) || {}).offsetHeight || 0) - top) / ROW));
+  const i = edge ? (step < 0 ? 0 : n - 1) : clamp(S.sel < 0 ? first : S.sel + step, 0, n - 1);
   selectRow(i);
   // Сверху строку закрывает шапка списка, снизу у стеклянной панели — сама панель.
   const head = $('.tl-head', c), up = (head ? head.offsetHeight : 0) + 6, bar = $('#playerbar').getBoundingClientRect().top;
@@ -332,7 +344,6 @@ export async function onContentClick(e) {
       return;
     }
     selectRow(i);
-    S.listKeys = true; // 1.40: теперь ↑↓ ходят по списку
     return;
   }
 
@@ -432,6 +443,8 @@ export async function onContentClick(e) {
       case 'nav-edit': if (settings.sidebar.mode === 'hidden') settings.sidebar.mode = 'full'; startNavEdit(); break;
       case 'style-new': editor.open({ base: settings.style }); break;
       case 'style-import': importStyle(); break;
+      case 'style-pic': openPicture(); break;
+      case 'genre-reset': settings.genreMap = {}; afterSetting('genreMap'); break;
       case 'vprof-apply': applyProfile(key); render($('#content').scrollTop); break;
       case 'vprof-save': await saveCurrent(); render($('#content').scrollTop); break;
       case 'vprof-import': await importProfile(); render($('#content').scrollTop); break;
@@ -455,6 +468,8 @@ export async function onContentClick(e) {
 
   const sty = t.closest('[data-style]');
   if (sty) { useStyle(sty.dataset.style); return; }
+  const rare = e.target.closest('[data-rare]');
+  if (rare) { previewRare(rare.dataset.rare); return; }
   const gm = t.closest('[data-glowmode]');
   if (gm) { setGlowMode(gm.dataset.glowmode); return; }
   const sm = t.closest('[data-setmode]');
@@ -496,7 +511,7 @@ export function onKey(e) {
     if (S.nowOpen) { closeNow(); return; }
     if (S.mini) return;
     if (typing) e.target.blur();
-    else if (S.listKeys) { S.listKeys = false; selectRow(-1); }
+    else if (S.sel >= 0) selectRow(-1);
     return;
   }
   if (typing || topModal()) return;
@@ -508,8 +523,7 @@ export function onKey(e) {
     case 'Space': e.preventDefault(); togglePlay(); break;
     case 'ArrowRight': e.preventDefault(); e.ctrlKey ? next() : engine.seek(engine.time + 5); break;
     case 'ArrowLeft': e.preventDefault(); e.ctrlKey ? prev() : engine.seek(engine.time - 5); break;
-    case 'ArrowUp': e.preventDefault(); if (!walkList(-1)) setVolume(settings.volume + 0.05); break;
-    case 'ArrowDown': e.preventDefault(); if (!walkList(1)) setVolume(settings.volume - 0.05); break;
+    case 'ArrowUp': case 'ArrowDown': { e.preventDefault(); arrows(e.code === 'ArrowUp' ? 1 : -1, e.ctrlKey); break; }
     case 'KeyM': settings.muted = !settings.muted; engine.setMuted(settings.muted); saveSettings(); updateButtons(); break;
     case 'KeyL': toggleFav(curTrack() && curTrack().path); break;
     case 'KeyS': toggleShuffle(); break;

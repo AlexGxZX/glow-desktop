@@ -36,6 +36,10 @@ import { outText } from './output.js';
 import { placeStage } from './stage.js';
 import { applyHoliday } from './newyear.js';
 import { MODES, modeNow } from './start.js';
+import { applyAlive, materialOf, tapSound } from './alive.js';
+import { checkGenreStyle, genreNote, genreStyleOf } from './genrestyle.js';
+import { RARE, applyRare } from './rare.js';
+import { GENRES } from './pure.js';
 import { WEATHER, applyWeather, fetchWeather, weatherText } from './weather.js';
 
 // ================= Настройки =================
@@ -68,6 +72,9 @@ const STYLE_GROUPS = [
 ];
 
 const HOURS = Object.fromEntries(Array.from({ length: 24 }, (_, h) => [String(h), String(h).padStart(2, '0') + ':00']));
+const MAT_NAMES = { glass: 'стекло', metal: 'металл', paper: 'бумага', key: 'клавиши', neon: 'неон', stone: 'камень', soft: 'мягкий свет' };
+/** Стиль для жанра: любой, свои тоже, или «Не менять». */
+const genreSel = (id) => { const now = genreStyleOf(id); return `<select class="select" data-genre="${id}"><option value="">Не менять</option>${Object.keys(STYLES).filter((k) => k !== '__edit').map((k) => `<option value="${esc(k)}" ${now === k ? 'selected' : ''}>${esc(STYLES[k].name)}</option>`).join('')}</select>`; };
 const todStyles = () => Object.fromEntries(Object.keys(STYLES).filter((k) => !STYLES[k].user && k !== '__edit').map((k) => [k, STYLES[k].name]));
 
 function styleGroups() {
@@ -150,7 +157,7 @@ const modeHint = () => (modeNow() ? MODES[modeNow()][1] : 'Сейчас эффе
 
 // Вкладки настроек: какая группа где. Группы без записи попадают во «Вид».
 const SET_TABS = [
-  ['look', 'Вид', 'palette', ['Режим Glow', 'Язык', 'Мои стили', 'Стиль', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свет и материал', 'Свечение и анимации', 'Погода и сезон', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
+  ['look', 'Вид', 'palette', ['Режим Glow', 'Язык', 'Мои стили', 'Стиль', 'Стиль под жанр альбома', 'Стиль по времени суток', 'Material You', 'Цвет', 'Стекло', 'Свет и материал', 'Живой интерфейс', 'Свечение и анимации', 'Погода и сезон', 'Профили визуала', 'Экран воспроизведения', 'Иконка приложения']],
   ['player', 'Звук и плеер', 'eq', ['Звук и воспроизведение', 'Караоке', 'Защита слуха']],
   ['library', 'Медиатека', 'folder', ['Медиатека', 'Боковое меню']],
   ['online', 'Онлайн', 'globe', ['Интернет', 'Прокси', 'Яндекс Музыка', 'Скробблинг', 'Discord']],
@@ -259,11 +266,16 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Мои стили</div>
       <div class="caption" style="margin:-4px 0 12px">Собери свой дизайн из слоёв: тема, акцент, формы, шрифт, эффекты, экран плеера. Правый клик по любому стилю ниже — «Создать на его основе».</div>
-      <div class="actions" style="margin:0 0 14px"><button class="btn primary" data-cmd="style-new">${I.plus}Создать свой стиль</button><button class="btn" data-cmd="style-import">${I.folder}Импорт .glowtheme</button></div>
+      <div class="actions" style="margin:0 0 14px"><button class="btn primary" data-cmd="style-new">${I.plus}Создать свой стиль</button><button class="btn" data-cmd="style-pic">${I.palette}Из картинки</button><button class="btn" data-cmd="style-import">${I.folder}Импорт .glowtheme</button></div>
       ${loadCustom().length ? `<div class="styles-grid">${loadCustom().map((c) => `<div class="ucard">${styleCard(c.id)}<button class="icon-btn ucard-more" data-umore="${esc(c.id)}" title="Действия">${I.more}</button></div>`).join('')}</div>` : ''}
     </div>
 
     <div class="set-group"><div class="heading">Стиль</div>${styleGroups()}</div>
+    <div class="set-group"><div class="heading">Стиль под жанр альбома</div><div class="set-card">
+      ${row('Менять стиль вместе с музыкой', settings.genreOn ? genreNote() : 'Заиграл джаз — Glow одет под джаз, начался метал — под метал. Выбранный руками стиль держится до следующего альбома', tog('genreOn', settings.genreOn))}
+      ${settings.genreOn ? `<div class="genre-grid">${GENRES.map(([id, name]) => `<label><span>${name}</span>${genreSel(id)}</label>`).join('')}</div>
+      ${Object.keys(settings.genreMap || {}).length ? row('Свои пары', 'Вернуть стили, которые Glow подобрал сам', `<button class="btn" data-cmd="genre-reset">${I.refresh}Сбросить</button>`) : ''}` : ''}
+    </div></div>
     <div class="set-group"><div class="heading">Стиль по времени суток</div><div class="set-card">
       ${row('Включить', 'В выбранные часы включается свой стиль, после окна возвращается прежний', tog('todOn', settings.todOn))}
       ${row('С', 'Начало окна', sel('todFrom', HOURS))}
@@ -310,6 +322,13 @@ export function renderSettings(c) {
       ${row('Обложка из частиц', 'При смене трека обложка рассыпается и собирается в новую', tog('coverDust', settings.coverDust !== false))}
       ${row('Анимированные обложки', 'Свой GIF или видео вместо картинки: правой кнопкой по треку или альбому → «Анимированная обложка»', tog('motionCovers', settings.motionCovers !== false))}
       ${row('Праздники', 'Маленькие сюрпризы в особенные дни', tog('holiday', settings.holiday !== false))}
+      ${row('Редкие дни', 'Приходят сами в свою дату. Нажми, чтобы посмотреть сейчас', `<div class="chips rare-chips">${Object.entries(RARE).map(([k, r]) => `<button class="chip" data-rare="${k}">${r[0]}</button>`).join('')}</div>`)}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Живой интерфейс</div><div class="set-card">
+      ${row('Живые кнопки', `У каждого стиля свой материал: вес, пружина и блеск. Сейчас: ${tl(MAT_NAMES[materialOf(settings.style)])}`, tog('alive', settings.alive !== false))}
+      ${row('Звук кнопок', 'Тихий щелчок материала. Идёт в устройство Windows по умолчанию', sel('tapSound', { off: 'Выключен', soft: 'Тихий', normal: 'Обычный' }))}
+      ${row('Заставка при запуске', 'Около секунды, у каждого стиля своя. Любой щелчок её пропускает', tog('splash', settings.splash !== false))}
     </div></div>
 
     <div class="set-group"><div class="heading">Свечение и анимации</div><div class="set-card">
@@ -373,6 +392,7 @@ export function renderSettings(c) {
       ${settings.dj ? row('Длина сведения', '', sel('djBars', { 4: '4 такта', 8: '8 тактов', 16: '16 тактов' })) : ''}
       ${row('Моно', 'Оба канала смешиваются в один — удобно с одним наушником', tog('mono', settings.mono))}
       ${row('Кроссфид для наушников', 'Немного низов из одного канала подмешивается в другой — звук не «сидит в голове», как в колонках', sel('crossfeed', { 0: 'Выкл', 1: 'Мягкий', 2: 'Средний', 3: 'Сильный' }))}
+      ${settings.replayGain !== 'off' ? row('Уровень выравнивания', 'Насколько громко звучат треки после ReplayGain. Песни сейчас пишут громче этого уровня, поэтому без выравнивания они ещё громче', sel('rgTarget', { '-18': 'Тихо, −18 LUFS', '-14': 'Как в стриминге, −14', '-11': 'Громко, −11' })) : ''}
       ${row('Ночной режим', 'Сжимает громкость: тихое громче, громкое тише. Для фильмов и музыки на ночь', tog('nightMode', settings.nightMode))}
       ${row('Полоса перемотки', '«Волна» показывает громкость по всему треку, «Почерк» — рукописный узор песни и точки на дропах', sel('seekLook', { wave: 'Волна', print: 'Почерк', line: 'Простая линия' }))}
       ${row('Почерк трека в списках', 'У каждой песни свой узор из её звука: в строках, на альбоме под мышкой и на карточке для сторис', tog('trackPrint', settings.trackPrint !== false))}
@@ -466,7 +486,7 @@ export function renderSettings(c) {
       <div><span class="kbd">Пробел</span></div><div>Пауза / продолжить</div>
       <div><span class="kbd">←</span><span class="kbd">→</span></div><div>Перемотка на 5 секунд</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">←</span><span class="kbd">→</span></div><div>Предыдущий / следующий трек</div>
-      <div><span class="kbd">↑</span><span class="kbd">↓</span></div><div>Громкость. После щелчка по списку — по трекам</div>
+      <div><span class="kbd">↑</span><span class="kbd">↓</span></div><div>По трекам в списке. На экране плеера и с Ctrl — громкость</div>
       <div><span class="kbd">Enter</span></div><div>Включить выбранный трек</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">F</span></div><div>Поиск</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">K</span></div><div>Быстрый поиск: треки, настройки и действия</div>
@@ -622,9 +642,12 @@ export function afterSetting(key, rerender = true) {
   if (key === 'weather') fetchWeather(true);
   if (key === 'weatherPower') applyWeather();
   if (['unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'quality'].includes(key)) placeStage();
-  if (key === 'holiday' || key === 'animations') applyHoliday();
+  if (key === 'holiday' || key === 'animations') { applyHoliday(); applyRare(); }
+  if (key === 'alive' || key === 'animations') applyAlive();
+  if (key === 'tapSound') tapSound(materialOf(settings.style), 0.5);
+  if (key === 'genreOn' || key === 'genreMap') checkGenreStyle(true);
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
-  if (['replayGain', 'gapless', 'rgPreamp', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'seekLook', 'dj', 'djBars'].includes(key)) { applyAudio(); prepareNext(); if (key === 'seekLook') renderWave(true); }
+  if (['replayGain', 'gapless', 'rgPreamp', 'rgTarget', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'seekLook', 'dj', 'djBars'].includes(key)) { applyAudio(); prepareNext(); if (key === 'seekLook') renderWave(true); }
   if (key === 'karCompute' || key === 'karCacheGb') applyKaraoke();
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();

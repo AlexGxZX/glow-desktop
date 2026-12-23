@@ -56,6 +56,10 @@ export const DEFAULTS = {
   // 1.40: welcome — «ask», пока новичок не выбрал режим; setMode — настройки simple | fine; tipsGuide — знакомство с функциями по ходу дела.
   // Здесь значения для тех, кто обновился: у них ничего не меняется.
   welcome: 'done', setMode: 'fine', tipsGuide: false, guideSeen: [], cardPrint: true,
+  // 1.40.1: живой интерфейс (вес и блеск), звук кнопок (off | soft | normal), заставка; стиль под жанр: свои пары, включённый жанром стиль и стиль, к которому вернуться; rareSeen — о каком редком дне уже сказали.
+  alive: true, tapSound: 'off', splash: true, genreOn: false, genreMap: {}, genreNow: '', genreHome: '', rareSeen: '',
+  // До какой громкости выравнивать треки (LUFS): −18 — как считает ReplayGain, −14 — как в стриминге.
+  rgTarget: '-18',
   // bands — полосы параметрического эквалайзера (1.23), hp — профиль наушников AutoEQ; gains — старые 10 полос (для переноса).
   eq: { enabled: true, gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, balance: 0, limiter: true, preset: 'flat', hp: null },
   customPresets: [],

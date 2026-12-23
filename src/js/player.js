@@ -1,5 +1,6 @@
 // Glow для ПК — player.js (часть интерфейса, вынесена из main.js).
 
+import { genreTrack } from './genrestyle.js';
 import { t as tl } from './i18n.js';
 import { eqActive } from './peq.js';
 import { I } from './icons.js';
@@ -114,6 +115,7 @@ export function afterQueueChange() {
 }
 
 export function onTrackChanged() {
+  genreTrack();
   ymTrackChanged(curTrack(), S.listened);
   S.listened = 0; S.counted = false; S.lastTime = 0;
   const ct = curTrack();
@@ -450,15 +452,44 @@ export function makeSlider(el, { onInput, onCommit, vertical = false, wheel }) {
     el.classList.add('drag');
     move(e);
   });
-  el.addEventListener('pointermove', (e) => { if (el.classList.contains('drag')) move(e); });
   const end = () => {
     if (!el.classList.contains('drag')) return;
     el.classList.remove('drag');
     onCommit && onCommit(val);
   };
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
-  if (wheel) el.addEventListener('wheel', (e) => { e.preventDefault(); wheel(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  // Кнопку мыши отпустили за окном (Alt+Tab, всплывшее окно) — отпускания не будет, и ползунок ехал бы за мышью сам (1.40.1).
+  el.addEventListener('pointermove', (e) => { if (!el.classList.contains('drag')) return; if (e.buttons & 1) move(e); else end(); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, end);
+  if (wheel) onWheelStep(el, wheel);
+}
+
+let wheelAt = 0, wheelEl = null; // где крутили колесо в последний раз
+document.addEventListener('wheel', (e) => {
+  const el = e.target.closest?.('[data-wheel]') || null, now = e.timeStamp; // время самого щелчка колеса, даже если окно подвисло
+  // Один жест — одно место: список прокручивали, и мышь съехала на громкость — громкость не трогаем (1.40.1).
+  if (now - wheelAt > 350) wheelEl = el;
+  wheelAt = now;
+}, { capture: true, passive: true });
+
+/** Колесо над элементом: один щелчок — один шаг, мелкие сдвиги тачпада копятся. */
+export function onWheelStep(el, step) {
+  let acc = 0;
+  el.dataset.wheel = '';
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (wheelEl !== el) return;
+    if (Math.sign(acc) !== Math.sign(e.deltaY)) acc = 0;
+    acc += e.deltaY;
+    if (Math.abs(acc) < 40) return;
+    acc = 0;
+    step(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+}
+
+/** Громкость клавишей, колесом или с телефона: число на экране, чтобы она не менялась незаметно. */
+export function stepVolume(d) {
+  setVolume(Math.round((settings.volume + d) * 100) / 100);
+  toast(`Громкость ${Math.round(settings.volume * 100)}%`, 900);
 }
 
 export function setVolume(v) {
