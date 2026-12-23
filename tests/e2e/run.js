@@ -1520,6 +1520,10 @@ await scenario('караоке: модель, голос, только голо�
   check(/30% · видеокарта/.test(await pg.textContent('[data-kar-st]')), 'не видно, сколько готово');
   await pg.screenshot({ path: path.join(shots, 'karaoke.png') });
   check(h0 === await pg.evaluate(() => document.querySelector('#kar').offsetHeight), 'панель дёргается от текста');
+  // Первый кусок посчитан, но участок ещё не готов: полоска уже не на нуле (1.39.2).
+  await pg.evaluate((path) => window.__glowEmit('karaoke-progress', { path, done: 0, total: 50, gpu: true, speed: 0.5, part: true }), cur);
+  check(/1% · видеокарта · осталось около 7 мин/.test(await pg.textContent('[data-kar-st]')), `первый кусок не виден: ${await pg.textContent('[data-kar-st]')}`);
+  check(h0 === await pg.evaluate(() => document.querySelector('#kar').offsetHeight), 'панель дёргается от времени');
   // Видеокарта отказала: видно в панели и в настройках, есть «Попробовать снова» (1.38.2).
   await pg.evaluate((path) => { sessionStorage.setItem('karGpuErr', 'не хватило видеопамяти (8007000E)'); window.__glowEmit('karaoke-progress', { path, done: 3, total: 10, gpu: false, speed: 0.5 }); }, cur);
   await pg.waitForFunction(() => /30% · видеокарта отказала/.test(document.querySelector('[data-kar-st]').textContent));

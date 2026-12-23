@@ -88,9 +88,10 @@ def attn(x, p, B, L):
     o = N('Transpose', N('Mul', o, g), perm=[0, 2, 1, 3])
     return N('Reshape', lin(N('Reshape', o, I(B * L, HEADS * DH)), p + '.to_out.0', bias=False), I(B, L, DIM))
 def ff(x, p, B, L):
+    # Gelu именно com.microsoft: обычный (opset 20) DirectML отдаёт процессору, и данные ездят туда-сюда.
     x = norm(x, p + '.net.0', DIM)
     x = N('Reshape', x, I(B * L, DIM))
-    return N('Reshape', lin(N('Gelu', lin(x, p + '.net.1')), p + '.net.4'), I(B, L, DIM))
+    return N('Reshape', lin(N('Gelu', lin(x, p + '.net.1'), domain='com.microsoft'), p + '.net.4'), I(B, L, DIM))
 def tr(x, p, B, L):
     x = N('Add', attn(x, p + '.layers.0.0', B, L), x)
     x = N('Add', ff(x, p + '.layers.0.1', B, L), x)
@@ -123,7 +124,7 @@ for i, bx in enumerate(N('Split', x, I(*[1] * NB), n=NB, axis=1)):
 nodes.append(H.make_node('Concat', outs, ['mask'], axis=-1))
 tot = sum(n for _, n in bands) * 4
 g = H.make_graph(nodes, 'kim-melband-roformer', [H.make_tensor_value_info('spec', TP.FLOAT, [T, 1025, 2, 2])], [H.make_tensor_value_info('mask', TP.FLOAT, [T, tot])], inits)
-mdl = H.make_model(g, opset_imports=[H.make_opsetid('', 20)], producer_name='glow'); mdl.ir_version = 9
+mdl = H.make_model(g, opset_imports=[H.make_opsetid('', 20), H.make_opsetid('com.microsoft', 1)], producer_name='glow'); mdl.ir_version = 9
 open(OUT, 'wb').write(mdl.SerializeToString())
 un = [k for k in sd if k not in used]; print('nodes', len(nodes), 'depth', depth, 'tot', tot, 'unused', un[:6], len(un))
 print('bands', bands)

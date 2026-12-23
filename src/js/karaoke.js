@@ -123,6 +123,7 @@ async function download() {
   want(true);
 }
 
+const karPct = (p) => (p.done < p.total && p.part ? Math.max(1, pct(p.done + 0.5, p.total)) : pct(p.done, p.total));
 const pct = (a, b) => (b ? Math.min(100, Math.floor((a / b) * 100)) : 0);
 const dlText = () => (K.dl.check ? 'Проверяю файл…' : `${Math.round(K.dl.done / 1e6)} из ${Math.round(K.dl.total / 1e6)} МБ`);
 
@@ -138,10 +139,15 @@ function stateText() {
   if (p && p.error) return p.error === 'no-model' ? 'Без модели голос только приглушается: чище не получится' : p.error;
   if (p && p.total && p.done >= p.total) return 'Голос отделён';
   if (!p || p.loading || !p.total) return 'Готовлю нейросеть…';
-  const n = pct(p.done, p.total);
+  // Посчитанный кусок двигает полоску сразу, хотя первый готовый участок складывается из двух (1.39.2).
+  const n = karPct(p);
   // Видеокарта выбрана, но отказала: причина — в настройках.
   if (!p.gpu && K.st && K.st.gpu_err && settings.karCompute !== 'cpu') return `Отделяю голос: ${n}% · видеокарта отказала, считает процессор. Причина — в настройках`;
   if (!p.gpu && p.speed && p.speed < 1.1) return `Отделяю голос: ${n}% · процессор не успевает за песней, пока голос приглушён`;
+  const sec = p.speed ? ((p.total - p.done) * 4) / p.speed : 0;
+  const min = Math.round(sec / 60);
+  if (sec > 0 && min < 1) return p.gpu ? `Отделяю голос: ${n}% · видеокарта · осталось меньше минуты` : `Отделяю голос: ${n}% · процессор · осталось меньше минуты`;
+  if (sec > 0) return p.gpu ? `Отделяю голос: ${n}% · видеокарта · осталось около ${min} мин` : `Отделяю голос: ${n}% · процессор · осталось около ${min} мин`;
   return p.gpu ? `Отделяю голос: ${n}% · видеокарта` : `Отделяю голос: ${n}% · процессор`;
 }
 
@@ -185,7 +191,7 @@ function draw() {
   const busy = K.on && p && !p.error && !(p.total && p.done >= p.total);
   const line = $('.kar-line', panel);
   line.classList.toggle('on', !!busy);
-  line.firstElementChild.style.transform = `scaleX(${p && p.total ? p.done / p.total : 0})`;
+  line.firstElementChild.style.transform = `scaleX(${p && p.total ? karPct(p) / 100 : 0})`;
   if (need) {
     put($('[data-kar="get"]', panel), K.dl ? 'Отменить' : K.st.part ? 'Докачать' : 'Скачать');
     put($('[data-kar-dl]', panel), K.dl ? dlText() : `${K.st.mb} МБ`);

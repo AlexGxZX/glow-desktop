@@ -58,7 +58,7 @@ const MODEL_FILE: &str = "MelBandRoformer.ckpt";
 const MODEL_SIZE: u64 = 913_106_900;
 const MODEL_SHA: &str = "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e";
 /// Граф модели; номер в имени меняется вместе с графом.
-const GRAPH_FILE: &str = "kim-melband-2.onnx";
+const GRAPH_FILE: &str = "kim-melband-3.onnx";
 const GRAPH: &[u8] = include_bytes!("../../models/kim-melband.onnx");
 
 // ---------------- Громкость голоса ----------------
@@ -505,18 +505,22 @@ struct Gpu {
     fails: u32,
     err: String,
     until: Option<Instant>,
+    /// Удачных кусков подряд после сбоя.
+    good: u32,
 }
 
 static GPU: Mutex<Gpu> = Mutex::new(Gpu {
     fails: 0,
     err: String::new(),
     until: None,
+    good: 0,
 });
 
 impl Gpu {
     fn failed(&mut self, e: &str) {
         eprintln!("glow karaoke gpu: {e}");
         self.fails += 1;
+        self.good = 0;
         self.err = e.to_string();
         let wait = match self.fails {
             1 => 0,
@@ -524,6 +528,15 @@ impl Gpu {
             _ => 15 * 60,
         };
         self.until = Some(Instant::now() + Duration::from_secs(wait));
+    }
+
+    /// Кусок посчитан. Сбои забываем не сразу: иначе карта, которая падает через раз, перезагружала
+    /// бы модель без конца и до паузы дело не доходило (1.39.2).
+    fn worked(&mut self) {
+        self.good += 1;
+        if self.fails > 0 && self.good >= 8 {
+            *self = Gpu::default();
+        }
     }
 
     /// Можно считать на видеокарте: сбоев не было или пауза прошла.
@@ -562,7 +575,9 @@ impl Model {
         let graph = dir.join(GRAPH_FILE);
         if fs::metadata(&graph).map_or(true, |m| m.len() != GRAPH.len() as u64) {
             fs::write(&graph, GRAPH).map_err(|e| e.to_string())?;
-            let _ = fs::remove_file(dir.join("kim-melband-1.onnx"));
+            for old in ["kim-melband-1.onnx", "kim-melband-2.onnx"] {
+                let _ = fs::remove_file(dir.join(old));
+            }
         }
         while want_gpu && cfg!(windows) && lock(&GPU).ready() {
             // Выбор самой быстрой карты есть не во всякой Windows — тогда берём основную.
@@ -599,6 +614,11 @@ impl Model {
                 .with_parallel_execution(false)
                 .map_err(e)?
                 .with_config_entry("ep.dml.disable_graph_fusion", "1")
+                .map_err(e)?
+                // Считает карта: процессору незачем крутиться в ожидании.
+                .with_intra_threads(2)
+                .map_err(e)?
+                .with_intra_op_spinning(false)
                 .map_err(e)?
                 .with_execution_providers([dml.build().error_on_failure()])
                 .map_err(e)?;
@@ -681,6 +701,8 @@ struct Job {
     stem: Arc<Stem>,
     /// Последние посчитанные куски: сосед участка обычно уже здесь.
     chunks: Vec<(usize, Vec<f32>)>,
+    /// Начатый участок: доводим до конца, даже если песня уже ушла дальше.
+    target: Option<usize>,
 }
 
 fn decode_all(path: &str) -> Result<Vec<f32>, String> {
@@ -707,11 +729,27 @@ fn next_region(stem: &Stem, from: usize) -> Option<usize> {
     (from..n).chain(0..from).find(|&i| r[i].is_none())
 }
 
-fn tell(path: &str, stem: &Stem, gpu: bool, speed: f64) {
+/// Участок для играющей песни (1.39.2): первый, который успеет до того, как его доиграют.
+/// `pos` — место, с; `pace` — секунд на кусок (0 — ещё не знаем); `have` — посчитан ли кусок.
+/// Раньше брали участок под местом воспроизведения. Если кусок считался дольше 4 секунд, песня
+/// уходила вперёд, начатое бросалось, и готовых участков не было вовсе: «0%» до конца песни.
+fn useful_region(stem: &Stem, pos: f64, pace: f64, have: impl Fn(usize) -> bool) -> Option<usize> {
+    let step = STEP as f64 / RATE as f64;
+    let from = (pos / step) as usize;
+    let r = stem.regions.read().unwrap();
+    (from..r.len())
+        .filter(|&i| r[i].is_none())
+        .find(|&i| {
+            let need = [i, i + 1].into_iter().filter(|c| !have(*c)).count();
+            (i + 1) as f64 * step - pos > pace * need as f64
+        })
+}
+
+fn tell(path: &str, stem: &Stem, gpu: bool, speed: f64, part: bool) {
     let (done, total) = stem.progress();
     emit(
         "karaoke-progress",
-        json!({ "path": path, "done": done, "total": total, "gpu": gpu, "speed": speed }),
+        json!({ "path": path, "done": done, "total": total, "gpu": gpu, "speed": speed, "part": part }),
     );
 }
 
@@ -740,6 +778,8 @@ fn worker(dir: PathBuf, cache: PathBuf) {
     let mut model: Option<Model> = None;
     let mut job: Option<Job> = None;
     let mut idle = Instant::now();
+    // Секунд на кусок. Первый кусок после загрузки модели не в счёт: карта готовит шейдеры.
+    let (mut pace, mut warm) = (0f64, false);
     loop {
         let Some((path, current)) = pick() else {
             job = None;
@@ -763,7 +803,7 @@ fn worker(dir: PathBuf, cache: PathBuf) {
             job = None;
             let finish = |p: &str| lock(&QUEUE).later.retain(|x| x != p);
             if let Some(s) = stem_of(&path).filter(|s| s.done()) {
-                tell(&path, &s, false, 0.0);
+                tell(&path, &s, false, 0.0, false);
                 finish(&path);
                 continue;
             }
@@ -772,10 +812,10 @@ fn worker(dir: PathBuf, cache: PathBuf) {
                 if lock(&QUEUE).now.contains(&path) {
                     put_stem(&path, Arc::new(s));
                 } else {
-                    tell(&path, &s, false, 0.0);
+                    tell(&path, &s, false, 0.0, false);
                 }
                 if let Some(s) = stem_of(&path) {
-                    tell(&path, &s, false, 0.0);
+                    tell(&path, &s, false, 0.0, false);
                 }
                 finish(&path);
                 continue;
@@ -783,19 +823,6 @@ fn worker(dir: PathBuf, cache: PathBuf) {
             if !have_model(&dir) {
                 fail(&path, "no-model");
                 continue;
-            }
-            if model.is_none() {
-                emit(
-                    "karaoke-progress",
-                    json!({ "path": path, "loading": true }),
-                );
-                match Model::load(&dir, !CPU_ONLY.load(Ordering::Relaxed)) {
-                    Ok(m) => model = Some(m),
-                    Err(e) => {
-                        fail(&path, &e);
-                        continue;
-                    }
-                }
             }
             match decode_all(&path) {
                 Ok(audio) => {
@@ -810,11 +837,27 @@ fn worker(dir: PathBuf, cache: PathBuf) {
                         audio,
                         stem,
                         chunks: Vec::new(),
+                        target: None,
                     });
                 }
                 Err(e) => fail(&path, &e),
             }
             continue;
+        }
+        if model.is_none() {
+            emit(
+                "karaoke-progress",
+                json!({ "path": path, "loading": true }),
+            );
+            (pace, warm) = (0.0, false);
+            match Model::load(&dir, !CPU_ONLY.load(Ordering::Relaxed)) {
+                Ok(m) => model = Some(m),
+                Err(e) => {
+                    job = None;
+                    fail(&path, &e);
+                    continue;
+                }
+            }
         }
         let (Some(j), Some(m)) = (job.as_mut(), model.as_mut()) else {
             job = None;
@@ -827,17 +870,28 @@ fn worker(dir: PathBuf, cache: PathBuf) {
             !m.gpu && !cpu && g.fails > 0 && g.ready()
         } {
             model = None;
-            job = None;
             continue;
         }
-        let from = if current {
-            (f64::from_bits(POS.load(Ordering::Relaxed)) * RATE as f64) as usize / STEP
-        } else {
-            0
-        };
-        let Some(r) = next_region(&j.stem, from) else {
-            job = None;
-            continue;
+        let r = match j.target {
+            Some(r) => r,
+            None => {
+                let pos = if current {
+                    f64::from_bits(POS.load(Ordering::Relaxed))
+                } else {
+                    0.0
+                };
+                let have = |c: usize| j.chunks.iter().any(|x| x.0 == c);
+                let ahead = current
+                    .then(|| useful_region(&j.stem, pos, pace, have))
+                    .flatten();
+                let from = (pos * RATE as f64) as usize / STEP;
+                let Some(r) = ahead.or_else(|| next_region(&j.stem, from)) else {
+                    job = None;
+                    continue;
+                };
+                j.target = Some(r);
+                r
+            }
         };
         let t0 = Instant::now();
         let Some(c) = [r, r + 1]
@@ -848,6 +902,7 @@ fn worker(dir: PathBuf, cache: PathBuf) {
             let len = STEP.min(j.stem.frames - r * STEP);
             let d = join(get(r), get(r + 1), len);
             j.stem.regions.write().unwrap()[r] = Some(Arc::new(d));
+            j.target = None;
             if j.stem.done() {
                 lock(&QUEUE).later.retain(|p| *p != j.path);
                 // Поток Яндекс Музыки на диск не сохраняем, голос из него — тоже.
@@ -856,8 +911,11 @@ fn worker(dir: PathBuf, cache: PathBuf) {
                         eprintln!("glow karaoke cache: {e}");
                     }
                 }
-                tell(&j.path, &j.stem, m.gpu, 0.0);
+                tell(&j.path, &j.stem, m.gpu, 0.0, false);
                 job = None;
+            } else {
+                let speed = STEP as f64 / RATE as f64 / pace.max(1e-3);
+                tell(&j.path, &j.stem, m.gpu, if pace > 0.0 { speed } else { 0.0 }, false);
             }
             continue;
         };
@@ -870,16 +928,22 @@ fn worker(dir: PathBuf, cache: PathBuf) {
                 }
                 j.chunks.push((c, v));
                 if m.gpu {
-                    *lock(&GPU) = Gpu::default();
+                    lock(&GPU).worked();
                 }
+                let secs = t0.elapsed().as_secs_f64().max(1e-3);
+                eprintln!("glow karaoke: chunk {c}, {secs:.2} s, gpu {}", m.gpu);
+                if warm {
+                    pace = if pace > 0.0 { (pace + secs) / 2.0 } else { secs };
+                }
+                warm = true;
                 // Во сколько раз быстрее музыки: кусок двигает готовое на STEP.
-                let speed = STEP as f64 / RATE as f64 / t0.elapsed().as_secs_f64().max(1e-3);
-                tell(&j.path, &j.stem, m.gpu, speed);
+                let speed = if pace > 0.0 { STEP as f64 / RATE as f64 / pace } else { 0.0 };
+                tell(&j.path, &j.stem, m.gpu, speed, true);
             }
             Err(e) if m.gpu => {
+                // Готовые куски остаются: после перезагрузки модели продолжим с того же места.
                 lock(&GPU).failed(&e);
                 model = None;
-                job = None;
             }
             Err(e) => {
                 let p = j.path.clone();
@@ -1337,6 +1401,46 @@ pub(super) mod tests {
         s.regions.write().unwrap()[4] = Some(Arc::new(vec![]));
         assert_eq!(next_region(&s, 3), Some(0));
         assert_eq!(next_region(&s, 99), Some(0));
+    }
+
+    #[test]
+    fn slow_card_still_finishes_regions() {
+        // Песня идёт, кусок считается дольше, чем звучит: участки всё равно появляются и успевают.
+        for pace in [0.3, 3.0, 5.0, 9.0, 20.0] {
+            let s = Stem::new(STEP * 60);
+            let (mut pos, mut have, mut known, mut in_time) = (0.0f64, Vec::<usize>::new(), 0.0, 0);
+            while pos < 220.0 {
+                let Some(r) = useful_region(&s, pos, known, |c| have.contains(&c)) else {
+                    break;
+                };
+                for c in [r, r + 1] {
+                    if !have.contains(&c) {
+                        pos += pace;
+                        known = pace;
+                        have.push(c);
+                    }
+                }
+                s.regions.write().unwrap()[r] = Some(Arc::new(vec![]));
+                in_time += (pos < (r + 1) as f64 * 4.0) as usize;
+            }
+            let (done, _) = s.progress();
+            assert!(done >= (200.0 / pace / 2.0) as usize || done > 50, "{pace}: {done}");
+            assert!(in_time + 1 >= done, "{pace}: вовремя {in_time} из {done}");
+        }
+    }
+
+    #[test]
+    fn flaky_gpu_gets_a_pause() {
+        let mut g = Gpu::default();
+        for _ in 0..3 {
+            g.failed("887A0006");
+            g.worked();
+        }
+        assert!(!g.ready(), "падает через раз — нужна пауза");
+        for _ in 0..8 {
+            g.worked();
+        }
+        assert!(g.ready() && g.fails == 0);
     }
 
     /// Настоящая модель: GLOW_KIM — папка с .ckpt, GLOW_ONNX — onnxruntime, GLOW_SONG — wav 44,1 кГц.
