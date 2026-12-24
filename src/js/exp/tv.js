@@ -154,7 +154,7 @@ export const VV = {
   /** Звук есть только у видео на экране и только в своём режиме. */
   hush() {
     for (const v of VV.l) {
-      const mute = !(VV.solo && v === VV.l[VV.ch - 1]);
+      const mute = G.scr !== null || !(VV.solo && v === VV.l[VV.ch - 1]);
       v.el.muted = mute;
       v.el.volume = G.vol * G.vol;
       v.el.loop = !VV.solo || G.rep || VV.l.length === 1;

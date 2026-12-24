@@ -21,13 +21,16 @@ export async function pcm(path, dur) {
 }
 
 export class GlowSound extends Sound {
-  constructor() { super(); this.st = { path: '', playing: false, t: 0, dur: 0 }; this.stT = 0; this.path = ''; this.follow = true; this.was = false; this.pos1 = 0; this.hold = 0; this.quietTill = 0; this.pend = 0; }
+  constructor() { super(); this.st = { path: '', playing: false, t: 0, dur: 0 }; this.stT = 0; this.path = ''; this.follow = true; this.was = false; this.pos1 = 0; this.hold = 0; this.quietTill = 0; this.pend = 0; this.pick = null; }
   time() { return this.st.playing ? Math.min(this.st.dur || 1e9, this.st.t + (performance.now() - this.stT) / 1000) : this.st.t; }
+  /** Запись выбрали в самой сцене: поставили диск, кассету или катушку. Пока Glow её не заиграл, прежняя песня плеера сцену назад не тянет. */
+  choose(path) { this.path = path; this.other = this.ext = this.follow = false; this.pend = 0; this.pick = path && path !== this.st.path ? { path, from: this.st.path } : null; }
   mine() { return !!this.path && this.st.path === this.path; }
   /** Glow сообщил, что у него играет. Свои же только что нажатые кнопки эхом не считаются. */
   told(s) {
-    const now = performance.now(); if (this.pend && s.path !== this.pend && now < this.pendT) return false; if (s.path === this.pend) this.pend = 0;
-    const old = this.st; this.st = { ...s, playing: now < this.quietTill && s.path === old.path ? old.playing : s.playing }; this.stT = now;
+    const now = performance.now(); if (this.pend && s.path !== this.pend && now < this.pendT) return false; 
+    if (this.pick && (s.path !== this.pick.from || this.pend)) this.pick = null; // заиграла выбранная, Glow сменил песню сам или не смог открыть файл
+    this.pend = 0; const old = this.st; this.st = { ...s, playing: now < this.quietTill && s.path === old.path ? old.playing : s.playing }; this.stT = now;
     if (s.path !== old.path) this.other = s.path !== this.path; if (s.path === this.path) this.other = false; if (old.playing && !this.st.playing) this.ext = true; else if (this.st.playing) { this.ext = false; if (!old.playing) this.follow = true; } // остановил сам плеер: сцена не спорит, а повторяет
     if (s.vol !== undefined && now > (this.volT || 0)) { this.vol = s.vol; if (this.out) this.out.gain.value = Math.max(.25, s.vol); } return true;
   }

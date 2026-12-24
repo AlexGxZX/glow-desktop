@@ -57,6 +57,25 @@ const over = () => {
   return null;
 };
 
+/**
+ * Перемотка мышью: пока тянут, сцена показывает место, а песня играет дальше, как у обычной полосы Glow.
+ * Плеер прыгает один раз, когда кнопку отпустили: перемотка на каждое движение рвала звук.
+ * Своё видео на экране VHS листается сразу, но молча.
+ */
+function pull() {
+  const v = drag.map(G.ptr.x, G.ptr.y);
+  if (drag.n !== 'seek') { act(drag.n, v); return; }
+  const first = G.scr === null;
+  G.scr = clamp(v);
+  if (VV.on()) { act('seek', v); if (first) VV.hush(); }
+}
+function scrub(done) {
+  const v = G.scr;
+  if (v === null) return;
+  G.scr = null;
+  if (VV.on()) VV.hush(); else if (done) act('seek', v);
+}
+
 function act(n, v) {
   if (n === 'vol') { setVolume(clamp(v)); G.vol = clamp(v); VV.hush(); return; }
   if (n === 'rep') { cycleRepeat(); G.rep = S.repeat !== 'off'; VV.hush(); return; }
@@ -215,7 +234,7 @@ function step(dt) {
   G.shuf = S.shuffle;
   G.rep = S.repeat !== 'off';
   G.tk.dur = engine.duration || G.tk.dur;
-  G.time = clamp(songTime(), 0, G.tk.dur);
+  G.time = G.scr === null ? clamp(songTime(), 0, G.tk.dur) : G.scr * G.tk.dur;
   G.p = G.time / G.tk.dur;
   levels(dt);
   lyrics();
@@ -334,19 +353,20 @@ function bind() {
     if (!press) return;
     cvs.setPointerCapture(e.pointerId);
     state(press.n).k = 0.12;
-    if (press.map) { drag = press; act(press.n, press.map(G.ptr.x, G.ptr.y)); }
+    if (press.map) { drag = press; pull(); }
   });
-  on(cvs, 'pointermove', (e) => { point(e); if (drag && G.ptr.down) act(drag.n, drag.map(G.ptr.x, G.ptr.y)); });
+  on(cvs, 'pointermove', (e) => { point(e); if (drag && G.ptr.down) pull(); });
   on(cvs, 'pointerup', (e) => {
     if (!G.ptr.down) return;
     point(e);
     const z = over();
     if (drag?.n === 'tvk') VV.drop();
+    if (drag?.n === 'seek') scrub(true);
     if (!drag && press && z && z.n === press.n) act(z.n);
     drag = press = null;
     G.ptr.down = false;
   });
-  on(cvs, 'pointercancel', () => { drag = press = null; VV.letGo(); G.ptr.down = false; });
+  on(cvs, 'pointercancel', () => { scrub(false); drag = press = null; VV.letGo(); G.ptr.down = false; });
   on($('#now'), 'pointerleave', () => { if (!drag) G.ptr.x = G.ptr.y = -1; });
   // Над кнопками шапки координаты тоже нужны: по ним шапка остаётся на виду.
   on($('#now .now-top'), 'pointermove', (e) => { point(e); G.ptr.x = -1; });

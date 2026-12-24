@@ -2371,6 +2371,18 @@ for (const [id, name] of [['notebook', 'тетрадь'], ['graffiti', 'граф
     await sceneClick(pg, 'play');
     check(!(await playing()), 'пауза на сцене не сработала');
     await sceneClick(pg, 'play');
+    // Перемотка мышью: песня прыгает один раз, когда кнопку отпустили (раньше на каждое движение, и звук рвался).
+    await pg.evaluate(() => import('./js/state.js').then(({ engine }) => { const real = engine.seek.bind(engine); window.__seeks = []; engine.seek = (t) => { window.__seeks.push(t); real(t); }; }));
+    const bar = await scene(pg, "at('seek')");
+    await pg.mouse.move(bar.x, bar.y);
+    await sleep(150);
+    await pg.mouse.down();
+    for (let i = 1; i <= 12; i++) await pg.mouse.move(bar.x + i * 3, bar.y + (i % 2));
+    await sleep(150);
+    check(await pg.evaluate(() => window.__seeks.length) === 0, 'пока тянут, перематывать рано');
+    check(await scene(pg, 'G.scr !== null && Math.abs(G.p - G.scr) < 1e-6'), 'сцена не показывает место, куда тянут');
+    await pg.mouse.up();
+    check(await pg.evaluate(() => window.__seeks.length) === 1 && await scene(pg, 'G.scr === null'), 'после отпускания нужна одна перемотка');
     const liked = () => pg.evaluate(() => import('./js/state.js').then((m) => m.favs.size));
     const was = await liked();
     await sceneClick(pg, 'like');

@@ -7,6 +7,7 @@ export const G = {
   sp: new Float32Array(24), bass: 0, lvl: 0, kick: 0, L: 0, R: 0, ch: 0, sec: 'V',
   li: -1, line: '', lineT: 0, lineD: 0,
   ptr: { x: -1, y: -1, down: false, t: 0 },
+  scr: null, // куда тянут полосу перемотки (0–1), null — не тянут
 };
 
 /** Что host.js даёт сценам: id открытой сцены, пауза и продолжение песни, всплывающая подсказка. */
