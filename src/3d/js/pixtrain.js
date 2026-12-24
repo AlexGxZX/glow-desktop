@@ -1,0 +1,70 @@
+// «Последний поезд»: проводница возвращает пассажирам вещи, а в тоннелях по вагонам идёт Контролёр. Кто стоит, того он уводит.
+import { W, H, P, Story } from './pixkit.js';
+const { min, max, abs, floor, sin, random, sign, round } = Math;
+const SPR = {
+  con: ['..rrrr..', '.rrrrrr.', '.kccccc.', '..ckck..', '..cccc..', '.ssssss.', 'sssyyss.', 'cssssssc', '.ssssss.', '.ssssss.', '..nnnn..', '..n..n..', '..k..k..'],
+  con2: ['..rrrr..', '.rrrrrr.', '.kccccc.', '..ckck..', '..cccc..', '.ssssss.', 'sssyyss.', 'cssssssc', '.ssssss.', '.ssssss.', '..nnnn..', '..nn.n..', '.....k..'],
+  consit: ['..rrrr..', '.rrrrrr.', '.kccccc.', '..cccc..', '..cccc..', '.ssssss.', 'sssyyss.', 'cssssss.', '.ssssnnn', '.....k.n'],
+  man: ['...kkkkkk...', '..kkkkkkkk..', '.kkkkkkkkkk.', '...wwwwww...', '...wwwwww...', '...kwkwkw...', '...wwwwww...', '....kkkk....', '..dddddddd..', '.dddddddddd.', '.dddddddddd.', '.dddddddddd.', '.ddkddddkdd.', '.ddkddddkdd.', '.ddkddddkdd.', '.ddkddddkdd.', '.wdkddddkdw.', '...dddddd...', '...ddddddd..', '...dddddd...', '...dd..dd...', '...dd..dd...', '...dd..dd...', '...kk..kk...'],
+  pas: ['...xxxx...', '..xxxxxx..', '..xxxxxx..', '..xxxxxx..', '...xxxx...', '..xxxxxx..', '.xxxxxxxx.', '.xxxxxxxx.', '.xxxxxxxx.', '.xxxxxxxx.', '..xxxxxxx.', '......xxx.'],
+  seat: ['bb............bb', 'bw............wb', 'bw............wb', 'bw............wb', 'bw............wb', 'bw............wb', 'bwwwwww..wwwwwwb', 'bbbbbbb..bbbbbbb', '.b..b......b..b.', '.b..b......b..b.'],
+  hat: ['...ww...', '..wwww..', '..rrrr..', 'wwwwwwww', '........'], umb: ['...k....', '..sss...', '.sssss..', 'sssssss.', '...k....', '...k....', '.k.k....', '.kkk....'],
+  let: ['cccccccc', 'cncccncc', 'ccnnnccc', 'cccrcccc', 'cccccccc'], doll: ['..oo..', '.occo.', '..cc..', '.rrrr.', 'rrrrrr', '.c..c.'],
+  watch: ['..yy..', '.yccy.', 'yckccy', 'yckkcy', '.yccy.', '..yy..'], case: ['..kk..', 'bbbbbb', 'bwbbwb', 'bwbbwb', 'bbbbbb'], tick: ['yyyyyy', 'ykyyky', 'yyyyyy'],
+};
+const CW = 200, SEATS = [44, 82, 120, 158], FL = 104, WANT = { hat: 'ШЛЯПУ', umb: 'ЗОНТ', let: 'ПИСЬМО', doll: 'КУКЛУ', watch: 'ЧАСЫ', case: 'ЧЕМОДАН' };
+const SONG = { step: .15, bass: [38, 38, 36, 41], arp: [0, 7, 0, 10, 0, 7, 3, 7], lead: [62, 0, 0, 65, 0, 0, 69, 0, 68, 0, 65, 0, 62, 0, 0, 0, 60, 0, 0, 63, 0, 0, 67, 0, 65, 0, 62, 0, 57, 0, 0, 0] };
+
+export class Train extends Story {
+  id = 'train'; name = 'ПОСЛЕДНИЙ ПОЕЗД'; part = 'ПЕРЕГОН'; about = 'В ТОННЕЛЕ СЯДЬ И НЕ ДЫШИ'; FACE = 'ctrl'; LOST = 'ВАШ БИЛЕТ';
+  // cars: вагонов, pas: [вагон, место, вещь], it: [вагон, где лежит, вещь], tun: секунд между тоннелями
+  CH = [
+    { t: ['ПЕРЕГОН 1', 'НОЧНОЙ ПОЕЗД.', 'ПАССАЖИРЫ РАСТЕРЯЛИ', 'СВОИ ВЕЩИ.', 'ВЕРНИ ИХ. КЛАВИША E.'], w: 'ОНИ НЕ СКАЗАЛИ СПАСИБО', cars: 2, pas: [[0, 2, 'hat'], [1, 1, 'umb'], [1, 3, 'let']], it: [[1, 62, 'hat'], [0, 100, 'umb'], [0, 178, 'let']], tun: 0 },
+    { t: ['ПЕРЕГОН 2', 'В ТОННЕЛЕ ГАСНЕТ СВЕТ', 'И ИДЕТ КОНТРОЛЕР.', 'СЯДЬ НА СВОБОДНОЕ', 'МЕСТО И ЖДИ.'], w: 'ТОННЕЛЬ ПОЗАДИ', cars: 3, pas: [[0, 1, 'doll'], [1, 2, 'watch'], [2, 1, 'hat']], it: [[2, 178, 'doll'], [0, 178, 'watch'], [1, 24, 'hat']], tun: 15, v: 105 },
+    { t: ['ПЕРЕГОН 3', 'ПАССАЖИРОВ БОЛЬШЕ,', 'ЧЕМ БИЛЕТОВ.', 'НЕ СМОТРИ ИМ', 'В ЛИЦО.'], w: 'ОНИ ВСЕ ВЫШЛИ НА ХОДУ', cars: 4, pas: [[0, 2, 'case'], [1, 0, 'let'], [2, 3, 'umb'], [3, 1, 'doll']], it: [[3, 178, 'case'], [2, 22, 'let'], [0, 24, 'umb'], [1, 100, 'doll']], tun: 13, v: 120, stare: 1 },
+    { t: ['ПЕРЕГОН 4', 'ВАГОНЫ ПУСТЫ.', 'КТО ТОГДА СТУЧИТ', 'В СТЕКЛО?', 'ЗАЖГИ ВСЕ ЛАМПЫ.'], w: 'ТЕПЕРЬ ЕГО ВИДНО', cars: 5, pas: [], it: [], lamps: 1, tun: 10, v: 130 },
+    { t: ['ПЕРЕГОН 5', 'ОН ЖДЕТ В КОНЦЕ', 'ПОЕЗДА.', 'СОБЕРИ СВОЙ БИЛЕТ,', 'ТРИ ОБРЫВКА.'], w: 'БИЛЕТ ДЕЙСТВИТЕЛЕН', cars: 5, pas: [], it: [[1, 100, 'tick'], [3, 24, 'tick'], [2, 178, 'tick']], last: 1, tun: 9, v: 140, stare: 1 }];
+  constructor(K) { super(K); K.add(SPR); }
+  setup() { const C = this.C; this.x = 24; this.face = 1; this.ph = 0; this.sit = null; this.has = null; this.goalX = null; this.len = C.cars * CW; this.pas = C.pas.map(([c, s, k]) => ({ x: c * CW + SEATS[s], c, s, k, ok: 0 })); this.items = C.it.map(([c, x, k]) => ({ x: c * CW + x, k, x0: c * CW + x })); this.lit = Array(C.cars).fill(!C.lamps); this.ph0 = 'calm'; this.tm = C.tun ? C.tun * .8 : 1e9; this.man = null; this.got = 0; this.cam = 0; this.look = 0; this.knock = 5; }
+  recover() { this.x = 24; this.sit = null; if (this.has) { this.has.x = this.has.x0; this.items.push(this.has); this.has = null; } if (this.C.lamps) { const i = this.lit.lastIndexOf(true); if (i >= 0) this.lit[i] = false; } this.calm(); this.K.stop(); this.goalX = null; }
+  calm() { this.ph0 = 'calm'; this.tm = this.C.tun || 1e9; this.man = null; this.look = 3; }
+  taken(c, s) { return this.pas.some(p => p.c === c && p.s === s); }
+  seat() { for (let c = 0; c < this.C.cars; c++) for (let s = 0; s < 4; s++) if (abs(c * CW + SEATS[s] - this.x) < 11 && !this.taken(c, s)) return c * CW + SEATS[s]; return null; }
+  // что сделает E прямо сейчас
+  what() { if (this.sit !== null) return ['up', 'ВСТАТЬ']; const n = (q, k = 11) => abs(q.x - this.x) < k, p = this.pas.find(q => !q.ok && n(q)); if (p && this.has?.k === p.k) return ['give', 'ОТДАТЬ', p]; const c = floor(this.x / CW); if (this.C.lamps && !this.lit[c] && abs(this.x - c * CW - 100) < 14 && this.ph0 !== 'dark') return ['lamp', 'ЗАЖЕЧЬ ЛАМПУ', c]; if (this.C.last && this.got > 2 && this.x > this.len - 44 && this.ph0 === 'calm') return ['end', 'ПОКАЗАТЬ БИЛЕТ']; const i = this.items.find(q => n(q)); if (i && !(this.has && i.k !== 'tick')) return ['take', 'ВЗЯТЬ', i]; const s = this.seat(); if (s !== null) return ['sit', 'СЕСТЬ', s]; if (p) return ['ask', 'ИЩЕТ ' + WANT[p.k]]; return null; }
+  doAct() { const K = this.K, w = this.what(); this.goalX = null; if (!w) return; const [k, , q] = w; if (k === 'up') this.sit = null; else if (k === 'sit') { this.sit = this.x = q; K.beep(120, .08, .05, 'triangle', 80); } else if (k === 'take') { this.items.splice(this.items.indexOf(q), 1); K.notes([523, 659]); if (q.k === 'tick') this.got++; else this.has = q; } else if (k === 'give') { q.ok = 1; this.has = null; K.notes([392, 494, 587], .1, .16, .05, 'triangle'); if (this.pas.every(p => p.ok)) this.win(); } else if (k === 'lamp') { this.lit[q] = true; K.notes([880, 1320], .07, .1, .045); if (this.lit.every(Boolean)) this.win(); } else if (k === 'end') this.win(); else K.beep(90, .12, .05, 'square', 70); }
+  point(x, y) { const wx = x + this.cam; if (this.sit !== null && abs(wx - this.x) > 10) this.sit = null; if (abs(wx - this.x) < 12) return this.doAct(); this.goalX = min(this.len - 14, max(14, wx)); const near = [...this.items, ...this.pas.filter(p => !p.ok)].map(q => q.x), all = [...near]; for (let c = 0; c < this.C.cars; c++) { if (this.C.lamps && !this.lit[c]) all.push(c * CW + 100); for (let s = 0; s < 4; s++) if (!this.taken(c, s)) all.push(c * CW + SEATS[s]); } const b = all.sort((p, q) => abs(p - wx) - abs(q - wx))[0]; this.auto = abs(b - wx) < 13 ? (this.goalX = b, 1) : 0; }
+  run(dt) {
+    const K = this.K, C = this.C; let v = K.k[3] - K.k[0]; if (v) this.goalX = null; else if (this.goalX !== null) { const d = this.goalX - this.x; if (abs(d) < 1.6) { this.goalX = null; if (this.auto) this.doAct(); } else v = sign(d); }
+    // вниз: сесть, вверх: встать, так быстрее всего в тоннеле
+    if (K.k[1] && this.sit === null && this.what()?.[0] === 'sit') this.doAct(); if (v && this.sit !== null) this.sit = null; if (this.st !== 'run') return;
+    if (v) { this.face = v; this.x = min(this.len - 12, max(12, this.x + v * 62 * dt)); this.ph += dt * 8; if (floor(this.ph) !== this.pf) { this.pf = floor(this.ph); K.beep(this.pf % 2 ? 150 : 130, .03, .016); } }
+    if (C.last && !this.man && this.x > this.len - 38 && this.got < 3) this.x = this.len - 38; this.cam += (min(this.len - W, max(0, this.x - 80 + this.face * 14)) - this.cam) * min(1, dt * 5); this.look = max(0, this.look - dt); this.tm -= dt; if ((this.knock -= dt) < 0) { this.knock = 5 + random() * 7; if (this.ch > 2) { K.beep(95, .07, .09, 'sine', 50); K.notes([95, 95], .22, .07, .08, 'sine'); this.hand = { x: this.cam + 20 + random() * 120, t: 1.1 }; } }
+    if (this.hand && (this.hand.t -= dt) < 0) this.hand = null;
+    if (this.ph0 === 'calm' && this.tm < 0) { this.ph0 = 'warn'; this.tm = 3; K.beep(311, 1.3, .05, 'sawtooth', 300); K.beep(370, 1.3, .05, 'sawtooth', 358); } else if (this.ph0 === 'warn' && this.tm < 0) { this.ph0 = 'dark'; const l = this.x > this.len / 2; this.man = { x: l ? -30 : this.len + 30, d: l ? 1 : -1, w: 0 }; K.hiss(1.2, .08, 500); }
+    const m = this.man; if (m) { const a = abs(m.x - this.x); this.hs = (this.hs || 0) - dt; if (this.hs < 0) { this.hs = .28 + min(1, a / 260) * .6; K.beep(56, .16, .13 * (1 - min(.8, a / 400)), 'sine', 38); } if (this.sit !== null && a < 9 && !m.w) m.w = 1.3; if (m.w > .05) m.w -= dt; else { if (m.w) m.w = .01; m.x += m.d * C.v * dt; } if (a < 13 && this.sit === null) return this.scare(); if (m.x < -40 && m.d < 0 || m.x > this.len + 40 && m.d > 0) this.calm(); K.drone(.05 + .10 * max(0, 1 - a / 200), 36); } else K.drone(.03, 41);
+  }
+  music() { if (this.st === 'run' || this.st === 'won' || this.st === 'end') this.K.band(SONG, this.st === 'end' ? 8 : 3 + this.ch, this.man ? .10 : .34, this.man ? 3 : 0); }
+  finale() { this.K.drone(.04, 41); }
+
+  scene() {
+    const K = this.K, g = K.g, t = this.t, C = this.C, cx = round(this.cam), dk = this.ph0 === 'dark', warn = this.ph0 === 'warn', tr = round(sin(t * 11) * .6); K.rect(0, 16, W, H, '#12101a');
+    for (let c = max(0, floor(cx / CW)); c <= min(C.cars - 1, floor((cx + W) / CW)); c++) {
+      const X = c * CW - cx; K.rect(X, 20, CW, FL - 20, c % 2 ? '#3a2a22' : '#33261f'); K.rect(X, 20, CW, 6, '#1e1613'); K.rect(X, 72, CW, 2, '#5a4030'); for (let i = 0; i < CW; i += 10) K.rect(X + i, 74, 1, FL - 74, '#2a1d18');
+      for (const s of SEATS) { const x = X + s - 14; K.rect(x, 34, 28, 26, '#1a1210'); K.rect(x + 2, 36, 24, 22, dk ? '#020204' : '#0b1226'); if (!dk) for (let i = 0; i < 5; i++) { const u = ((i * 41 + s * 7 - t * (40 + i * 26)) % 60 + 60) % 60; if (u < 23) K.rect(x + 2 + u, 38 + i * 4, i > 2 ? 3 : 1, 1, i % 2 ? '#3a4a78' : '#6a7ab0'); } else if (random() < .2) K.rect(x + 2, 40 + random() * 14, 24, 1, '#3a2a10'); }
+      const on = this.lit[c] && !dk && !(warn && sin(t * 23 + c) > .1); K.rect(X + 94, 22, 12, 5, on ? P.y : '#4a4038'); if (on) K.rect(X + 96, 27, 8, 1, P.c);
+      for (let s = 0; s < 4; s++) { K.put('seat', X + SEATS[s] - 8, FL - 14); const p = this.pas.find(q => q.c === c && q.s === s); if (p) { K.put('pas', X + SEATS[s] - 5, FL - 20 + tr); const see = this.look > 0 || C.stare && abs(p.x - this.x) < 26 || p.ok && this.ch > 1; if (see) { const d = sign(this.x - p.x) || 1; K.rect(X + SEATS[s] - 2 + d, FL - 18 + tr, 1, 2, P.c); K.rect(X + SEATS[s] + 1 + d, FL - 18 + tr, 1, 2, P.c); } } }
+      K.rect(X, 20, 3, FL - 20, '#15100e'); K.rect(X + CW - 3, 20, 3, FL - 20, '#15100e'); if (c) K.rect(X - 6, 48, 12, FL - 48, '#0a0808');
+    }
+    K.rect(0, FL, W, 24, '#1c1512'); for (let i = 0; i < 9; i++) K.rect(((i * 20 - cx) % 180 + 180) % 180 - 10, FL + 1, 14, 1, '#2e221c'); K.rect(0, 114, W, 14, P.k);
+    if (this.hand) { const x = round(this.hand.x - cx); K.rect(x, 46, 5, 5, '#8d8595'); for (let i = 0; i < 4; i++) K.rect(x + i * 2 - 1, 41 + abs(i - 1.5), 1, 6, '#8d8595'); }
+    for (const q of this.items) K.put(q.k, q.x - cx - 3, FL - K.sp[q.k].height + (sin(t * 4) > 0 ? 0 : -1)); for (const p of this.pas) if (!p.ok) { const x = p.x - cx, y = FL - 36; if (x > -20 && x < 180) { K.rect(x - 7, y - 1, 14, 11, P.c); K.rect(x - 1, y + 10, 2, 3, P.c); K.put(p.k, x - K.sp[p.k].width / 2, y + 1); } }
+    if (C.last && !this.man) { K.put('man', this.len - 26 - cx, FL - 24, true); }
+    const x = this.x - cx; this.sit !== null ? K.put('consit', x - 4, FL - 16 + tr, this.face < 0) : K.put(floor(this.ph) % 2 ? 'con' : 'con2', x - 4, FL - 13 + tr, this.face < 0); if (this.has) K.put(this.has.k, x - 3, FL - 21); const m = this.man; if (m) K.put('man', m.x - 6 - cx, FL - 24 + abs(sin(m.x * .2)) * -1.5, m.d < 0);
+    const c = floor(this.x / CW), cuts = [[x, FL - 10, dk ? (this.sit !== null ? 16 : 26) : 40]]; if (!dk) for (let i = 0; i < C.cars; i++) if (this.lit[i]) cuts.push([i * CW + 100 - cx, 56, warn && sin(t * 23 + i) > .1 ? 20 : 92]); if (m) cuts.push([m.x - cx, FL - 16, 15]); if (C.last && !m) cuts.push([this.len - 20 - cx, FL - 14, 18]); for (const q of this.items) cuts.push([q.x - cx, FL - 4, 9]); K.dark(dk ? .93 : .78, cuts);
+    if (m && random() > .1) { K.rect(m.x - cx - 3, FL - 19, 2, 1, '#fff'); K.rect(m.x - cx + 1, FL - 19, 2, 1, '#fff'); }
+    const left = this.pas.filter(p => p.ok).length; K.bar(dk ? 'НЕ ВСТАВАЙ' : warn ? 'ТОННЕЛЬ' : 'ВАГОН ' + (c + 1), C.lamps ? 'ЛАМПЫ ' + this.lit.filter(Boolean).length + '/5' : C.last ? 'БИЛЕТ ' + this.got + '/3' : 'ВЕРНУЛА ' + left + '/' + this.pas.length); const w = this.what(); if (this.has && w?.[0] !== 'give') K.text('ИЩИ, ЧЬЕ ЭТО', 80, 118, P.s); else if (dk || warn) K.text(this.sit !== null ? 'ТИХО...' : 'САДИСЬ НА ПУСТОЕ МЕСТО', 80, 118, P.r); else if (w) K.text((w[0] === 'ask' ? '' : 'E - ') + w[1], 80, 118, P.y);
+    if (m) K.noise(max(0, .8 - abs(m.x - this.x) / 110));
+  }
+  ending(a) { const K = this.K, t = this.t, X = a * 3; K.rect(0, 0, W, H, '#05060e'); for (let i = 0; i < 30; i++) K.rect(i * 53 % 160, i * 29 % 50, 1, 1, '#6a7ab0'); K.rect(0, 70, W, 26, '#1a1712'); K.rect(0, 70, W, 2, '#4a4038'); K.rect(20, 40, 44, 14, '#22304a'); K.text('ДОМ', 42, 44, P.c); K.rect(24, 54, 2, 16, '#4a4038'); K.rect(58, 54, 2, 16, '#4a4038'); for (let i = 0; i < 6; i++) { const x = 78 + i * 13; K.put('pas', x, 58); if (a > 7 && i % 2) { K.rect(x + 3, 60, 1, 2, P.c); K.rect(x + 6, 60, 1, 2, P.c); } } K.put('con', min(66, 10 + X * 2), 57); if (a > 2) K.put('man', min(5, -14 + X * 1.4), 46); this.lines(['ОН НЕ ЛОВИЛ. ОН БУДИЛ', 'ТЕХ, КТО ПРОСПАЛ', 'СВОЮ СТАНЦИЮ.'], a); if (a > 9) K.text('ТВОЯ БЫЛА СОРОК ЛЕТ НАЗАД', 80, 8, P.r); }
+}
