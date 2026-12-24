@@ -8,7 +8,7 @@ import { adviseLite } from './pure.js';
 import { row, sel } from './settings.js';
 import { S, curTrack, engine, saveSettings, settings } from './state.js';
 import { viewHead } from './ui.js';
-import { TAURI, esc, invoke, picSrc, toast } from './util.js';
+import { APP_VERSION, TAURI, esc, invoke, picSrc, toast } from './util.js';
 import { render } from './views.js';
 
 const W = { open: false, bench: false, timer: 0, sent: '' };
@@ -78,6 +78,8 @@ export async function openWorld(scene = 'room', { bench = false } = {}) {
   W.bench = bench;
   try {
     if (bench) { await invoke('world3d_close'); await new Promise((r) => setTimeout(r, 300)); }
+    // по этой записи окно узнаёт первый запуск после установки или обновления (шейдеры собираются заново)
+    try { localStorage.setItem('glow3d-ver', APP_VERSION); } catch { /* не критично */ }
     await invoke('world3d_open', { scene, lite, bench });
     W.open = true;
     clearInterval(W.timer);
