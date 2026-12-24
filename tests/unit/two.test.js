@@ -1,5 +1,6 @@
 // 2.0: стороны пластинки, срок капсулы, совет по версии 3D-дома.
 import { test } from 'node:test';
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { adviseLite, readyCapsules, sidesOf } from '../../src/js/pure.js';
 
@@ -30,4 +31,20 @@ test('3D-дом: Lite советуем только по замеру', () => {
   assert.equal(adviseLite({ fps: 60, low: 55 }), false);
   assert.equal(adviseLite({ fps: 60, low: 30 }), true);
   assert.equal(adviseLite({ fps: 41, low: 35 }), true);
+});
+
+const read3d = (f) => fs.readFileSync(new URL(`../../src/3d/${f}`, import.meta.url), 'utf8');
+
+test('3D-дом: в странице нет встроенных стилей и скриптов', () => {
+  // Увидев <style>, Tauri добавляет в защиту nonce, и тогда все style="…" в странице молча пропадают.
+  const h = read3d('index.html');
+  assert.ok(!/<style|\sstyle=|<script(?![^>]*\ssrc=)|\son\w+=/.test(h));
+});
+
+test('3D-дом: мост со звуком Glow не затирает поля звука сцены', () => {
+  const own = new Set([...read3d('js/sound.js').matchAll(/this\.(\w+)/g)].map((m) => m[1]));
+  const ctor = read3d('js/glow.js').match(/constructor\(\) \{ super\(\);(.*)\}/)[1];
+  const mine = [...ctor.matchAll(/this\.(\w+) = /g)].map((m) => m[1]);
+  assert.ok(mine.length > 5);
+  assert.deepEqual(mine.filter((x) => own.has(x)), []);
 });

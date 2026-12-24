@@ -21,13 +21,13 @@ export async function pcm(path, dur) {
 }
 
 export class GlowSound extends Sound {
-  constructor() { super(); this.st = { path: '', playing: false, t: 0, dur: 0 }; this.at = 0; this.path = ''; this.follow = true; this.was = false; this.pos1 = 0; this.hold = 0; this.quietTill = 0; this.pend = 0; }
-  time() { return this.st.playing ? Math.min(this.st.dur || 1e9, this.st.t + (performance.now() - this.at) / 1000) : this.st.t; }
+  constructor() { super(); this.st = { path: '', playing: false, t: 0, dur: 0 }; this.stT = 0; this.path = ''; this.follow = true; this.was = false; this.pos1 = 0; this.hold = 0; this.quietTill = 0; this.pend = 0; }
+  time() { return this.st.playing ? Math.min(this.st.dur || 1e9, this.st.t + (performance.now() - this.stT) / 1000) : this.st.t; }
   mine() { return !!this.path && this.st.path === this.path; }
   /** Glow сообщил, что у него играет. Свои же только что нажатые кнопки эхом не считаются. */
   told(s) {
     const now = performance.now(); if (this.pend && s.path !== this.pend && now < this.pendT) return false; if (s.path === this.pend) this.pend = 0;
-    const old = this.st; this.st = { ...s, playing: now < this.quietTill && s.path === old.path ? old.playing : s.playing }; this.at = now;
+    const old = this.st; this.st = { ...s, playing: now < this.quietTill && s.path === old.path ? old.playing : s.playing }; this.stT = now;
     if (s.path !== old.path) this.other = s.path !== this.path; if (s.path === this.path) this.other = false; if (old.playing && !this.st.playing) this.ext = true; else if (this.st.playing) { this.ext = false; if (!old.playing) this.follow = true; } // остановил сам плеер: сцена не спорит, а повторяет
     if (s.vol !== undefined && now > (this.volT || 0)) { this.vol = s.vol; if (this.out) this.out.gain.value = Math.max(.25, s.vol); } return true;
   }
@@ -39,9 +39,9 @@ export class GlowSound extends Sound {
     this.rate = rate; const jump = Math.abs(pos - this.pos1) > .35 + rate * .2; let out = pos;
     if (!want) this.ext = false; if (this.other || this.ext && this.mine()) { this.was = want; this.pos1 = pos; if (this.ext && this.mine()) out = this.pos1 = this.time(); return out; }
     if (want) {
-      if (!this.mine()) { if (this.pend !== this.path) { this.pend = this.path; this.pendT = now + 4000; const l = this.list?.() || [this.path]; this.st = { ...this.st, path: this.path, playing: true, t: pos, dur: this.dur }; this.at = now; this.ask('play', { path: this.path, list: l, at: pos > 1 ? pos : 0 }); } }
+      if (!this.mine()) { if (this.pend !== this.path) { this.pend = this.path; this.pendT = now + 4000; const l = this.list?.() || [this.path]; this.st = { ...this.st, path: this.path, playing: true, t: pos, dur: this.dur }; this.stT = now; this.ask('play', { path: this.path, list: l, at: pos > 1 ? pos : 0 }); } }
       else {
-        if (!this.st.playing) { this.st.t = this.time(); this.st.playing = true; this.at = now; if (!this.follow && Math.abs(pos - this.st.t) > .7) this.seek(pos); this.ask('resume'); }
+        if (!this.st.playing) { this.st.t = this.time(); this.st.playing = true; this.stT = now; if (!this.follow && Math.abs(pos - this.st.t) > .7) this.seek(pos); this.ask('resume'); }
         else if (!this.follow && (jump || !this.was) && Math.abs(pos - this.time()) > .7) this.seek(pos);
         out = this.time();
       } this.follow = false;
@@ -49,7 +49,7 @@ export class GlowSound extends Sound {
     else if (this.follow && !this.st.playing && this.st.path) this.follow = false;
     this.was = want; this.pos1 = out; return out;
   }
-  seek(pos) { this.st.t = pos; this.at = performance.now(); this.ask('seek', { t: pos }); }
+  seek(pos) { this.st.t = pos; this.stT = performance.now(); this.ask('seek', { t: pos }); }
   stopAt() { }
   setVol(v) { this.vol = v; this.volT = performance.now() + 600; if (this.out) this.out.gain.value = Math.max(.25, v); clearTimeout(this.vt); this.vt = setTimeout(() => cmd('vol', { v }), 60); }
 }
