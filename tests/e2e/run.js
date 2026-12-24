@@ -2451,6 +2451,12 @@ for (const [id, name] of SCAPE_NAMES) {
       await pg.waitForFunction(() => document.body.classList.contains('scape-night'), null, { timeout: 5000 });
       await pg.screenshot({ path: path.join(shots, 'scape-sunset-night.png') });
     }
+    // Текст на весь экран прячет обложку: её отсвет гаснет вместе с ней, даже на паузе, и потом возвращается.
+    await mod(pg, 'kinetic', '(m) => m.toggleKino(true)');
+    await pg.waitForFunction(async () => (await import('./js/scapes.js')).scapeState().shown < 0.02, null, { timeout: 15000 });
+    await pg.screenshot({ path: path.join(shots, `scape-${id}-kino.png`) });
+    await mod(pg, 'kinetic', '(m) => m.toggleKino(false)');
+    await pg.waitForFunction(async () => (await import('./js/scapes.js')).scapeState().shown > 0.98, null, { timeout: 15000 });
     // Курсор: по умолчанию фон на него не отвечает, с настройкой отвечает.
     await pg.mouse.move(300, 300); await pg.mouse.move(500, 420, { steps: 5 });
     check(await st('N.m[0] === 0 && !N.mv'), 'курсор двигает фон без разрешения');

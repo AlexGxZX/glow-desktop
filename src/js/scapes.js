@@ -86,8 +86,13 @@ function wakeUp(sec = 2.5) {
   if (!N.raf && N.cv && N.cv.isConnected) { N.last = 0; N.raf = requestAnimationFrame(loop); }
 }
 
-function measure(open) {
+const kinoNow = () => $('#now').classList.contains('kino');
+function measure(open, dt) {
   const el = open ? $('#now-cover') : $('#pb-cover');
+  // Обложку спрятал текст на весь экран: её отсвет не должен висеть на пустом месте.
+  N.kino = kinoNow();
+  const vis = el && el.offsetWidth && !(open && N.kino) ? 1 : 0;
+  N.shown = N.shown === undefined ? vis : N.shown + (vis - N.shown) * (1 - Math.exp(-dt * 7));
   if (el && el.offsetWidth) {
     // Место обложки без наклона и пульса: иначе линии дрожали бы вместе с ней.
     let x = 0, y = 0;
@@ -158,7 +163,7 @@ export function scapeFrame(dt, open = nowShown()) {
   levels(dt);
   N.t += dt * (0.25 + 0.75 * N.play);
   trailStep(dt);
-  measure(open);
+  measure(open, dt);
   const k = Math.min(SHARP[N.id] * N.q * Math.min(window.devicePixelRatio || 1, 2), Math.sqrt(2.6e6 / (W * H)));
   const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
   if (N.cv.width !== w || N.cv.height !== h) { N.cv.width = w; N.cv.height = h; }
@@ -173,7 +178,7 @@ export function scapeFrame(dt, open = nowShown()) {
   N.at = key !== N.key || N.seen < 0 ? to : N.at + (to - N.at) * (1 - Math.exp(-dt * 3));
   N.key = key; N.seen = to;
   gl.uniform2f(P.u('R'), W, H); f('px', w / W); f('T', N.t); f('bass', N.bass); f('mid', N.mid); f('high', N.high);
-  f('prog', N.at); f('play', N.play); f('open', open ? 1 : 0); f('rad', N.rad); f('hz', N.hz);
+  f('prog', N.at); f('play', N.play); f('open', open ? 1 : 0); f('shown', N.shown); f('rad', N.rad); f('hz', N.hz);
   gl.uniform4fv(P.u('box'), N.box); gl.uniform4fv(P.u('wa'), N.wv); gl.uniform4fv(P.u('ws'), N.ws); gl.uniform1fv(P.u('sp'), N.sp);
   gl.uniform2f(P.u('ms'), N.m[0], N.m[1]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -247,5 +252,5 @@ export function initScapes() {
   addEventListener('resize', () => wakeUp());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeUp(); });
   // Музыка пошла или на паузе перемотали: спящий фон надо разбудить.
-  setInterval(() => { if (!N.raf && !document.hidden && scapeOn() && (engine.playing || Math.abs(songAt() - N.seen) > 0.002)) wakeUp(); }, 400);
+  setInterval(() => { if (!N.raf && !document.hidden && scapeOn() && (engine.playing || kinoNow() !== N.kino || Math.abs(songAt() - N.seen) > 0.002)) wakeUp(); }, 400);
 }

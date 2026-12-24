@@ -1,9 +1,10 @@
 // Glow для ПК — scapesglsl.js: рисунок стилей Morning Haze, Halo и Sunset. p — точка окна в пикселях CSS, y вниз.
-// box — обложка (центр и половины сторон), wa/ws — возраст и сила последних четырёх волн от ударов, hz — высота горизонта.
+// box — обложка (центр и половины сторон), wa/ws — возраст и сила последних четырёх волн от ударов, hz — высота горизонта,
+// shown — видна ли обложка: без неё (текст на весь экран) свет вокруг её места гаснет.
 
 export const SCAPE_HEAD = `
 out vec4 o;
-uniform vec2 R, ms; uniform vec4 box, wa, ws; uniform float px, rad, T, bass, mid, high, prog, play, open, hz, sp[16];
+uniform vec2 R, ms; uniform vec4 box, wa, ws; uniform float px, rad, T, bass, mid, high, prog, play, open, shown, hz, sp[16];
 uniform sampler2D art, trail;
 const float PI = 3.14159265;
 float H(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -21,7 +22,7 @@ vec3 up(vec3 c, float t){ float m = max(c.r,max(c.g,c.b)); return c*min(4.,t/max
 vec3 glowOf(vec2 p, out float d){
   vec2 e = p-box.xy, h = box.zw; d = max(sdB(e,h,rad),0.);
   vec2 uv = clamp(e/(h+d*.7)*.5+.5,.05,.95);
-  return mix(textureLod(art,uv,2.).rgb, textureLod(art,vec2(.5),4.).rgb, clamp(d/900.,0.,.6));
+  return mix(textureLod(art,uv,2.).rgb, textureLod(art,vec2(.5),4.).rgb, max(clamp(d/900.,0.,.6),1.-shown));
 }
 vec3 dn(vec2 fc){ return vec3((fract(52.9829189*fract(dot(fc,vec2(.06711056,.00583715))))-.5)/220.); }
 `;
@@ -62,7 +63,7 @@ void main(){
   float v = F(vec2(x*1.5-T*.022,uv.y*2.6+T*.006)); float tr = texture(trail,uv).r;
   float veil = smoothstep(.30,.82,v+.10*(mid-.3)*play)*smoothstep(.20,.62,uv.y)*.62*(1.-.8*tr);
   col = mix(col, vec3(1.,.985,.965), veil);
-  col = mix(col, mix(vec3(1.),l,.45), exp(-d/170.)*(.34+.25*bass)*mix(.4,1.,open));
+  col = mix(col, mix(vec3(1.),l,.45), exp(-d/170.)*(.34+.25*bass)*mix(.4,1.,open)*shown);
   o = vec4(col+dn(gl_FragCoord.xy),1.);
 }`,
 
@@ -86,7 +87,7 @@ void main(){
   }
   for (int i=0;i<4;i++){ float d = d0-wa[i]*430.; float b = ws[i]*exp(-wa[i]*1.5); sum += smoothstep(1.+aa,.4,abs(d))*b*.7; soft += exp(-abs(d)/16.)*b*.10; }
   float far = mix(exp(-d0/900.)*.36, 1.-.62*smoothstep(box.x+box.z+140.,box.x+box.z+330.,p.x), open); far *= 1.-.90*open*smoothstep(box.z+44.,box.z+70.,e.y)*smoothstep(box.z*1.12,box.z*.8,abs(e.x))*smoothstep(box.z+230.,box.z+170.,e.y);
-  col += l*(sum*far+soft*far); col += l*exp(-d0/(60.+80.*bass))*(.05+.10*bass)*open;
+  col += l*(sum*far+soft*far); col += l*exp(-d0/(60.+80.*bass))*(.05+.10*bass)*open*shown;
   o = vec4(min(col,1.)+dn(gl_FragCoord.xy)*.7,1.);
 }`,
 
