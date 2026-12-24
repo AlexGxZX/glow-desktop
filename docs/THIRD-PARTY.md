@@ -22,6 +22,9 @@ As an additional permission under section 7 of the GNU GPL version 3, the copyri
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | запуск модели караоке | MIT |
 | [DirectML](https://www.nuget.org/packages/Microsoft.AI.DirectML) | караоке на видеокарте | закрытая лицензия Microsoft, распространение с программами разрешено |
 | [Mel-Band RoFormer](https://huggingface.co/KimberleyJSN/melbandroformer), Kimberley Jensen | отделение голоса | MIT |
+| [three.js](https://github.com/mrdoob/three.js), с правками для Glow | 3D-дом | MIT |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer), Arseny Kapoulkine | упрощение дальних предметов в 3D-доме | MIT |
+| Звуки кота, машины и быта с [Freesound](https://freesound.org) | 3D-дом | CC0 1.0, авторы — в [rec.js](../src/3d/js/rec.js) |
 | [AutoEq](https://github.com/jaakkopasanen/AutoEq), Jaakko Pasanen | профили наушников | MIT, [текст](../src/data/AUTOEQ-LICENSE.txt) |
 | [three.js](https://github.com/mrdoob/three.js) и [meshoptimizer](https://github.com/zeux/meshoptimizer), внутри `src/3d` | 3D-дом | MIT |
 | Шрифты интерфейса | стили | SIL OFL 1.1, [текст](../src/fonts/OFL.txt) |
