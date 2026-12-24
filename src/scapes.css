@@ -107,6 +107,8 @@ body.style-halo .slider::before { height: 1px !important; margin-top: -.5px !imp
 body.style-halo .slider .sl-fill { height: 1.6px !important; margin-top: -.8px !important; background: linear-gradient(90deg, rgb(var(--accent-rgb) / .25), var(--hot) 70%, #fff); box-shadow: 0 0 10px 1px rgb(var(--accent-rgb) / .75); }
 body.style-halo .slider .sl-thumb { opacity: 1; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: #050507; border: 1.4px solid #fff; box-shadow: 0 0 12px 2px rgb(var(--accent-rgb) / .9); }
 body.style-halo .sl-wave { display: none; }
+/* волны здесь нет, поэтому линия и огонёк видны и тогда, когда у трека посчитана волна */
+body.style-halo .slider.progress.wave::before, body.style-halo .slider.progress.wave .sl-fill, body.style-halo .slider.progress.wave .sl-thumb { opacity: 1; }
 body.style-halo :is(.set-card, .stat, .style-card) { background: rgb(5 5 7 / .55); border: 1px solid var(--line); }
 body.style-halo .style-card.on { border-color: var(--hot); box-shadow: 0 0 18px -2px rgb(var(--accent-rgb) / .6); }
 body.style-halo :is(.menu, .modal, .queue) { background: rgb(6 6 9 / .97); border: 1px solid var(--ln); box-shadow: 0 0 40px -8px rgb(var(--accent-rgb) / .35), 0 30px 60px #000; }
@@ -156,6 +158,8 @@ body.style-sunset .slider .sl-thumb { opacity: 1; transition: opacity .3s; }
 body.style-sunset .slider.progress .sl-thumb { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: #fff6e2; box-shadow: 0 0 16px 3px color-mix(in srgb, var(--sky-s) 75%, transparent); }
 body.style-sunset.scape-night .slider.progress .sl-thumb { box-shadow: 0 0 18px 2px rgb(190 205 255 / .7); width: 12px; height: 12px; margin: -6px 0 0 -6px; background: #eef1ff; }
 body.style-sunset .sl-wave { display: none; }
+/* волны здесь нет, поэтому линия и огонёк видны и тогда, когда у трека посчитана волна */
+body.style-sunset .slider.progress.wave::before, body.style-sunset .slider.progress.wave .sl-fill, body.style-sunset .slider.progress.wave .sl-thumb { opacity: 1; }
 body.style-sunset :is(.set-card, .stat, .style-card) { border: 0; background: color-mix(in srgb, var(--sky-z) 48%, rgb(18 8 26 / .5)); box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--warm) 45%, transparent); }
 body.style-sunset .set-tabs { border: 0; background: color-mix(in srgb, var(--dusk) 82%, transparent); box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--warm) 45%, transparent); }
 body.style-sunset .set-tab.on { color: #3c1838; background: linear-gradient(var(--sky-s), color-mix(in srgb, var(--sky-h) 62%, #fff)); }

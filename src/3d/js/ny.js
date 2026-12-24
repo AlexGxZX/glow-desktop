@@ -30,12 +30,12 @@ const snowMat = (w, h, bars) => new THREE.ShaderMaterial({ transparent: true, de
   float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
   void main(){vec3 d=l-c;vec2 k=d.xy/max(-d.z,.05);vec3 o=vec3(0.);float a=0.;
     for(int i=0;i<6;i++){float z=5.*pow(1.75,float(i)),g=1.5+.28*z*.5;vec2 p=l.xy+k*z;float fi=float(i);p.y+=uT*(9.5+1.5*fi);p.x+=uT*(1.2+.5*fi)+sin(uT*.5+p.y*.07+fi)*1.1;
-      vec2 q=p/g+fi*17.3,e=floor(q),f=fract(q);float r=h(e),r2=h(e+31.7);vec2 m=.5+(vec2(r,r2)-.5)*.62+vec2(.10*sin(uT*1.6+r*40.),0.);float R=(.13+.10*r2)/g,x=length(f-m),b=max(fwidth(q.x),.004),s=step(.30,r)*smoothstep(R+b,R*.3,x)*min(1.,R/b*1.4)*exp(-z*.012);o=mix(o,uC*(1.35-.12*fi),s*.85);a=max(a,s*.85);}
+      vec2 q=p/g+fi*17.3,e=floor(q),f=fract(q);float r=h(e),r2=h(e+31.7);vec2 m=.5+(vec2(r,r2)-.5)*.62+vec2(.10*sin(uT*1.6+r*40.),0.);float R=(.13+.10*r2)/g,x=length(f-m),b=max(fwidth(q.x),.004),s=0.;if(r<.30||x>R+b)continue;s=smoothstep(R+b,R*.3,x)*min(1.,R/b*1.4)*exp(-z*.012);o=mix(o,uC*(1.35-.12*fi),s*.85);a=max(a,s*.85);}
     if(uF>.0)for(int i=0;i<4;i++){float w=uT*.36+float(i)*.27,j=floor(w),t=fract(w)*1.7;vec2 s=vec2(j,float(i)*7.+3.);if(t>1.||h(s+5.)>uF)continue;vec2 ce=vec2((h(s)-.5)*1.5,.10+.34*h(s+2.)),p=k-ce;float R=(.17+.15*h(s+9.))*(1.-exp(-t*4.5));p.y+=.05*t*t;float r=length(p),an=atan(p.y,p.x)/6.28318*30.,id=floor(an),j2=h(vec2(id,j+float(i)));
       float y=R*(.55+.45*j2),dl=length(vec2((fract(an)-.5)*r*.21,(r-y)*mix(1.,.35,step(r,y)))),v=(exp(-dl*dl*9e4)+.12*exp(-dl*dl*6e3))*(1.-t)*(1.-t)*(.6+.4*sin(uT*30.+j2*50.)),up=0.;
       vec3 cc=.5+.5*cos(6.28318*(h(s+4.)+vec3(0.,.33,.67)));o+=mix(cc,vec3(1.,.85,.6),.2)*(v*11.+.25*exp(-r*9.)*exp(-t*7.));}
     // мороз растёт от углов каждой створки
-    vec2 u=l.xy;float ex=min(uW.x-abs(u.x),min(abs(u.x-uW.z),abs(u.x+uW.z))),ey=min(uW.y-abs(u.y),abs(u.y-uW.w));float low=smoothstep(.3,-1.,u.y/uW.y),e=min(ex,ey)*.55+ex*ey*.16,nn=n(u*2.3)*.55+n(u*6.1)*.3+n(u*17.)*.15;
+    vec2 u=l.xy;float ex=min(uW.x-abs(u.x),min(abs(u.x-uW.z),abs(u.x+uW.z))),ey=min(uW.y-abs(u.y),abs(u.y-uW.w));float low=smoothstep(.3,-1.,u.y/uW.y),e=min(ex,ey)*.55+ex*ey*.16;if(e>.93+low*.9){gl_FragColor=vec4(o,a);return;}float nn=n(u*2.3)*.55+n(u*6.1)*.3+n(u*17.)*.15;
     float fr=smoothstep(.70+low*.9,.0,e+nn*.9-.22);float cr=abs(n(u*vec2(9.,5.)+nn*6.)-.5)*2.;fr*=.35+.65*smoothstep(.55,.0,cr);o=mix(o,uC*(1.05+.6*nn),fr*.62);a=max(a,fr*.62);gl_FragColor=vec4(o*1.,a);}` });
 export function snow(par, w, h, z, bars) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), snowMat(w, h, bars)); m.position.z = z; m.renderOrder = 2; m.userData.live = 1; m.visible = false; par.add(m); return m; }
 
@@ -66,11 +66,14 @@ export async function build(c) {
   // ——— Хвоя: одна команда на все веточки, вблизи иголок больше ———
   const n = twigs.length, im = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16), near = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), tb = B.filter(b => b.c < 5);
   for (let i = 0; i < n; i++) { if (i % 60 === 0) await tick('хвоя'); const [p, r, s] = twigs[i]; m4.compose(p, r, one.setScalar(s)).toArray(im.array, i * 16); dir.set(0, .9 * s, 0).applyQuaternion(r).add(p); let d = 1e9, b = tb[0]; for (const o of tb) { const e = (o.p[0] - dir.x) ** 2 + (o.p[1] - dir.y) ** 2 + (o.p[2] - dir.z) ** 2; if (e < d) { d = e; b = o; } } near.array.set([...b.p, b.c], i * 4); }
-  const G = { value: COL.map(() => V()) }, fir = mat({ color: 0x1d5232, roughness: .85, specularIntensity: .22, side: THREE.DoubleSide }, [], { key: 'fir', uni: { uGar: G }, pre: 'uniform vec3 uGar[5]; varying vec4 vB;',
+  const G = { value: COL.map(() => V()) }, fir = mat({ color: 0x1d5232, roughness: .85, specularIntensity: .22, side: THREE.DoubleSide }, ['NEEDLE'], { key: 'fir', uni: { uGar: G }, pre: 'uniform vec3 uGar[5]; varying vec4 vB;',
     normal: `{ normal*=faceDirection; float h_=(vW.y+6.)/${T.h.toFixed(1)},r_=length(vW.xz-vec2(${T.x},${T.z.toFixed(1)}))/(${T.r.toFixed(1)}*pow(max(1.-h_,0.),.92)+.5); diffuseColor.rgb*=mix(.10,1.,smoothstep(.30,1.,r_))*(.62+.62*vId); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.5,1.45,1.05),smoothstep(.9,2.,vO.y)); }`,
     emi: '{ vec3 e_=vW-vB.xyz; totalEmissiveRadiance+=(diffuseColor.rgb*3.6+.018)*uGar[int(vB.w+.5)]*1./(.10+dot(e_,e_)*2.6)*smoothstep(1.7,.4,length(e_)); }' });
   { const o = fir.onBeforeCompile; fir.onBeforeCompile = (s, r) => { o(s, r); s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec4 aB; varying vec4 vB;\nvoid main() { vB=aB;'); }; }
-  const leaf = (k, w) => { const g = sprig(k, w); g.setAttribute('aB', near); const o = new THREE.InstancedMesh(g, fir, n); o.instanceMatrix = im; o.receiveShadow = true; o.boundingSphere = new THREE.Sphere(V(T.x, 5, 13), 19); root.add(o); return o; }, far = leaf(LITE ? 14 : 20, .056), rich = LITE ? null : leaf(56, .026);
+  const leaf = (k, w) => { const g = sprig(k, w); g.setAttribute('aB', near); const o = new THREE.InstancedMesh(g, fir, n); o.instanceMatrix = im; o.receiveShadow = true; o.boundingSphere = new THREE.Sphere(V(T.x, 5, 13), 19); root.add(o); return o; }, far = leaf(LITE ? 14 : 20, .056), mid = LITE ? null : leaf(34, .040), rich = LITE ? null : leaf(56, .026);
+  // сначала одна глубина, потом цвет: дорогой свет считается только для видимых иголок, а не для всех слоёв хвои
+  const deep = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  for (const o of [far, mid, rich]) if (o) { const p = new THREE.InstancedMesh(o.geometry, deep, n); p.instanceMatrix = im; p.boundingSphere = o.boundingSphere; p.renderOrder = 1; o.renderOrder = 2; o.add(p); }
 
   // ——— Ствол, подставка, юбка ———
   await tick(); const bark = mat({ color: 0x3a2417, roughness: .85 }); add(new THREE.CylinderGeometry(.06, .42, T.h - .6, 14), bark, T.x, FY + (T.h - .6) / 2, T.z); add(merge(wood), bark); await tick();
@@ -107,7 +110,7 @@ export async function build(c) {
   // ——— Жизнь ———
   let mode = +(c.mem('glow3d-garland') ?? 0) || 0, pulse = 0, power = mode === 3 ? 0 : 1, shots = 0, on = false; const col = Array.from({ length: 8 }, () => V()), tc = new THREE.Color(), box = [T.x - 4.8, T.x + 4.8, T.z - 4.8, T.z + 4.8], sum = V(), look = V();
   const panes = []; const windows = () => { for (const h of [house, c.nook()]) if (h?.win && !h.win.snow) { const w = h.win; w.snow = snow(w.g, w.w + 1, w.h + 1, w.z, w.bars); panes.push(w); } for (const w of panes) { w.snow.visible = on; w.city.uniforms.uSn.value = on ? 1 : 0; } }; const item = { k: 'act', m: 'room', r: 4.2, pos: () => item.p, p: V(T.x, 5, T.z), ok: () => on, get t() { return `Гирлянда: ${MODES[mode]}. E: ${MODES[(mode + 1) % 4]}`; }, run() { mode = (mode + 1) % 4; c.mem('glow3d-garland', mode); c.acts.fx.tock(); } }; c.acts.T.room.push(item);
-  return { root, windows, get mode() { return mode; }, set mode(v) { mode = v; }, item, bulbs, rich, far, SU, count: { twigs: n, bulbs: B.length },
+  return { root, windows, get mode() { return mode; }, set mode(v) { mode = v; }, item, bulbs, rich, mid, far, SU, count: { twigs: n, bulbs: B.length },
     show(v) { on = v; root.visible = v; if (hat) hat.visible = v; windows(); const L = house.block, i = L.indexOf(box); if (v && i < 0) L.push(box); if (!v && i >= 0) L.splice(i, 1); c.moved(box, v); if (v) { SU.uT.value = 40; this.t0 = SU.uT.value; } },
     // o: { cam, bass, eve, style, lamp } — где камера и что играет
     step(dt, time, o) {
@@ -115,7 +118,7 @@ export async function build(c) {
       for (let i = 0; i < 5; i++) { const w = .5 + .5 * cos((time * (mode === 1 ? .16 : .24) + i / 5) * TAU), k = power * (mode === 2 ? .85 : mode === 1 ? .28 + .85 * w * w : o.down ? .30 + .30 * w + .95 * pulse : .32 + .6 * w * w); col[i].set(...(mode === 2 ? WARM : COL[i])).multiplyScalar(k); G.value[i].copy(col[i]); sum.add(col[i]); }
       for (let i = 5; i < 8; i++) { const w = .5 + .5 * sin(time * .7 + i * 2.1); col[i].set(...WARM).multiplyScalar((.55 + .45 * w) * .9); }
       const A = bulbs.instanceColor.array; for (let i = 0; i < B.length; i++) { const v = col[B[i].c], k = B[i].c < 5 ? 4.3 : 3.0; A[i * 3] = v.x * k + .02; A[i * 3 + 1] = v.y * k + .02; A[i * 3 + 2] = v.z * k + .02; } bulbs.instanceColor.needsUpdate = true; sm.emissiveIntensity = .35 + .25 * sin(time * .9) + .2 * pulse;
-      const p = o.cam.position, d = hypot(p.x - T.x, p.y - 4, p.z - T.z), dir = o.cam.getWorldDirection(look); item.p.y = Math.max(0, Math.min(13, p.y + dir.y / Math.max(.2, hypot(dir.x, dir.z)) * hypot(p.x - T.x, p.z - T.z))); const nr = !!rich && d < (rich.visible ? 27 : 25); if (rich) rich.visible = nr; far.visible = !nr;
+      const p = o.cam.position, d = hypot(p.x - T.x, p.y - 4, p.z - T.z), dir = o.cam.getWorldDirection(look); item.p.y = Math.max(0, Math.min(13, p.y + dir.y / Math.max(.2, hypot(dir.x, dir.z)) * hypot(p.x - T.x, p.z - T.z))); const lv = LITE ? 2 : d < (rich.visible ? 13 : 12) ? 0 : d < (far.visible ? 25 : 27) ? 1 : 2; if (!LITE) { rich.visible = lv === 0; mid.visible = lv === 1; } far.visible = lv === 2;
       // свет ёлки на полу и мебели: свободный источник есть, пока за окном не закат и не своё фото
       const E = U.uEp.value[10], C = U.uEc.value[10]; if (o.room && E.w <= 0) { E.set(T.x - 2.2, 1.5, T.z + 1.5, 26); C.set(sum.x, sum.y, sum.z).multiplyScalar(26).addScalar(5 * power); }
       if (o.eve === 'sun') SU.uC.value.set(.95, .62, .46); else SU.uC.value.set(.30, .36, .48);

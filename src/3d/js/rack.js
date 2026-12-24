@@ -69,7 +69,7 @@ export async function buildRack(kind, par, pos, wood, M, floor = 0) {
     take(it, c, camera) { if (busy) return; cam = camera; run((function* () {
       busy = true; if (A.visible) yield* home(.32); item = it; const st = L.spineStyle(it); front(fc.getContext('2d'), k, it, c, st); back(bc.getContext('2d'), k, it, c, st); one.draw([it]); ft.needsUpdate = bt.needsUpdate = true; edge.color.set(st.bg); Object.assign(hold, { yaw: 0, to: 0, tilt: 0, drag: false });
       const s = onPage(it) ? slot(it) : (b => (b.p.y -= 7, b))(held()); A.position.copy(s.p); A.quaternion.copy(s.q); A.scale.setScalar(1); A.visible = true; it.out = true; dirty = 2; T.onHold?.(); if (onPage(it)) yield* move({ ...s, p: s.p.clone().add(out(k.w + .5)) }, .34); yield* move(held, .6, .1); hold.on = true; busy = false; T.onHold?.(); })()); },
-    flip() { if (hold.on) hold.to += Math.PI; }, putBack() { if (busy || !A.visible) return; run((function* () { busy = true; yield* home(.5); busy = false; T.onHold?.(); })()); },
+    flip() { if (!hold.on) return; hold.to += Math.PI; T.onHold?.(); }, putBack() { if (busy || !A.visible) return; run((function* () { busy = true; yield* home(.5); busy = false; T.onHold?.(); })()); },
     /** К деке: to = место перед ней. Дальше запись меняет сама дека, коробка возвращается на полку. */
     play(to, done) { if (busy || !hold.on) return; run((function* () { busy = true; hold.on = false; yield* move({ p: V(...to), q: G.quaternion.clone(), s: 1 }, 1.15, .4); done(); yield* tw(.5, () => { }); yield* home(.8); busy = false; T.onHold?.(); })()); },
     reset() { jobs.length = 0; busy = hold.on = false; A.visible = false; if (item) item.out = false; item = null; dirty = 2; T.onHold?.(); },

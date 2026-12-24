@@ -50,6 +50,8 @@ const lum = c => { const q = new THREE.Color(c); return Math.sqrt(q.r * .3 + q.g
 let NOISE = null; function wear(g, r) { if (!NOISE) { const [c, x] = cv(256), d = x.createImageData(256, 256), q = rng(9); for (let i = 0; i < d.data.length; i += 4) { const v = q() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); NOISE = c; } g.save(); g.globalAlpha = .13; g.globalCompositeOperation = 'overlay'; g.fillStyle = g.createPattern(NOISE, 'repeat'); g.fillRect(0, 0, S, S); g.restore(); g.fillStyle = 'rgba(255,255,255,.10)'; g.fillRect(0, 0, 3, S); g.fillRect(0, 0, S, 3); }
 
 // ——— Обратная сторона: две стороны пластинки, год, штрихкод ———
+/** С какой песни начинается сторона B: так же делит список песен рисунок на обороте. */
+export const sideB = it => Math.ceil(tracksOf(it).length / 2);
 export function drawBack(it, cover, foot = '33⅓ об/мин, стерео') {
   const [c, g] = cv(S), dk = it.pal && lum(it.pal[0]) < .4, bg = it.pal ? it.pal[0] : it.sp?.bg || '#17171a', on = lum(bg) > .45 ? '#161616' : '#f3efe7'; g.fillStyle = bg; g.fillRect(0, 0, S, S); g.save(); g.globalAlpha = .1; g.filter = 'blur(26px)'; g.drawImage(cover, -60, -60, S + 120, S + 120); g.restore();
   g.fillStyle = on; fit(g, it.t, S - 330, 64); g.fillText(it.t, 64, 116); g.globalAlpha = .75; fit(g, it.a, S - 330, 38, 500); g.fillText(it.a, 64, 170); g.globalAlpha = 1; g.drawImage(cover, S - 224, 60, 160, 160); g.fillRect(64, 252, S - 128, 3);

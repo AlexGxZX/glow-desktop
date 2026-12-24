@@ -74,7 +74,7 @@ export async function buildShelf(P, room) {
     current(it) { if (cur && cur !== it) cur.out = false; cur = it; for (const i of items) i.out = i === it || i === (A.g.visible && A.item) || i === (O.g.visible && O.item); dirty = 2; },
     // достать с полки к глазам
     take(it, c, camera) { if (busy) return; cam = camera; const go = function* (first) { busy = true; if (!first) yield* back(.45); load(A, it, c); const from = onPage(it) ? slotPose(it) : { ...held(cam), p: held(cam).p.add(V(0, -7, 0)) }; if (onPage(it)) from.p.z += it.pull * .62; A.g.position.copy(from.p); A.g.quaternion.copy(from.q); A.g.scale.setScalar(from.s); A.g.visible = true; it.out = true; it.pull = 0; dirty = 2; hold.yaw = hold.to = hold.tilt = hold.peek = 0; hold.drag = false; T.onHold?.(it); yield* move(A.g, { ...from, p: from.p.clone().add(V(0, .02, 3.3)) }, .42); yield* move(A.g, () => held(cam), .72, .25); hold.on = true; busy = false; T.onHold?.(it); }; run(go(!A.g.visible)); },
-    flip() { if (hold.on) hold.to += Math.PI; }, putBack() { if (busy || !A.g.visible) return; run((function* () { busy = true; yield* back(.7); busy = false; T.onHold?.(null); })()); },
+    flip() { if (!hold.on) return; hold.to += Math.PI; T.onHold?.(A.item); }, putBack() { if (busy || !A.g.visible) return; run((function* () { busy = true; yield* back(.7); busy = false; T.onHold?.(null); })()); },
     // поставить на проигрыватель. hooks: fly(), stop(), idle(), swap(), start()
     play(old, oldC, hk) { if (busy || !hold.on) return; run((function* () {
       busy = true; hold.on = false; const it = A.item; hk.fly(); hk.stop(); const w1 = { p: V(1.75, 3.05, 1.5), q: Q(-.12, .16, 0), s: .82 };

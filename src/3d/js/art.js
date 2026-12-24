@@ -46,12 +46,12 @@ export function ambient(canvas) {
 }
 export const tx = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return keep(t); };
 
-export function drawLabel(g, cover, title, L = 1024) {
+export function drawLabel(g, cover, title, L = 1024, side = 'A') {
   const c = L / 2; g.save(); g.fillStyle = '#111'; g.fillRect(0, 0, L, L); g.drawImage(cover, 0, 0, L, L);
   g.beginPath(); g.arc(c, c, c * .985, 0, 7); g.lineWidth = L * .008; g.strokeStyle = 'rgba(255,255,255,.5)'; g.stroke();
   g.fillStyle = 'rgba(8,8,10,.80)'; g.beginPath(); g.arc(c, c, c * .985, .62, Math.PI - .62); g.closePath(); g.fill();
   g.fillStyle = '#f2f0ea'; g.textAlign = 'center'; let fs = L * .052; g.font = `600 ${fs}px ${FONT}`; const w = g.measureText(title).width; if (w > L * .62) { fs *= L * .62 / w; g.font = `600 ${fs}px ${FONT}`; } g.fillText(title, c, c * 1.70);
-  g.font = `400 ${L * .026}px ${FONT}`; g.fillStyle = 'rgba(242,240,234,.75)'; g.fillText('33⅓ об/мин   ·   сторона A   ·   стерео', c, c * 1.79);
+  g.font = `400 ${L * .026}px ${FONT}`; g.fillStyle = 'rgba(242,240,234,.75)'; g.fillText(`33⅓ об/мин   ·   сторона ${side}   ·   стерео`, c, c * 1.79);
   g.textAlign = 'left'; g.fillStyle = 'rgba(255,255,255,.9)'; g.font = `700 ${L * .045}px ${FONT}`; g.textAlign = 'center'; g.fillText('GLOW', c, c * .27);
   g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 2; g.beginPath(); g.arc(c, c, c * .33, 0, 7); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.arc(c, c, c * .335, 0, 7); g.stroke(); g.restore();
 }
@@ -84,9 +84,9 @@ export function platePrint(W, D, k) {
 }
 
 // ——— Кассетник ———
-export function tapeLabel(g, cover, title, W = 1024, H = 460) {
+export function tapeLabel(g, cover, title, W = 1024, H = 460, side = 'A') {
   g.fillStyle = '#ece6da'; g.fillRect(0, 0, W, H); g.drawImage(cover, 0, 300, 1024, 460 * .62, 0, H * .30, W, H * .46);
-  g.fillStyle = '#1a1816'; g.textBaseline = 'middle'; g.font = `700 74px ${FONT}`; g.textAlign = 'left'; g.fillText('A', 44, 72); let fs = 48; g.font = `600 ${fs}px ${FONT}`; const w = g.measureText(title).width; if (w > 760) g.font = `600 ${fs * 760 / w}px ${FONT}`; g.fillText(title, 130, 64);
+  g.fillStyle = '#1a1816'; g.textBaseline = 'middle'; g.font = `700 74px ${FONT}`; g.textAlign = 'left'; g.fillText(side, 44, 72); let fs = 48; g.font = `600 ${fs}px ${FONT}`; const w = g.measureText(title).width; if (w > 760) g.font = `600 ${fs * 760 / w}px ${FONT}`; g.fillText(title, 130, 64);
   g.strokeStyle = 'rgba(26,24,22,.45)'; g.lineWidth = 2; for (const y of [98, 124]) { g.beginPath(); g.moveTo(130, y); g.lineTo(980, y); g.stroke(); }
   g.font = `600 30px ${FONT}`; g.fillText('GLOW', 44, H - 56); g.textAlign = 'right'; g.fillText('C-90   хром', 980, H - 56); g.fillStyle = '#c8401c'; g.fillRect(0, H - 24, W, 24);
 }

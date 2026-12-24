@@ -67,12 +67,27 @@ export function vinylEnded() {
   return true;
 }
 
+/** Какая сторона сейчас наверху. */
+const sideNow = () => V.edge.findIndex((x) => S.qi <= x);
+
 function flip() {
-  if (!V || !V.wait) return;
+  if (!V) return;
+  if (!V.wait && V.side === sideNow()) return;
   V.wait = false;
-  S.qi = V.edge[V.side - 1] + 1;
+  S.qi = V.side ? V.edge[V.side - 1] + 1 : 0;
   if (box) { const b = box; box = null; b.close(); }
   play(); draw();
+}
+
+/** Перевернуть, не дослушав: оборотная сторона этой же пластинки играет с начала. */
+export function vinylTurn() {
+  if (!V) return;
+  if (V.wait) { flipCard(); return; }
+  const to = sideNow() ^ 1;
+  if (!V.sides[to]) return;
+  V.side = to;
+  flip();
+  toast(`Играет сторона ${letter(to)}`, 1800);
 }
 
 /** Без перевёрнутой пластинки дальше не играем: «Играть» тоже показывает эту карточку. */
@@ -97,8 +112,8 @@ function flipCard() {
 export function vinylDraw() { if (V) draw(); }
 function draw() {
   if (!V) return;
-  if (!pill) { pill = document.createElement('div'); pill.className = 'vn-pill'; pill.addEventListener('click', (e) => { if (e.target.closest('[data-off]')) stopVinyl(); else if (e.target.closest('[data-turn]')) flipCard(); }); document.body.append(pill); }
+  if (!pill) { pill = document.createElement('div'); pill.className = 'vn-pill'; pill.addEventListener('click', (e) => { if (e.target.closest('[data-off]')) stopVinyl(); else if (e.target.closest('[data-turn]')) vinylTurn(); }); document.body.append(pill); }
   const side = V.edge.findIndex((x) => S.qi <= x), from = side ? V.edge[side - 1] + 1 : 0;
-  pill.innerHTML = `<span class="vn-mini">${V.cover ? `<img src="${esc(picSrc(V.cover, 128))}" alt="">` : ''}</span><div class="cap-txt"><b data-noi18n>${esc(V.name)}</b><span>${V.wait ? 'Сторона доиграла' : `Сторона ${letter(side)}, ${S.qi - from + 1} из ${V.edge[side] - from + 1}`}</span></div>${V.wait ? '<button class="btn primary" data-turn>Перевернуть</button>' : ''}<button class="icon-btn" data-off title="Снять пластинку">${I.close}</button>`;
+  pill.innerHTML = `<span class="vn-mini">${V.cover ? `<img src="${esc(picSrc(V.cover, 128))}" alt="">` : ''}</span><div class="cap-txt"><b data-noi18n>${esc(V.name)}</b><span>${V.wait ? 'Сторона доиграла' : `Сторона ${letter(side)}, ${S.qi - from + 1} из ${V.edge[side] - from + 1}`}</span></div>${V.wait || V.sides[side ^ 1] ? `<button class="btn${V.wait ? ' primary' : ''}" data-turn>Перевернуть</button>` : ''}<button class="icon-btn" data-off title="Снять пластинку">${I.close}</button>`;
 }
 export const vinylState = () => V;

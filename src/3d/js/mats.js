@@ -28,6 +28,9 @@ vec2 vogel(int i,int n,float a){float r=sqrt((float(i)+.5)/float(n)),t=float(i)*
 float getShadow(sampler2D m,vec2 sz,float inten,float bias,float rad,vec4 c){
   c.xyz/=c.w; vec3 px_=dFdx(c.xyz),py_=dFdy(c.xyz); float dt_=px_.x*py_.y-px_.y*py_.x; vec2 gz=abs(dt_)>1e-12?vec2(py_.y*px_.z-px_.y*py_.z,px_.x*py_.z-py_.x*px_.z)/dt_:vec2(0.); gz=clamp(gz,-3.,3.); if(any(lessThan(c.xy,vec2(0.)))||any(greaterThan(c.xy,vec2(1.)))||c.z>1.)return 1.;
   float L=rad*.001,a=ign(gl_FragCoord.xy)*6.2831853,zr=c.z+bias,b=0.,nb=0.; bool hi=inten>.9995; int NB=hi?12:8,NS=hi?18:12;
+#ifdef F_NEEDLE
+  NB=4;NS=5; // на иголке тоньше точки лишние пробы не видны
+#endif
   for(int i=0;i<12;i++){if(i>=NB)break;vec2 o=vogel(i,NB,a)*L*.8;float d=textureLod(m,c.xy+o,0.).r;if(d<zr+dot(gz,o)-abs(dot(gz,o))*.05){b+=d;nb+=1.;}}
   if(nb<.5)return 1.; b/=nb; bool full=nb>float(NB)-.5;
   float pen=clamp(((1.-.8*b)/(1.-.8*zr)-1.)*L*2.2,.6/sz.x,L);
@@ -98,6 +101,11 @@ void RE_Direct_Aniso(const in IncidentLight dl,const in vec3 gp,const in vec3 gn
 `;
 // Свет от лент: считаем в мире по ближайшей точке ленты, цвет берём из обложки в этом месте
 const GLOW = /* glsl */`
+#ifdef F_NEEDLE
+#define GLOW_DIM 1e9
+#else
+#define GLOW_DIM .03
+#endif
 {
   float keepR=material.roughness; material.roughness=max(keepR,.32);
   #ifdef USE_CLEARCOAT
@@ -148,7 +156,7 @@ const GLOW = /* glsl */`
   bool ib=vW.x>uBt.x; for(int i=0;i<19;i++){ if(uEp[i].w<=0.)continue; float bk=1.; if((uEp[i].x>uBt.x)!=ib){ if(uBt.y>uBt.z)continue; vec3 hp=mix(vW,uEp[i].xyz,(uBt.x-vW.x)/(uEp[i].x-vW.x)); bk=smoothstep(uBt.y-.45,uBt.y+.45,hp.z)*smoothstep(uBt.z+.45,uBt.z-.45,hp.z)*smoothstep(uBt.w+.4,uBt.w-.4,hp.y); if(bk<.004)continue; }
     Ld=uEp[i].xyz-vW; d=dot(Ld,Ld); g.color=uEc[i]*bk/(d+uEp[i].w); float qm=max(g.color.r,max(g.color.g,g.color.b)); if(qm<.002)continue; g.direction=w2v(Ld*inversesqrt(d));
     // слабый свет даёт только рассеянную часть: блик от него всё равно не виден
-    if(qm<.03&&material.metalness<.5){ reflectedLight.directDiffuse+=saturate(dot(geometryNormal,g.direction))*g.color*BRDF_Lambert(material.diffuseContribution); continue; }
+    if(qm<GLOW_DIM&&material.metalness<.5){ reflectedLight.directDiffuse+=saturate(dot(geometryNormal,g.direction))*g.color*BRDF_Lambert(material.diffuseContribution); continue; }
     if(FACES(g.direction))RE_Direct(g,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); }
   material.roughness=keepR;
   #ifdef USE_CLEARCOAT

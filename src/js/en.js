@@ -2494,6 +2494,7 @@ export const EN = {
   "Сторона {0} доиграла, дальше сторона {1}": "Side {0} has finished, side {1} is next",
   "Снять": "Take off",
   "Сторона доиграла": "The side has finished",
+  "Играет сторона {0}": "Playing side {0}",
   "Сторона {0}, {1} из {2}": "Side {0}, {1} of {2}",
   "Комната": "Room",
   "Колонки, полка с твоими альбомами, кот и игровой автомат": "Speakers, a shelf with your albums, a cat and an arcade machine",

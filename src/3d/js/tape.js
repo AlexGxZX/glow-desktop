@@ -97,7 +97,7 @@ export async function buildTape(P, maps, covers) {
   await tick(); const s = { door: 0, out: 0, head: 0, dir: 0, spd: 0, busy: false, angA: 0, angB: 0, jobs: [], vol: .8 };
   await tick(); const press = {}, T = {
     root, hit, s, M, tapeObj: tape,
-    paint(canv, title) { art.tapeLabel(lg, canv, title); ltx.needsUpdate = true; },
+    paint(canv, title, side) { art.tapeLabel(lg, canv, title, 1024, 460, side); ltx.needsUpdate = true; },
     press(a) { press[a] = 1; },
     // дверца открывается, кассета выходит, меняется, возвращается
     swap(apply, done) { s.busy = true; s.jobs = [['head', 0, .25], ['door', 1, .75], ['out', 1, .6], apply, ['wait', 0, .35], ['out', 0, .6], ['door', 0, .7], () => { s.busy = false; done?.(); }]; },

@@ -2432,6 +2432,12 @@ for (const [id, name] of SCAPE_NAMES) {
     check(await spread() > 20, 'фон плеера пустой');
     check(await pg.evaluate(() => !document.querySelector('#now-title').classList.contains('dance')), 'буквы названия прыгают');
     await pg.screenshot({ path: path.join(shots, `scape-${id}-now.png`) });
+    // Полоса песни видна и тогда, когда у трека посчитана волна (в окне и на экране песни).
+    for (const el of ['#progress', '#n-progress']) {
+      const seen = await pg.evaluate((q) => { const e = document.querySelector(q), had = e.classList.contains('wave'); e.classList.add('wave'); let w = e.querySelector('.sl-wave'), own = !w; if (own) { w = document.createElement('div'); w.className = 'sl-wave'; e.prepend(w); }
+        const line = [getComputedStyle(e, '::before').opacity, getComputedStyle(e.querySelector('.sl-fill')).opacity].every((x) => x === '1'), wave = getComputedStyle(w).display !== 'none'; if (own) w.remove(); if (!had) e.classList.remove('wave'); return line || wave; }, el);
+      check(seen, `полоса ${el} пропала`);
+    }
     if (id === 'halo') {
       const box = await pg.evaluate(() => { const a = document.querySelector('#scape-ring').offsetWidth, b = document.querySelector('#now-cover').offsetWidth; return a - b; });
       check(box === 32, `контур не по обложке: ${box}`);
@@ -2685,6 +2691,11 @@ await scenario('режим винила: без пропусков и перем
   await sleep(1100);
   s = await st();
   check(!s.wait && s.on && s.i === s.edge[0] + 1, 'сторона Б не заиграла');
+  // Перевернуть можно и посреди стороны: туда и обратно.
+  await pg.click('.vn-pill [data-turn]'); await sleep(200);
+  check((await st()).i === 0 && (await st()).on, 'обратно на сторону А не перевернулась');
+  await pg.click('.vn-pill [data-turn]'); await sleep(200);
+  check((await st()).i === s.edge[0] + 1, 'на сторону Б посреди песни не перевернулась');
   // Другая музыка снимает пластинку, и кнопки снова работают.
   await inApp(pg, async () => { const { S } = await import('./js/state.js'); (await import('./js/player.js')).playTracks(S.tracks, 2); });
   check(!(await st()).edge && !(await pg.$('.vn-pill:not(.out)') && (await sleep(400), await pg.$('.vn-pill'))), 'пластинка не снялась');
