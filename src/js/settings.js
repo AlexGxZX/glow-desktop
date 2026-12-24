@@ -34,7 +34,7 @@ import { styleMorph } from './morph.js';
 import { applyKaraoke, karaokeGroup } from './karaoke.js';
 import { capsulesText } from './capsule.js';
 import { extraGroups } from './extra.js';
-import { world3dGroup } from './world3d.js';
+import { pushFest, world3dGroup } from './world3d.js';
 import { outText } from './output.js';
 import { placeStage } from './stage.js';
 import { EXP_STYLES, refitScene } from './expstage.js';
@@ -605,6 +605,7 @@ export function afterSetting(key, rerender = true) {
   if (['unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'quality'].includes(key)) placeStage();
   if (key === 'holiday' || key === 'animations') { applyHoliday(); applyRare(); }
   if (key === 'rareDays') applyRare();
+  if (key === 'w3dFest' || key === 'holiday') pushFest();
   if (key === 'expScene') placeStage();
   if (key === 'quality') refitScene();
   if (key === 'alive' || key === 'animations') applyAlive();

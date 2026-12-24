@@ -2599,6 +2599,12 @@ await scenario('3D-дом: окно, полка, пластинка из сце�
   check((await inApp(pg, async () => (await import('./js/state.js')).settings.volume)) === 0.3, 'громкость не дошла');
   const last = await inApp(pg, () => window.__sent.at(-1)[2].st);
   check(last && last.path === paths[1], 'сцене не сообщили, что играет');
+  // Праздники: выбор уходит в сцену сразу, а выбор из сцены виден в настройках.
+  check(hello[2].fest && hello[2].fest.pref === 'auto' && hello[2].fest.on, 'сцена не узнала про праздники');
+  await pg.selectOption('[data-set="w3dFest"]', 'ny'); await sleep(200);
+  check((await inApp(pg, () => window.__sent.filter((x) => x[2].fest).at(-1)[2].fest)).pref === 'ny', 'сцене не сообщили про праздник');
+  await cmd({ k: 'fest', v: 'off' }); await sleep(200);
+  check((await pg.inputValue('[data-set="w3dFest"]')) === 'off', 'выбор из сцены не виден в настройках');
   // Проверка скорости: слабая карта, значит, дальше открывается Lite, а машины в ней нет.
   await pg.click('[data-w3dbench]');
   await pg.waitForFunction(() => window.__w3d.some((x) => x[1] && x[1].bench));

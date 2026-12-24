@@ -134,7 +134,7 @@ function life(o) {
     leg('fl', p.flx, p.fly, p.flz, p.fla); leg('fr', p.frx, p.fry, p.frz, p.fra); leg('hl', p.hlx, p.hly, p.hlz, p.hla); leg('hr', p.hrx, p.hry, p.hrz, p.hra); root.updateMatrixWorld(true); }
   const UB = blob.material.uniforms.uB.value, OC = [['s0', .62], ['s2', .58], ['s4', .60], ['n1', .40], ['h', .45], ['fcl', .17], ['fcr', .17], ['hdl', .19], ['hdr', .19]];
   base[0].raycast = (ray, out) => { let best = null; for (let i = 0; i < 5; i++) { const u = UB[i], p = ray.ray.intersectSphere(new THREE.Sphere(v3.set(u.x, u.y, u.z), u.w * 1.45), V()); if (p) { const d = p.distanceTo(ray.ray.origin); if (!best || d < best.distance) best = { distance: d, point: p, object: base[0] }; } } if (best) out.push(best); };
-  const T = { root: all, s, cur, P0, POSE, hit: [base[0]], fur, base, bones, un, solve, blob, FY,
+  const T = { bone: b, root: all, s, cur, P0, POSE, hit: [base[0]], fur, base, bones, un, solve, blob, FY,
     coat(k) { const c = COATS[k]; s.coat = k; for (const [u, v] of [['cA', c.a], ['cB', c.b], ['cC', c.c], ['cN', c.nose]]) un[u].value.set(...v); un.cK.value = c.k; eu.cE.value.set(...c.eye); },
     light(roomK, tint, gain = 1) { const k = key; un.uKP.value.setFromMatrixPosition(k.matrixWorld); un.uKD.value.setFromMatrixPosition(k.target.matrixWorld).sub(un.uKP.value).normalize(); un.uKC.value.set(k.color.r, k.color.g, k.color.b).multiplyScalar(k.intensity * gain); un.uKA.value.set(cos(k.angle), cos(k.angle * (1 - k.penumbra))); un.uKM.value = k.shadow.matrix; un.uKS.value = k.shadow.map?.depthTexture || k.shadow.map?.texture || null; un.uAm.value.set(...tint).multiplyScalar(roomK); },
     // слои шерсти по размеру на экране: далеко хватает восьми
@@ -153,7 +153,7 @@ function life(o) {
     // ——— характер: очередь дел, каждое держит позу и время ———
     act(list) { s.q = list.slice(); s.left = 0; },
     to(x, z, sp = 3.4) { const l = LIM[s.m]; return { go: [cl(x, l[0], l[1]), cl(z, max(5.2, l[2]), l[3] - 2), sp] }; },
-    plan(e, near) { const r = Math.random(), P = (p, t, k = 3) => ({ p, t, r: k }), spots = SPOT[s.m], sp = spots[Math.random() * spots.length | 0];
+    plan(e, near) { const r = Math.random(), P = (p, t, k = 3) => ({ p, t, r: k }), free = SPOT[s.m].filter(p => T.clear(...p)), spots = free.length ? free : SPOT[s.m], sp = spots[Math.random() * spots.length | 0];
       if (!near && s.L?.door.ready() && s.pose !== 'curl' && Math.random() < (s.away ? .5 : .22)) { const to = s.m === 'room' ? 'reel' : 'room', q = SPOT[to][Math.random() * SPOT[to].length | 0]; return [...T.pass(), { go: [...q, 3.4], own: 1 }, P('sit', 5), P(Math.random() < .5 ? 'loaf' : 'groom', 9)]; }
       if (s.pose === 'curl') return e > .62 && r < .5 ? [P('peek', 3), P('curl', 12, 2)] : r < .6 ? [P('curl', 14 + r * 20, 2)] : T.wake();
       if (near && r < .45) return [T.to(near[0], near[1]), P('sit', 5), P('sitUp', 4)];

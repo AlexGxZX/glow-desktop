@@ -21,6 +21,8 @@ const SCENES = {
   show: ['Концерт', 'Арена или фестиваль, толпа под твой трек'],
   world: ['Мир альбома', 'Мир вырастает из обложки'],
 };
+/** Праздники 3D-дома. Новый праздник: строка здесь и в FESTS сцены. */
+export const FESTS = { auto: 'Сами по календарю', ny: 'Новый год сейчас', off: 'Не украшать' };
 const FAR = ['car', 'show', 'world']; // этого нет в Lite
 
 /** Какую версию открывать: выбранную руками или по проверке скорости. Не проверяли — полную, качество она подбирает сама. */
@@ -41,11 +43,15 @@ const state = () => {
 /** В сцене название трека — поле t, а в состоянии t — секунды. Поэтому имя едет отдельно. */
 const send = (p) => TAURI.event.emitTo('world3d', 'w3d', p).catch(() => {});
 const push = () => { if (W.open) send({ st: state() }); };
+/** Праздник в доме: выбор человека и общий выключатель «Праздники». Какой сегодня день, решает сама сцена (3d/js/fest.js). */
+const fest = () => ({ pref: settings.w3dFest || 'auto', on: settings.holiday !== false });
+export const pushFest = () => { if (W.open) send({ fest: fest() }); };
 
 function onCmd(p) {
   const v = p || {};
-  if (v.k === 'hello') { if (!W.open) { W.open = true; clearInterval(W.timer); W.timer = setInterval(push, 1000); } send({ hello: 1, albums: shelfOf(S.albums), st: state() }); return; }
+  if (v.k === 'hello') { if (!W.open) { W.open = true; clearInterval(W.timer); W.timer = setInterval(push, 1000); } send({ hello: 1, albums: shelfOf(S.albums), st: state(), fest: fest() }); return; }
   if (v.k === 'bench') { benchDone(v); return; }
+  if (v.k === 'fest') { if (typeof v.v === 'string' && v.v in FESTS) { settings.w3dFest = v.v; saveSettings(); redraw(); } return; }
   if (v.k === 'play') {
     const list = (Array.isArray(v.list) ? v.list : [v.path]).map((x) => S.byPath.get(x)).filter((t) => t && !t.missing);
     const i = list.findIndex((t) => t.path === v.path);
@@ -106,6 +112,7 @@ export function renderHome3d(c) {
 }
 
 const rows = () => `${row('Версия 3D-дома', 'Полная: весь дом, машина, концерт и мир альбома. Lite: только дом, проще текстуры и отражения, мелкие детали вдалеке убраны', sel('w3dVer', { auto: 'По проверке скорости', full: 'Полная', lite: 'Lite' }))}
+      ${row('Праздники в доме', 'С 20 декабря по 14 января в комнате ёлка, гирлянды и снег за окном', sel('w3dFest', FESTS))}
       ${row('Скорость на этой видеокарте', benchText(), `<button class="btn" data-w3dbench>${I.speed}Проверить</button>`)}`;
 
 export const world3dGroup = () => `<div class="set-group"><div class="heading">3D-дом</div><div class="set-card">

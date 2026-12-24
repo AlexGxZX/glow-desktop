@@ -64,7 +64,7 @@ export const DEFAULTS = {
   // 2.0: экспериментальные стили — сцена во весь экран плеера; телевизор VHS: свои видео, что на экране (0 — обложка, 1 — видео), звуки.
   expScene: true, tvVideos: [], tvMode: 0, tvSound: true,
   // 3D-дом (2.0): версия (auto | full | lite), итог проверки скорости, открывали ли.
-  w3dVer: 'auto', w3dBench: null, w3dSeen: false,
+  w3dVer: 'auto', w3dFest: 'auto', w3dBench: null, w3dSeen: false,
   // bands — полосы параметрического эквалайзера (1.23), hp — профиль наушников AutoEQ; gains — старые 10 полос (для переноса).
   eq: { enabled: true, gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, balance: 0, limiter: true, preset: 'flat', hp: null },
   customPresets: [],
