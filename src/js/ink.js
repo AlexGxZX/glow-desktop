@@ -3,7 +3,7 @@
 // бас толкает кольцевую волну, мышь оставляет след. Холст переезжает между окном и экраном плеера.
 
 import { directorLight } from './director.js';
-import { S, engine, nowShown, settings, vis, visuals } from './state.js';
+import { S, engine, listMoving, nowShown, settings, vis, visuals } from './state.js';
 import { makeGl, program } from './glu.js';
 import { art, artTexture, artAt, lift } from './art.js';
 import { $, clamp } from './util.js';
@@ -215,6 +215,7 @@ function loop(now) {
   // Музыка на паузе и мышь стоит: вода успокаивается, и считать нечего.
   if (I.idle > 7) return;
   I.raf = requestAnimationFrame(loop);
+  if (listMoving()) { I.last = 0; return; }
   const gap = now - I.last;
   if (I.last && gap < (nowShown() && settings.quality === 'high' ? 14 : 30)) return;
   // Кадры не успевают — уменьшаем разрешение, в крайнем случае краска остаётся только на экране плеера.

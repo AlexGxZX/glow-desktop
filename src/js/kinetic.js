@@ -136,6 +136,24 @@ function nowTag(t, show) {
   K.track = key;
 }
 
+// Свечение по характерам: размытие в долях кегля и плотность.
+const HALO = { bloom: [[0.5, 0.9], [1.2, 0.5]], neon: [[0.42, 1], [1, 0.7]], liquid: [[0.7, 0.45]] };
+/** Свечение слова: буквы, размытые на маленьком холсте. Тень у крупного текста видеокарта считала бы заново в каждом кадре. */
+function halo(kind, text, size, { weight, family, ls, lead, color }) {
+  const k = 30 / size, pad = 45, cv = document.createElement('canvas'), g = cv.getContext('2d');
+  const font = () => { g.font = `${weight} 30px ${family}`; if ('letterSpacing' in g) g.letterSpacing = `${ls * 30}px`; };
+  font();
+  const m = g.measureText(text), h = 30 * lead, asc = m.fontBoundingBoxAscent, y = pad + (h - asc - m.fontBoundingBoxDescent) / 2 + asc;
+  cv.width = Math.ceil(m.width + pad * 2); cv.height = Math.ceil(h + pad * 2);
+  font();
+  // Сами буквы остаются за краем холста, на него ложится только их тень.
+  g.shadowOffsetX = 4000;
+  for (const [blur, a] of HALO[kind]) { g.shadowBlur = blur * 30; g.shadowColor = `rgb(${color} / ${a})`; g.fillText(text, pad - 4000, y); }
+  cv.className = 'k-halo';
+  cv.style.cssText = `left:${-pad / k}px;top:${-pad / k}px;width:${cv.width / k}px;height:${cv.height / k}px`;
+  return cv;
+}
+
 function build(words, seed, kind, small = '', mood = '') {
   const box = $('#kino'), stage = box.querySelector('.k-stage');
   // Крик — на весь экран, ряды во всю ширину.
@@ -169,6 +187,7 @@ function build(words, seed, kind, small = '', mood = '') {
       w.style.setProperty('--r', (((wi * 7919 + seed * 104729) % 100) / 50 - 1).toFixed(2));
       if (split) w.innerHTML = [...txt[wi]].map((c, q) => `<b style="--q:${q};--l:${li++}">${esc(c)}</b>`).join('');
       else w.innerHTML = `<b>${esc(txt[wi])}</b>`;
+      if (HALO[kind]) w.prepend(halo(kind, txt[wi], sizes[ri], { weight, family: cs.fontFamily, ls, lead: C.lead, color: getComputedStyle(document.body).getPropertyValue('--accent-rgb').trim() || '255 255 255' }));
       // Злая строка трескается: два осколка лежат поверх слова и расходятся, когда оно спето.
       if (mood === 'angry') w.insertAdjacentHTML('beforeend', `<i class="cr a">${esc(txt[wi])}</i><i class="cr b">${esc(txt[wi])}</i>`);
       row.append(w);
@@ -211,9 +230,11 @@ function loop(now) {
   const box = $('#kino');
   const at = clock(now);
   // Камера медленно подъезжает и вздрагивает на ударах.
-  box.style.setProperty('--beat', visuals.pulse.toFixed(3));
-  box.style.setProperty('--kick', Math.max(0, visuals.coverFx.kick).toFixed(3));
-  box.style.setProperty('--cam', $('#now').style.getPropertyValue('--cam') || 1);
+  // Масштаб ставится прямо на сцену. Переменная у #kino перекрашивала бы в каждом кадре все слова со свечением и градиентом.
+  const beat = visuals.pulse, kick = Math.max(0, visuals.coverFx.kick), cam = parseFloat($('#now').style.getPropertyValue('--cam')) || 1;
+  box.querySelector('.k-stage').style.transform = `scale(${((1 + beat * 0.018 + kick * 0.12) * cam).toFixed(4)})`;
+  if (K.el && K.el.classList.contains('m-scream')) K.el.style.setProperty('--beat', beat.toFixed(3));
+  if (K.gap) box.querySelector('.k-gap').style.setProperty('--beat', beat.toFixed(3));
   nowTag(t, !!ly);
   if (!ly) {
     if (K.li !== -3) { K.li = -3; plain(kind); $('#kino .k-gap').classList.remove('show'); }

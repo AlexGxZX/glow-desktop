@@ -3,7 +3,7 @@
 // кнопки получают цветную грань со стороны обложки и тень с другой стороны (класс .lt и переменные).
 
 import { directorLight } from './director.js';
-import { S, engine, nowShown, settings, visuals } from './state.js';
+import { S, engine, listMoving, nowShown, settings, visuals } from './state.js';
 import { makeGl, program } from './glu.js';
 import { art, artAt, artTexture, lift } from './art.js';
 import { lightOn } from './pure.js';
@@ -13,7 +13,7 @@ const VS = 'in vec2 p; out vec2 v; void main(){ v = p*.5+.5; gl_Position = vec4(
 const NB = 26;
 const FS = `
 in vec2 v; out vec4 o;
-uniform sampler2D art; uniform vec2 size; uniform vec4 src; uniform float reach, power, light, seed, top, rad, open; uniform vec4 box[${NB}]; uniform vec2 kind[${NB}]; uniform int n;
+uniform sampler2D art; uniform vec2 size; uniform vec4 src; uniform float reach, power, light, seed, top, rad, cut, open; uniform vec4 box[${NB}]; uniform vec2 kind[${NB}]; uniform int n;
 const int RAYS = 7;
 float hash(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 void main(){
@@ -22,7 +22,7 @@ void main(){
   float d = length(max(q,0.))+min(max(q.x,q.y),0.);
   // the cover itself is cut out by its real rounded corners; while it flies as particles, light fills the hole
   // light goes a little under the edge: the cover turns with the mouse, and its corners must not leave a dark frame behind
-  vec2 qr = q+rad+min(h.x,h.y)*.13; float dr = length(max(qr,0.))+min(max(qr.x,qr.y),0.)-rad;
+  vec2 qr = q+rad+min(h.x,h.y)*cut; float dr = length(max(qr,0.))+min(max(qr.x,qr.y),0.)-rad;
   float outside = max(smoothstep(-3.,1.,dr), min(1.,open*.55));
   // colour of the nearest edge, mixed with the whole cover further away
   vec2 uv = clamp(e/(h+max(d,0.)*.75)*.5+.5,.06,.94);
@@ -85,7 +85,9 @@ function occluders(host, r0) {
   for (const el of host.querySelectorAll('.play-btn, .icon-btn, .progress-row .time, .sl-thumb')) {
     if (!el.offsetWidth || out.length >= NB) continue;
     const r = rect(el), x = r.x + r.w / 2 - r0.x, y = r.y + r.h / 2 - r0.y;
-    if (el.classList.contains('play-btn')) out.push([x, y, r.w / 2, r.h / 2, document.body.classList.contains('square') ? 0 : r.w / 2, 0.95]);
+    // Фигура Material You меньше самой кнопки: тень прячется под ней целиком, а не торчит квадратом.
+    if (el.classList.contains('play-btn') && document.body.classList.contains('md3')) { const m = Math.min(r.w, r.h) * 0.36; out.push([x, y, m, m, m, 0.6]); }
+    else if (el.classList.contains('play-btn')) out.push([x, y, r.w / 2, r.h / 2, document.body.classList.contains('square') ? 0 : r.w / 2, 0.95]);
     else if (el.classList.contains('time')) out.push([x, y, r.w * 0.36, 4, 0, 0.4]);
     else if (el.classList.contains('sl-thumb')) out.push([x, y, 6, 6, 6, 0.6]);
     else out.push([x, y, 8, 8, r.w * 0.22, 0.5]);
@@ -99,6 +101,7 @@ function loop(now) {
   L.raf = 0;
   if (!L.on || document.hidden || !L.cv) return;
   L.raf = requestAnimationFrame(loop);
+  if (listMoving()) { L.last = now; return; }
   if (now - L.last < 30 && !S.nowLeaving) return; // за улетающей обложкой свет идёт каждый кадр
   const dt = Math.min(0.06, (now - L.last) / 1000);
   L.last = now;
@@ -123,8 +126,10 @@ function draw(now) {
     if (L.pad !== pad) { L.pad = pad; L.cv.style.inset = pad && `auto ${pad.slice(2)}`; L.cv.style.width = pad && `${innerWidth}px`; L.cv.style.height = pad && `${Math.round(innerHeight - hr.y + 300)}px`; }
     const r0 = rect(L.cv), r = rect(cover);
     if (!L.src || now - L.boxAt > every) { L.boxes = occluders(host, r0); L.boxAt = now; }
-    const cr = getComputedStyle(cover).borderTopLeftRadius, half = Math.min(r.w, r.h) / 2;
-    L.src = { r: Math.min(half, cr.endsWith('%') ? parseFloat(cr) / 50 * half : parseFloat(cr) || 0), x: r.x + r.w / 2 - r0.x, y: r.y + r.h / 2 - r0.y, w: r.w / 2, h: r.h / 2, W: r0.w, H: r0.h };
+    const cs = getComputedStyle(cover), cr = cs.borderTopLeftRadius, half = Math.min(r.w, r.h) / 2;
+    // Обложка вырезана фигурой (восьмиугольник, цветок, печенье): радиуса у неё нет, и вырез под неё — круг поменьше, иначе из-за углов торчит тёмный квадрат.
+    const shaped = cs.clipPath !== 'none' || (cs.maskImage || cs.webkitMaskImage || 'none') !== 'none';
+    L.src = { cut: shaped ? 0.26 : 0.13, r: shaped ? half : Math.min(half, cr.endsWith('%') ? parseFloat(cr) / 50 * half : parseFloat(cr) || 0), x: r.x + r.w / 2 - r0.x, y: r.y + r.h / 2 - r0.y, w: r.w / 2, h: r.h / 2, W: r0.w, H: r0.h };
     const k = settings.quality === 'low' ? 0.25 : settings.quality === 'high' ? 0.6 : 0.4;
     const w = Math.max(1, Math.round(r0.w * k)), h = Math.max(1, Math.round(r0.h * k));
     if (L.cv.width !== w || L.cv.height !== h) { L.cv.width = w; L.cv.height = h; }
@@ -142,7 +147,7 @@ function draw(now) {
   gl.uniform1f(P.u('seed'), (L.frames++ % 16) / 16);
   gl.uniform1f(P.u('top'), nowShown() ? 0 : 1);
   L.open += ((cover.querySelector('.cv-wait') ? 1 : 0) - L.open) * 0.2;
-  gl.uniform1f(P.u('rad'), s.r);
+  gl.uniform1f(P.u('rad'), s.r); gl.uniform1f(P.u('cut'), s.cut);
   gl.uniform1f(P.u('open'), S.nowLeaving ? 2 : L.open); // обложка улетает: вырез под неё закрыт светом
   gl.uniform1i(P.u('n'), n);
   if (n) {
@@ -154,7 +159,7 @@ function draw(now) {
 
 // ---------- Грани и тени у кнопок и карточек ----------
 
-const LIT = '.btn, .chip, .card-art, .set-card, .stat, .nav.active, .play-btn, .search input, .select, .style-card, .row.playing, .row.sel, .queue .q-item.current, .vh-cover, .tb-btn.on, .brand-dot';
+const LIT = '.btn, .chip, .card-art, .set-card, .stat, .nav.active, body:not(.md3) .play-btn, .search input, .select, .style-card, .row.playing, .row.sel, .queue .q-item.current, .vh-cover, .tb-btn.on, .brand-dot';
 const LIT_VARS = ['--lx', '--ly', '--li', '--lc', '--la', '--lb'];
 const base = new Map(); // собственная тень элемента: её сохраняем под светом
 let mo = null;

@@ -1976,6 +1976,41 @@ await scenario('текст с настроением и какой трек иг
   await holdAt(pg, 83, () => !document.querySelector('.k-now').classList.contains('show'), null, 'выключили, а трек в углу остался');
 }, { init: MUSIC });
 
+await scenario('вырезанная обложка без квадрата, кнопка Material You без тени, прокрутка останавливает фон, свечение кинотекста (2.0)', async (pg) => {
+  const style = (id) => pg.evaluate(async (v) => { (await import('./js/state.js')).settings.style = v; (await import('./js/settings.js')).afterSetting('style'); }, id);
+  await pg.dblclick('.row[data-i="1"]');
+  await style('amethyst');
+  await sleep(1500);
+  check(await pg.evaluate(() => getComputedStyle(document.querySelector('#c-play')).boxShadow === 'none'), 'у кнопки Material You квадратная тень');
+  for (const [open, box] of [[false, '#pb-cover'], [true, '#now-cover']]) {
+    if (open) { await pg.evaluate(async () => (await import('./js/player.js')).openNow()); }
+    await pg.evaluate(() => { document.body.dataset.cover = 'gem'; });
+    await sleep(1600);
+    await pg.waitForFunction(async () => { const s = (await import('./js/lux.js')).luxState().src; return s && s.cut > 0.2 && Math.abs(s.r - Math.min(s.w, s.h)) < 1; }, null, { timeout: 8000 });
+    const b = await pg.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: Math.max(0, r.x - 20), y: r.y - 20, width: r.width + 40, height: r.height + 40 }; }, box);
+    b.height = Math.min(b.height, 800 - b.y);
+    await pg.screenshot({ path: path.join(shots, `gem-${open ? 'now' : 'bar'}.png`), clip: b });
+  }
+  await pg.screenshot({ path: path.join(shots, 'gem.png') });
+  const face = await pg.evaluate(() => { const c = getComputedStyle(document.querySelector('#n-play'), '::before'); return [parseFloat(c.width), parseFloat(c.height)]; });
+  check(Math.abs(face[0] - face[1]) < 1, `фигура кнопки вытянута: ${face}`);
+  await pg.evaluate(async () => (await import('./js/player.js')).closeNow());
+  // Пока список едет, живой фон стоит; остановился — фон снова идёт.
+  await style('halo');
+  await sleep(1200);
+  const t = () => pg.evaluate(async () => (await import('./js/scapes.js')).scapeState().t);
+  await pg.evaluate(() => { let n = 0; window.__mv = setInterval(() => { document.querySelector('#content').scrollTop = 100 + (n++ % 2) * 60; }, 40); });
+  await sleep(700);
+  const a = await t(); await sleep(700);
+  check(await t() === a, 'фон рисуется во время прокрутки');
+  await pg.evaluate(() => clearInterval(window.__mv));
+  await pg.waitForFunction(async (v) => (await import('./js/scapes.js')).scapeState().t > v, a, { timeout: 8000 });
+  // Свечение слов — готовая картинка, а не тень текста.
+  await style('aura');
+  await pg.evaluate(async () => { (await import('./js/player.js')).openNow(); (await import('./js/kinetic.js')).toggleKino(true); });
+  await pg.waitForFunction(() => { const c = document.querySelector('.k-bloom .kw.in .k-halo'); return c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 60); }, null, { timeout: 8000 });
+}, { init: MUSIC });
+
 await scenario('диджей: готовит вход по долям, показывает сведение, переживает перемотку (1.39)', async (pg) => {
   // Соседние треки из разных альбомов.
   await pg.dblclick('.row[data-i="1"]');

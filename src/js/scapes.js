@@ -2,7 +2,7 @@
 // в окне он лежит под панелями, при открытом плеере переезжает в него. Он знает, где обложка, какого она цвета,
 // как звучит музыка и сколько сыграно. На паузе плавно замирает и видеокарту не занимает.
 
-import { S, curTrack, engine, nowShown, settings } from './state.js';
+import { S, curTrack, engine, listMoving, nowShown, settings } from './state.js';
 import { makeGl, program } from './glu.js';
 import { artTexture } from './art.js';
 import { mix } from './theme.js';
@@ -111,6 +111,7 @@ function loop(now) {
   if (!N.cv || !N.cv.isConnected || !N.id || document.hidden) return;
   const open = nowShown(), gap = open ? 15 : 30;
   N.raf = requestAnimationFrame(loop);
+  if (listMoving()) { N.last = 0; return; }
   if (N.last && now - N.last < gap) return;
   const raw = N.last ? now - N.last : 16;
   N.last = now;

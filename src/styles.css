@@ -1134,9 +1134,9 @@ body.md3.playing .progress .sl-fill::after { opacity: 1; }
 body.md3.no-anim .progress .sl-fill::after { animation: none; }
 
 /* Кнопка Play меняет форму: круг на паузе, «печенька» во время игры */
-body.md3 .play-btn { background: transparent !important; position: relative; isolation: isolate; }
+body.md3 .play-btn { background: transparent !important; box-shadow: none !important; position: relative; isolation: isolate; }
 body.md3 .play-btn::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; background: var(--p-container);
+  content: ""; position: absolute; inset: 0; margin: auto; height: 100%; width: auto; aspect-ratio: 1; z-index: -1; background: var(--p-container);
   clip-path: var(--shape-circle); transition: clip-path .55s cubic-bezier(.3,1.4,.5,1);
 }
 body.md3.playing .play-btn::before { clip-path: var(--shape-cookie); animation: md3-spin 14s linear infinite; }
