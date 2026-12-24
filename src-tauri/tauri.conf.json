@@ -19,7 +19,7 @@
         "decorations": false,
         "transparent": true,
         "center": true,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-renderer-backgrounding --disable-background-timer-throttling"
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-renderer-backgrounding --disable-background-timer-throttling --gpu-program-cache-size-kb=262144 --gpu-disk-cache-size-kb=262144"
       }
     ],
     "security": {

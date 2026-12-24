@@ -17246,6 +17246,8 @@ class WebGLRenderer {
 
 		this.renderBufferDirect = function ( camera, scene, geometry, material, object, group ) {
 
+			if ( material.wait === true ) return; // Glow: очередь этого материала ещё не подошла, см. fill() в main.js
+
 			if ( scene === null ) scene = _emptyScene; // renderBufferDirect second parameter used to be fog (could be null)
 
 			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinantAffine() < 0 );
