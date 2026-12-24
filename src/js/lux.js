@@ -58,7 +58,8 @@ void main(){
 
 const L = { cv: null, gl: null, prog: null, slot: {}, dead: false, raf: 0, last: 0, on: false, k: 0, beat: 0, ver: -1, still: 0, src: null, boxes: [], boxAt: 0, scanT: 0, frames: 0, open: 0, until: 0 };
 
-export const luxOn = () => settings.unilight !== false && !S.mini && !!S.theme && !document.body.classList.contains('vid-open') && document.body.classList.contains('has-track');
+// У стилей из scapes.js свет обложки уже есть в самом фоне.
+export const luxOn = () => settings.unilight !== false && !document.body.classList.contains('scape') && !S.mini && !!S.theme && !document.body.classList.contains('vid-open') && document.body.classList.contains('has-track');
 const strength = () => (settings.luxPower ?? 0.7) * 1.35 * (settings.style === 'swiss' ? 0.55 : 1);
 
 function build() {

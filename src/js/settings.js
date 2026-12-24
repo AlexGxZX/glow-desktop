@@ -72,6 +72,7 @@ const STYLE_GROUPS = [
   ['Свечение', ['aura', 'dynamic', 'premium', 'aurora', 'noir', 'space', 'holo', 'ambient']],
   ['Стекло', ['glass', 'mglass', 'fluent']],
   ['Спокойные', ['softdark', 'studio', 'mono', 'swiss']],
+  ['Живой свет', ['haze', 'halo', 'sunset']],
   ['Эпохи', ['xp', 'aero', 'term', 'mag70', 'anime', 'gazette']],
   ['Светлые', ['light', 'soft', 'nordic', 'paper']],
 ];
@@ -280,6 +281,7 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Glow понимает музыку</div><div class="set-card">
       ${row('Режиссёр', 'Glow заранее знает, где дроп: перед ним свет гаснет и камера замирает, потом всё взрывается', tog('director', settings.director !== false))}
+      ${row('Туман расступается за курсором', 'Стиль Morning Haze: дымка расходится под мышью, горы чуть сдвигаются', tog('scapeCursor', settings.scapeCursor === true))}
       ${row('Буквы под музыку', 'Название трека толстеет на басу, тянется на вокале и дрожит на тарелках', tog('letters', settings.letters !== false))}
     </div></div>
 

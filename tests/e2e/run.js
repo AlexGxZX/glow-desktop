@@ -2415,6 +2415,51 @@ for (const [id, name] of [['notebook', 'тетрадь'], ['graffiti', 'граф
   }, withStyle(id));
 }
 
+const SCAPE_NAMES = [['haze', 'Morning Haze'], ['halo', 'Halo'], ['sunset', 'Sunset']];
+for (const [id, name] of SCAPE_NAMES) {
+  await scenario(`стиль ${name}: фон рисуется, идёт за песней, засыпает на паузе и убирается (2.0)`, async (pg) => {
+    const st = (f) => mod(pg, 'scapes', `(m) => { const N = m.scapeState(); return ${f}; }`);
+    // Разброс яркости по холсту: пустой или залитый одним цветом фон — ошибка.
+    const spread = () => mod(pg, 'scapes', '(m) => { const N = m.scapeState(), g = N.gl; m.scapeFrame(0.016); const w = N.cv.width, h = N.cv.height, d = new Uint8Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, d); let a = 255, b = 0; for (let i = 0; i < d.length; i += 4) { const v = d[i] + d[i + 1] + d[i + 2]; a = Math.min(a, v / 3); b = Math.max(b, v / 3); } return b - a; }');
+    check(await st('N.cv && N.cv.parentNode === document.body && !N.dead'), 'в окне нет фона');
+    await pg.dblclick('.row[data-i="0"]');
+    await sleep(800);
+    check(await spread() > 20, 'фон окна пустой');
+    await pg.screenshot({ path: path.join(shots, `scape-${id}-list.png`) });
+    await pg.keyboard.press('n');
+    await pg.waitForFunction(() => document.querySelector('#now > #scape'), null, { timeout: 5000 });
+    await sleep(1500);
+    check(await spread() > 20, 'фон плеера пустой');
+    check(await pg.evaluate(() => !document.querySelector('#now-title').classList.contains('dance')), 'буквы названия прыгают');
+    await pg.screenshot({ path: path.join(shots, `scape-${id}-now.png`) });
+    if (id === 'halo') {
+      const box = await pg.evaluate(() => { const a = document.querySelector('#scape-ring').offsetWidth, b = document.querySelector('#now-cover').offsetWidth; return a - b; });
+      check(box === 32, `контур не по обложке: ${box}`);
+    }
+    // Пауза: фон замирает, а перемотка на паузе всё равно двигает его.
+    await pg.keyboard.press('Space');
+    await pg.waitForFunction(async () => !(await import('./js/scapes.js')).scapeState().raf, null, { timeout: 15000 });
+    await pg.evaluate(async () => { const { engine } = await import('./js/state.js'); engine.seek(engine.duration * 0.9); });
+    await pg.waitForFunction(async () => (await import('./js/scapes.js')).scapeState().at > 0.85, null, { timeout: 15000 });
+    if (id === 'sunset') {
+      await pg.waitForFunction(() => document.body.classList.contains('scape-night'), null, { timeout: 5000 });
+      await pg.screenshot({ path: path.join(shots, 'scape-sunset-night.png') });
+    }
+    // Курсор: по умолчанию фон на него не отвечает, с настройкой отвечает.
+    await pg.mouse.move(300, 300); await pg.mouse.move(500, 420, { steps: 5 });
+    check(await st('N.m[0] === 0 && !N.mv'), 'курсор двигает фон без разрешения');
+    if (id === 'haze') {
+      await pg.evaluate(async () => { (await import('./js/state.js')).settings.scapeCursor = true; });
+      await pg.mouse.move(300, 300); await pg.mouse.move(700, 420, { steps: 8 });
+      check(await st('N.m[0] !== 0'), 'настройка курсора не работает');
+    }
+    // Другой стиль: ни холста, ни классов, ни контура.
+    await pg.evaluate(async () => { (await import('./js/state.js')).settings.style = 'aura'; (await import('./js/settings.js')).afterSetting('style'); });
+    await sleep(600);
+    check(await pg.evaluate(() => !document.querySelector('#scape, #scape-ring') && !document.body.matches('.scape, .scape-night')), 'после смены стиля что-то осталось');
+  }, withStyle(id));
+}
+
 await scenario('сцена VHS: своё видео, ручка «Канал», приближение, звуки (2.0)', async (pg) => {
   await pg.evaluate(() => { const real = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = (c, a) => { if (c === 'audio_set' && a.p.tv !== undefined) window.__tv = a.p.tv; return c === 'pick_file' ? Promise.resolve('D:\\clip.webm') : real(c, a); }; });
   await pg.dblclick('.row[data-i="0"]');

@@ -67,7 +67,7 @@ function land(el, to, dur, far = {}, own = {}) {
   return { cancel() { a.cancel(); el.style.animation = was.animation; } };
 }
 
-const parts = () => ['.now-top', '#now-title', '#now-artist', '#now-tech', '.now-acts', '#now-right', '.now-bottom', '#fx', '#now-blur', '#wx'].map((q) => $(q, $('#now'))).filter(Boolean);
+const parts = () => ['.now-top', '#now-title', '#now-artist', '#now-tech', '.now-acts', '#now-right', '.now-bottom', '#fx', '#now-blur', '#wx', '#scape', '#scape-ring'].map((q) => $(q, $('#now'))).filter(Boolean);
 
 /** Экран плеера открывается: обложка вырастает из строки, карточки или нижней панели. */
 export function growNow() {
@@ -88,7 +88,7 @@ export function growNow() {
   live.push(n.animate({ backgroundColor: ['transparent', getComputedStyle(n).backgroundColor] }, { duration: 300, easing: 'ease-out' }));
   live.push($('#app').animate([{ opacity: 1, visibility: 'visible' }, { opacity: 0, visibility: 'visible' }], { duration: 300 }));
   parts().forEach((el, i) => {
-    const bg = el.id === 'fx' || el.id === 'wx' || el.id === 'now-blur';
+    const bg = el.id === 'fx' || el.id === 'wx' || el.id === 'now-blur' || el.id === 'scape';
     live.push(el.animate(bg ? { opacity: [0, getComputedStyle(el).opacity] } : [{ opacity: 0, translate: '0 18px' }, {}],
       { duration: 340, delay: bg ? 60 : 130 + i * 25, easing: EASE, fill: 'backwards' }));
   });

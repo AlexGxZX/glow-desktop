@@ -241,6 +241,32 @@ export const STYLES = {
     preview: 'repeating-linear-gradient(#0004 0 1px, transparent 1px 3px), linear-gradient(#ffe640 0 0) 60% 62% / 38% 12% no-repeat, linear-gradient(#f3f7ff 0 0) 48% 40% / 22% 8% no-repeat, linear-gradient(90deg, #2a2a2e 0 24%, transparent 24%), #16259a',
   },
 
+  // ---- Живой свет. Фон рисуют scapes.js и scapesglsl.js, панели — scapes.css ----
+  haze: {
+    name: 'Morning Haze', sub: 'Горы в утреннем тумане', light: true, soften: 0.5, softenTo: '#5d7390',
+    bg: '#eef0f2', text: '#2c3a4b', muted: '#5b6a7c',
+    surface: 'rgba(255,255,255,0.42)', strong: 'rgba(250,250,250,0.90)', line: 'rgba(70,95,125,0.12)',
+    accent: '#e08a63', btn: '#ffffff', onBtn: '#35506b',
+    glow: 0.3, radius: 26, cover: 26, particle: 'dot',
+    preview: 'radial-gradient(circle at 78% 34%, #fffaf0 0 13px, #ffe2c800 40px), radial-gradient(70% 40% at 30% 100%, #8ea3b8, transparent 72%), radial-gradient(60% 34% at 86% 104%, #7790a6, transparent 74%), linear-gradient(#bfd6ea, #ffdcc8 55%, #fff5ea 78%, #e6ebef)',
+  },
+  halo: {
+    name: 'Halo', sub: 'Контур света на чёрном',
+    bg: '#050507', text: '#f1f2f6', muted: '#8d909c',
+    surface: 'rgba(255,255,255,0.025)', strong: 'rgba(7,7,10,0.94)', line: 'rgba(255,255,255,0.13)',
+    accent: '#9fb8ff', btn: 'rgba(0,0,0,0)', onBtn: '#9fb8ff',
+    glow: 0.8, radius: 16, cover: 20, particle: 'dot',
+    preview: 'radial-gradient(120% 150% at 78% 50%, transparent 0 22%, #cfdcff 22.6%, transparent 23.4% 34%, #9fb8ff88 34.6%, transparent 35.4% 46%, #9fb8ff44 46.6%, transparent 47.4%), #050507',
+  },
+  sunset: {
+    name: 'Sunset', sub: 'Закат длиной в песню',
+    bg: '#2b1a3a', text: '#fff4e8', muted: '#e2c3bf',
+    surface: 'rgba(255,225,205,0.10)', strong: 'rgba(40,22,52,0.93)', line: 'rgba(255,225,205,0.16)',
+    accent: '#ffb27a', btn: '#fff1dc', onBtn: '#4a2342',
+    glow: 0.4, radius: 20, cover: 20, particle: 'dot',
+    preview: 'radial-gradient(circle at 72% 64%, #fff0c4 0 13px, transparent 14px), linear-gradient(transparent 72%, #4b2a58 72%), linear-gradient(#4a3f7d, #c0607a 45%, #f9a55b 72%)',
+  },
+
   // ---- Material You (MD3): тёмные темы, палитра строится по тональным уровням ----
   amethyst: { ...md3Style('Amethyst', 'Material You · кристаллы', '#17131d', '#d0bcff', '#493b60'), motif: 'crystals', particle: 'crystal' },
   teal: { ...md3Style('Deep Teal', 'Material You · глубина', '#101a1a', '#80d5c8', '#294442'), motif: 'bubbles', particle: 'bubble' },
@@ -299,6 +325,9 @@ export const LOOKS = {
   graffiti: { layout: 'split', cover: 'soft', lib: 'cards', rows: 'lines', play: 'circle', bar: 'full', font: 'dela', weight: 400, track: 0 },
   kintsugi: { layout: 'split', cover: 'soft', lib: 'cards', rows: 'lines', play: 'circle', bar: 'full', font: 'cormorant', weight: 600, track: 0 },
   vhs: { layout: 'split', cover: 'soft', lib: 'cards', rows: 'lines', play: 'square', bar: 'full', font: 'handjet', weight: 700, track: 0 },
+  haze: { layout: 'center', cover: 'soft', lib: 'cards', rows: 'pills', play: 'circle', bar: 'flat', font: 'jost', weight: 300, track: -0.005 },
+  halo: { layout: 'center', cover: 'soft', lib: 'cards', rows: 'lines', play: 'ring', bar: 'flat', font: 'inter', weight: 500, track: -0.02 },
+  sunset: { layout: 'cinema', cover: 'soft', lib: 'cards', rows: 'soft', play: 'circle', bar: 'flat', font: 'forum', weight: 400, track: 0 },
   youcustom: { layout: 'split', cover: 'squircle', lib: 'grid', rows: 'pills', play: 'fab', font: 'rounded', weight: 500 },
 };
 
@@ -331,6 +360,8 @@ export const FONT_STACKS = {
   tahoma: 'Tahoma, Verdana, "Segoe UI", sans-serif',
   oi: '"Glow Oi", "Cooper Black", serif',
   dela: '"Glow Dela", "Arial Black", sans-serif',
+  jost: '"Glow Jost", "Segoe UI", sans-serif',
+  forum: '"Glow Forum", Georgia, serif',
   handjet: '"Glow Handjet", "Cascadia Mono", monospace',
 };
 
@@ -675,6 +706,9 @@ export function extractPalette(url) {
  * Считает итоговые цвета и записывает CSS-переменные.
  * Возвращает объект с итоговыми значениями (для визуала и частиц).
  */
+let hook = null;
+/** Стили, которые часть цветов считают сами (scapes.js). */
+export const setThemeHook = (f) => { hook = f; };
 export function applyTheme(settings, palette) {
   const st = STYLES[settings.style] || STYLES.aura;
   const coverAccent = palette && palette.vibrant;
@@ -751,6 +785,7 @@ export function applyTheme(settings, palette) {
     t.surface = rgba('#ffffff', Math.max(0.03, a * 0.55));
     t.line = rgba('#ffffff', Math.min(0.4, 0.1 + a * 0.8));
   }
+  if (hook) hook(settings.style, t, accent);
   const isLight = !!st.light || mdLight;
 
   const accentText = readable(accent, t.bg.startsWith('#') ? t.bg : '#0b0b0f', isLight);

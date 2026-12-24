@@ -95,7 +95,7 @@ function runs(parts) {
 }
 
 test('у каждой строки интерфейса есть перевод', () => {
-  const skip = new Set(['en.js', 'i18n.js', 'pure.js']);
+  const skip = new Set(['en.js', 'i18n.js', 'pure.js', 'scapesglsl.js']); // в scapesglsl.js только шейдеры, надписей нет
   const missing = new Set();
   const files = [...fs.readdirSync(dir), ...fs.readdirSync(new URL('exp/', dir)).map((x) => `exp/${x}`)];
   for (const f of files.filter((x) => x.endsWith('.js') && !skip.has(x))) {

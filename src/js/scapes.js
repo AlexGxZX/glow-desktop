@@ -1,0 +1,251 @@
+// Glow для ПК — scapes.js: стили Morning Haze, Halo и Sunset. Фон рисует один холст WebGL под интерфейсом:
+// в окне он лежит под панелями, при открытом плеере переезжает в него. Он знает, где обложка, какого она цвета,
+// как звучит музыка и сколько сыграно. На паузе плавно замирает и видеокарту не занимает.
+
+import { S, curTrack, engine, nowShown, settings } from './state.js';
+import { makeGl, program } from './glu.js';
+import { artTexture } from './art.js';
+import { mix } from './theme.js';
+import { SCAPE_FS, SCAPE_HEAD } from './scapesglsl.js';
+import { $ } from './util.js';
+
+export const SCAPES = ['haze', 'halo', 'sunset'];
+const VS = 'in vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }';
+// Чёткость слоя: туману и небу хватает части точек, тонким линиям нужны все.
+const SHARP = { haze: 0.6, halo: 1, sunset: 0.75 };
+const TW = 96, TH = 54; // след курсора: маленькая карта, где разогнан туман
+
+const N = {
+  cv: null, gl: null, prog: {}, slot: {}, trailTex: null, trail: new Float32Array(TW * TH), trailB: new Uint8Array(TW * TH), trailOn: 0,
+  id: '', raf: 0, last: 0, t: 0, play: 0, bass: 0, mid: 0, high: 0, sp: new Float32Array(16), wv: [9, 9, 9, 9], ws: [0, 0, 0, 0], wi: 0, lastWave: 0,
+  at: 0, seen: -1, key: '', q: 1, slow: 0, box: [0, 0, 40, 40], rad: 0, hz: 0, m: [0, 0], mv: null, xy: null, dead: false, cssT: 0, ring: null, ringKey: '', wake: 0,
+};
+export const scapeOn = () => SCAPES.includes(settings.style) && !S.mini;
+export const scapeState = () => N;
+
+/** Цвета, которые стиль считает сам (вызывает applyTheme). */
+export function scapeTheme(id, t, accent) { if (id === 'halo') t.onBtn = accent; }
+
+// ---------- Холст ----------
+function build() {
+  N.cv = document.createElement('canvas');
+  N.cv.id = 'scape';
+  N.cv.setAttribute('aria-hidden', 'true');
+  N.cv.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); N.cv.remove(); cancelAnimationFrame(N.raf);
+    Object.assign(N, { cv: null, gl: null, prog: {}, slot: {}, trailTex: null, raf: 0, id: '' });
+    setTimeout(placeScape, 1200);
+  });
+  const gl = N.gl = makeGl(N.cv, { alpha: false });
+  if (!gl) { N.dead = true; N.cv = null; return false; }
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  N.trailTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, N.trailTex);
+  for (const [p, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
+  sendTrail();
+  return true;
+}
+function sendTrail() {
+  const gl = N.gl;
+  for (let i = 0; i < N.trail.length; i++) N.trailB[i] = Math.min(255, N.trail[i] * 255);
+  gl.bindTexture(gl.TEXTURE_2D, N.trailTex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, TW, TH, 0, gl.RED, gl.UNSIGNED_BYTE, N.trailB);
+}
+function progFor(id) {
+  if (N.prog[id]) return N.prog[id];
+  const gl = N.gl, p = program(gl, VS, SCAPE_HEAD + SCAPE_FS[id]);
+  const a = gl.getAttribLocation(p.p, 'p');
+  gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  return (N.prog[id] = p);
+}
+
+const songAt = () => Math.max(0, Math.min(1, (engine.time || 0) / (engine.duration || (curTrack() || {}).duration || 1)));
+
+/** Показать, убрать или перенести фон: зовётся вместе с остальными слоями из stage.js. */
+export function placeScape() {
+  const on = scapeOn() && !N.dead && !document.body.classList.contains('vid-open');
+  // Без WebGL остаётся обычный фон Glow в цветах стиля.
+  document.body.classList.toggle('scape', scapeOn() && !N.dead);
+  if (settings.style !== 'sunset') document.body.classList.remove('scape-night');
+  placeRing();
+  if (!on) { if (N.cv) N.cv.remove(); cancelAnimationFrame(N.raf); N.raf = 0; N.id = ''; return; }
+  if (!N.cv && !build()) { document.body.classList.remove('scape'); return; }
+  const now = nowShown(), home = now ? $('#now') : document.body;
+  if (N.cv.parentNode !== home) home.insertBefore(N.cv, now ? $('#fx') : $('#app'));
+  if (N.id !== settings.style) {
+    N.id = settings.style; N.q = 1; N.trail.fill(0); N.trailOn = 1; N.seen = -1;
+    try { progFor(N.id); } catch (e) { console.error('scape', N.id, e); N.dead = true; N.cv.remove(); document.body.classList.remove('scape'); return; }
+  }
+  wakeUp();
+}
+/** Разбудить рисование: на паузе фон спит. */
+function wakeUp(sec = 2.5) {
+  N.wake = performance.now() + sec * 1000;
+  if (!N.raf && N.cv && N.cv.isConnected) { N.last = 0; N.raf = requestAnimationFrame(loop); }
+}
+
+function measure(open) {
+  const el = open ? $('#now-cover') : $('#pb-cover');
+  if (el && el.offsetWidth) {
+    // Место обложки без наклона и пульса: иначе линии дрожали бы вместе с ней.
+    let x = 0, y = 0;
+    if (open) { for (let e = el; e && e !== $('#now'); e = e.offsetParent) { x += e.offsetLeft - e.scrollLeft; y += e.offsetTop - e.scrollTop; } } else { const r = el.getBoundingClientRect(); x = r.left; y = r.top; }
+    const w = el.offsetWidth, h = el.offsetHeight, br = getComputedStyle(el).borderTopLeftRadius;
+    N.box = [x + w / 2, y + h / 2, w / 2, h / 2];
+    N.rad = Math.min(w / 2, br.endsWith('%') ? w * parseFloat(br) / 100 : parseFloat(br) || 0);
+  }
+  // Горизонт заката: линия перемотки в плеере, верх нижней панели в окне.
+  const line = $(open ? '#n-progress' : '#playerbar'), r = line && line.getBoundingClientRect();
+  N.hz = r && r.width > 4 ? (open ? r.top + r.height / 2 : r.top) : innerHeight * (open ? 0.8 : 0.9);
+}
+
+function loop(now) {
+  N.raf = 0;
+  if (!N.cv || !N.cv.isConnected || !N.id || document.hidden) return;
+  const open = nowShown(), gap = open ? 15 : 30;
+  N.raf = requestAnimationFrame(loop);
+  if (N.last && now - N.last < gap) return;
+  const raw = N.last ? now - N.last : 16;
+  N.last = now;
+  scapeFrame(Math.min(0.05, raw / 1000), open);
+  // Слабая видеокарта: слой рисуется мельче, а не дёргается.
+  if (engine.playing) { N.slow = N.slow * 0.96 + (raw > gap + 17 ? 0.04 : 0); if (N.slow > 0.45 && N.q > 0.4) { N.q *= 0.78; N.slow = 0; } }
+  if (N.play < 0.004 && now > N.wake && !N.trailOn) { cancelAnimationFrame(N.raf); N.raf = 0; }
+}
+
+function levels(dt) {
+  const lv = engine.levels(), on = engine.playing && settings.animations !== false;
+  N.play += ((on ? 1 : 0) - N.play) * (1 - Math.exp(-dt * (on ? 2.5 : 1.3)));
+  const f = (k, v, up, dn) => { N[k] += (v - N[k]) * (1 - Math.exp(-dt * (v > N[k] ? up : dn))); };
+  f('bass', on ? lv.bass || 0 : 0, 16, 3.2); f('mid', on ? lv.mid || 0 : 0, 10, 3); f('high', on ? lv.high || 0 : 0, 14, 5);
+  const hit = on ? Math.max(lv.beat || 0, (lv.bandBeat && lv.bandBeat.bass) || 0) : 0;
+  // Волна света расходится медленно, поэтому новая рождается не чаще раза в 1,4 секунды.
+  if (hit > 0.1 && N.t - N.lastWave > 1.4) { N.lastWave = N.t; N.wi = (N.wi + 1) % 4; N.wv[N.wi] = 0; N.ws[N.wi] = Math.min(1, 0.5 + hit); }
+  for (let i = 0; i < 4; i++) N.wv[i] += dt;
+  // Шестнадцать полос для линий Halo: плавная форма из баса, голоса и верхов.
+  for (let i = 0; i < 16; i++) { const x = i / 15, v = x < 0.33 ? N.bass : x < 0.7 ? N.mid : N.high; N.sp[i] += (v * (0.62 + 0.38 * Math.sin(N.t * (1.7 + i * 0.23) + i * 2.1)) - N.sp[i]) * (1 - Math.exp(-dt * 9)); }
+}
+
+/** След курсора в тумане: дымка расходится и медленно смыкается снова. */
+function trailStep(dt) {
+  if (N.id !== 'haze') { N.trailOn = 0; N.mv = null; return; }
+  const T = N.trail, k = Math.exp(-dt * 0.45);
+  let any = 0;
+  for (let i = 0; i < T.length; i++) { T[i] *= k; if (T[i] > any) any = T[i]; }
+  if (N.mv) {
+    const [x0, y0, x1, y1] = N.mv, len = Math.hypot(x1 - x0, y1 - y0);
+    N.mv = null;
+    if (len > 0.5) {
+      const n = Math.min(40, Math.ceil(len / 12)), cw = innerWidth / TW, ch = innerHeight / TH, r = 80;
+      for (let j = 1; j <= n; j++) {
+        const px = x0 + (x1 - x0) * j / n, py = y0 + (y1 - y0) * j / n;
+        for (let cy = Math.max(0, Math.floor((py - r) / ch)); cy <= Math.min(TH - 1, (py + r) / ch); cy++) for (let cx = Math.max(0, Math.floor((px - r) / cw)); cx <= Math.min(TW - 1, (px + r) / cw); cx++) {
+          const d = Math.hypot((cx + 0.5) * cw - px, (cy + 0.5) * ch - py) / r;
+          if (d < 1) T[cy * TW + cx] = Math.min(1, T[cy * TW + cx] + (1 - d * d) * Math.min(1, len / 26) * 0.5);
+        }
+      }
+      any = 1;
+    }
+  }
+  if (any > 0.012 || N.trailOn) sendTrail();
+  N.trailOn = any > 0.012 ? 1 : 0;
+}
+
+export function scapeFrame(dt, open = nowShown()) {
+  const gl = N.gl, W = innerWidth, H = innerHeight;
+  levels(dt);
+  N.t += dt * (0.25 + 0.75 * N.play);
+  trailStep(dt);
+  measure(open);
+  const k = Math.min(SHARP[N.id] * N.q * Math.min(window.devicePixelRatio || 1, 2), Math.sqrt(2.6e6 / (W * H)));
+  const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
+  if (N.cv.width !== w || N.cv.height !== h) { N.cv.width = w; N.cv.height = h; }
+  gl.viewport(0, 0, w, h);
+  const P = progFor(N.id), f = (n, v) => gl.uniform1f(P.u(n), v);
+  gl.useProgram(P.p);
+  gl.activeTexture(gl.TEXTURE0); artTexture(gl, N.slot); gl.uniform1i(P.u('art'), 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, N.trailTex); gl.uniform1i(P.u('trail'), 1);
+  gl.activeTexture(gl.TEXTURE0);
+  // Перемотка: солнце доезжает до нового места, а не прыгает. Новая песня начинает свой закат сразу.
+  const t = curTrack(), key = t ? t.path : '', to = songAt();
+  N.at = key !== N.key || N.seen < 0 ? to : N.at + (to - N.at) * (1 - Math.exp(-dt * 3));
+  N.key = key; N.seen = to;
+  gl.uniform2f(P.u('R'), W, H); f('px', w / W); f('T', N.t); f('bass', N.bass); f('mid', N.mid); f('high', N.high);
+  f('prog', N.at); f('play', N.play); f('open', open ? 1 : 0); f('rad', N.rad); f('hz', N.hz);
+  gl.uniform4fv(P.u('box'), N.box); gl.uniform4fv(P.u('wa'), N.wv); gl.uniform4fv(P.u('ws'), N.ws); gl.uniform1fv(P.u('sp'), N.sp);
+  gl.uniform2f(P.u('ms'), N.m[0], N.m[1]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  N.cssT += dt;
+  if (N.cssT > 0.09) { N.cssT = 0; paint(open, to); }
+  if (open && N.ring) follow();
+}
+
+// ---------- Что меняется в самом интерфейсе ----------
+const SKY = [ // зенит, середина, горизонт, солнце — от золотого вечера до ночи
+  [0, '#5a4a86', '#c9687a', '#f7a65c', '#fff0c4'], [0.3, '#40336f', '#b64c70', '#f58350', '#ffdf9c'], [0.55, '#2a2358', '#83386c', '#e5604f', '#ffb67a'],
+  [0.75, '#171a42', '#472a62', '#a34668', '#ff9478'], [1, '#080d24', '#151b42', '#343464', '#dfe6ff'],
+];
+/** Цвета неба в этот момент песни (0 — начало, 1 — конец). */
+export function skyAt(p) {
+  let i = 0;
+  while (i < SKY.length - 2 && p > SKY[i + 1][0]) i++;
+  const a = SKY[i], b = SKY[i + 1], k = Math.max(0, Math.min(1, (p - a[0]) / (b[0] - a[0])));
+  return [1, 2, 3, 4].map((j) => mix(a[j], b[j], k));
+}
+const was = new WeakMap();
+function setV(el, k, v) {
+  if (!el) return;
+  const m = was.get(el) || {};
+  if (m[k] === v) return;
+  m[k] = v; was.set(el, m); el.style.setProperty(k, v);
+}
+function paint(open, at) {
+  const beat = (N.bass * N.play).toFixed(2);
+  setV($(open ? '#n-play' : '#c-play'), '--b', beat);
+  if (N.id === 'sunset') { skyAt(at).forEach((c, i) => setV(document.body, '--sky-' + 'zmhs'[i], c)); document.body.classList.toggle('scape-night', at > 0.8); }
+  if (N.ring) setV(N.ring, '--p', at.toFixed(4));
+}
+
+// ---------- Halo: контур вокруг обложки заполняется вместе с песней ----------
+const PAD = 16;
+function placeRing() {
+  const cover = $('#now-cover');
+  if (settings.style !== 'halo' || !scapeOn() || N.dead || !nowShown() || !cover) { if (N.ring) { N.ring.remove(); N.ring = null; } return; }
+  if (!N.ring) {
+    N.ring = document.createElement('div');
+    N.ring.id = 'scape-ring'; N.ring.setAttribute('aria-hidden', 'true');
+    N.ring.innerHTML = '<svg><rect class="base"/><rect class="run" pathLength="1000"/><rect class="tip" pathLength="1000"/></svg>';
+  }
+  if (N.ring.parentNode !== cover.parentNode) { cover.before(N.ring); N.ringKey = ''; }
+  follow(); setV(N.ring, '--p', songAt().toFixed(4));
+}
+/** Контур повторяет место, размер и наклон обложки. */
+function follow() {
+  const c = $('#now-cover'), e = N.ring, cs = getComputedStyle(c), w = c.offsetWidth + PAD * 2, rx = parseFloat(cs.borderTopLeftRadius) || 0;
+  const k = [c.offsetLeft, c.offsetTop, w, rx].join();
+  if (k !== N.ringKey) {
+    N.ringKey = k;
+    Object.assign(e.style, { left: c.offsetLeft - PAD + 'px', top: c.offsetTop - PAD + 'px', width: w + 'px', height: w + 'px' });
+    e.firstChild.setAttribute('viewBox', `0 0 ${w} ${w}`);
+    for (const r of e.firstChild.children) for (const [a, v] of Object.entries({ x: 2, y: 2, width: w - 4, height: w - 4, rx: rx + PAD - 2 })) r.setAttribute(a, v);
+  }
+  if (e.style.transform !== cs.transform) e.style.transform = cs.transform;
+}
+
+export function initScapes() {
+  // Реакция на курсор: настройка scapeCursor, по умолчанию выключена.
+  addEventListener('pointermove', (e) => {
+    if (!settings.scapeCursor) { N.m = [0, 0]; N.mv = N.xy = null; return; }
+    if (!N.cv || !N.cv.isConnected || N.id !== 'haze') return;
+    const x = e.clientX, y = e.clientY, [px, py] = N.xy || [x, y];
+    N.mv = N.mv ? [N.mv[0], N.mv[1], x, y] : [px, py, x, y]; N.xy = [x, y];
+    N.m = [x / innerWidth - 0.5, y / innerHeight - 0.5];
+    wakeUp(1.2);
+  }, { passive: true });
+  addEventListener('resize', () => wakeUp());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeUp(); });
+  // Музыка пошла или на паузе перемотали: спящий фон надо разбудить.
+  setInterval(() => { if (!N.raf && !document.hidden && scapeOn() && (engine.playing || Math.abs(songAt() - N.seen) > 0.002)) wakeUp(); }, 400);
+}

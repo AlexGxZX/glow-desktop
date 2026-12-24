@@ -7,12 +7,17 @@ import { glassScan, initGlass } from './glass.js';
 import { initInk, place as placeInk } from './ink.js';
 import { initLux, placeLux } from './lux.js';
 import { initMotion, syncMotion } from './motion.js';
+import { initScapes, placeScape, scapeTheme } from './scapes.js';
+import { setThemeHook } from './theme.js';
+
+setThemeHook(scapeTheme);
 
 export function placeStage() {
   placeExp();
   refreshArt();
   glassScan();
   placeInk();
+  placeScape();
   placeLux();
   syncMotion();
 }
@@ -23,6 +28,6 @@ export function initStage() {
   let was = key();
   const mo = new MutationObserver(() => { const k = key(); if (k !== was) { was = k; placeStage(); } });
   for (const el of [document.body, document.getElementById('now'), document.getElementById('content')]) mo.observe(el, { attributes: true, attributeFilter: ['class'] });
-  initGlass(); initLux(); initInk(); initMotion();
+  initGlass(); initScapes(); initLux(); initInk(); initMotion();
   placeStage();
 }

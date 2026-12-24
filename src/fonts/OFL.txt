@@ -7,6 +7,8 @@ Copyright 2020 The Dela Gothic Project Authors (https://github.com/syakuzen/Dela
 Copyright 2018 The Handjet Project Authors (https://github.com/rosettatype/Handjet/)
 Copyright 2011 The Bad Script Project Authors (https://github.com/alexeiva/badscript)
 Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
+Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost)
+Copyright 2020 The Forum Project Authors (https://github.com/denismasharov/forum)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

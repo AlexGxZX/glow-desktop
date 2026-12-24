@@ -10,7 +10,7 @@ const MAT = {
   metal: ['premium', 'copper', 'graphite', 'studio', 'obsidian'],
   paper: ['paper', 'gazette', 'mag70', 'notebook'],
   key: ['term', 'xp', 'anime', 'vhs'],
-  neon: ['noir', 'aurora', 'space', 'midnight'],
+  neon: ['halo', 'noir', 'aurora', 'space', 'midnight'],
   stone: ['swiss', 'mono', 'graffiti', 'kintsugi'],
 };
 export const MATERIALS = Object.keys(MAT).concat('soft');
