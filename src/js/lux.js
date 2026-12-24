@@ -13,17 +13,14 @@ const VS = 'in vec2 p; out vec2 v; void main(){ v = p*.5+.5; gl_Position = vec4(
 const NB = 26;
 const FS = `
 in vec2 v; out vec4 o;
-uniform sampler2D art; uniform vec2 size; uniform vec4 src; uniform float reach, power, light, seed, top, rad, cut, open; uniform vec4 box[${NB}]; uniform vec2 kind[${NB}]; uniform int n;
+uniform sampler2D art; uniform vec2 size; uniform vec4 src; uniform float reach, power, light, seed, top; uniform vec4 box[${NB}]; uniform vec2 kind[${NB}]; uniform int n;
 const int RAYS = 7;
 float hash(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 void main(){
   vec2 p = vec2(v.x,1.-v.y)*size;
   vec2 c = src.xy, h = src.zw, e = p-c, q = abs(e)-h;
   float d = length(max(q,0.))+min(max(q.x,q.y),0.);
-  // the cover itself is cut out by its real rounded corners; while it flies as particles, light fills the hole
-  // light goes a little under the edge: the cover turns with the mouse, and its corners must not leave a dark frame behind
-  vec2 qr = q+rad+min(h.x,h.y)*cut; float dr = length(max(qr,0.))+min(max(qr.x,qr.y),0.)-rad;
-  float outside = max(smoothstep(-3.,1.,dr), min(1.,open*.55));
+  // light also lies under the cover: a hole cut to its shape used to show as a dark square on some GPUs
   // colour of the nearest edge, mixed with the whole cover further away
   vec2 uv = clamp(e/(h+max(d,0.)*.75)*.5+.5,.06,.94);
   float far = clamp(d/reach*2.2,0.,1.);
@@ -40,8 +37,8 @@ void main(){
     for (int i=0;i<n;i++){
       vec2 bc = box[i].xy-p; float along = dot(bc,w);
       if (along < 0. || along > len) continue;
-      float rad = kind[i].x, off = abs(dot(bc,vec2(-w.y,w.x)));
-      float half_ = abs(w.y)*box[i].z+abs(w.x)*box[i].w; half_ = mix(half_, rad, step(.5,rad));
+      float kr = kind[i].x, off = abs(dot(bc,vec2(-w.y,w.x)));
+      float half_ = abs(w.y)*box[i].z+abs(w.x)*box[i].w; half_ = mix(half_, kr, step(.5,kr));
       float hit = 1.-smoothstep(half_-1.5,half_+1.5,off);
       vis *= 1.-hit*kind[i].y*exp(-max(0.,along-half_)/ (70.+hs*.9));
     }
@@ -49,14 +46,14 @@ void main(){
   }
   float V = sum/float(RAYS), fade = mix(1.,smoothstep(0.,150.,p.y),top);
   I *= fade; 
-  float amt = I*V*outside*power;
+  float amt = I*V*power;
   float dn = (hash(gl_FragCoord.xy+17.)-.5)/255.;
   // dark theme: light is added; light theme: paper takes the tint, shadow darkens it
-  if (light > .5) { float a = amt*.5; float sh = I*(1.-V)*outside*power*.28; o = vec4(col*a, a+sh); }
-  else { float sh = I*(1.-V)*outside*power*.5; o = vec4(max(vec3(0.),col*amt*.62+dn*step(.004,amt)), sh); }
+  if (light > .5) { float a = amt*.5; float sh = I*(1.-V)*power*.28; o = vec4(col*a, a+sh); }
+  else { float sh = I*(1.-V)*power*.5; o = vec4(max(vec3(0.),col*amt*.62+dn*step(.004,amt)), sh); }
 }`;
 
-const L = { cv: null, gl: null, prog: null, slot: {}, dead: false, raf: 0, last: 0, on: false, k: 0, beat: 0, ver: -1, still: 0, src: null, boxes: [], boxAt: 0, scanT: 0, frames: 0, open: 0, until: 0 };
+const L = { cv: null, gl: null, prog: null, slot: {}, dead: false, raf: 0, last: 0, on: false, k: 0, beat: 0, ver: -1, still: 0, src: null, boxes: [], boxAt: 0, scanT: 0, frames: 0, until: 0 };
 
 // У стилей из scapes.js свет обложки уже есть в самом фоне.
 export const luxOn = () => settings.unilight !== false && !document.body.classList.contains('scape') && !S.mini && !!S.theme && !document.body.classList.contains('vid-open') && document.body.classList.contains('has-track');
@@ -126,10 +123,7 @@ function draw(now) {
     if (L.pad !== pad) { L.pad = pad; L.cv.style.inset = pad && `auto ${pad.slice(2)}`; L.cv.style.width = pad && `${innerWidth}px`; L.cv.style.height = pad && `${Math.round(innerHeight - hr.y + 300)}px`; }
     const r0 = rect(L.cv), r = rect(cover);
     if (!L.src || now - L.boxAt > every) { L.boxes = occluders(host, r0); L.boxAt = now; }
-    const cs = getComputedStyle(cover), cr = cs.borderTopLeftRadius, half = Math.min(r.w, r.h) / 2;
-    // Обложка вырезана фигурой (восьмиугольник, цветок, печенье): радиуса у неё нет, и вырез под неё — круг поменьше, иначе из-за углов торчит тёмный квадрат.
-    const shaped = cs.clipPath !== 'none' || (cs.maskImage || cs.webkitMaskImage || 'none') !== 'none';
-    L.src = { cut: shaped ? 0.26 : 0.13, r: shaped ? half : Math.min(half, cr.endsWith('%') ? parseFloat(cr) / 50 * half : parseFloat(cr) || 0), x: r.x + r.w / 2 - r0.x, y: r.y + r.h / 2 - r0.y, w: r.w / 2, h: r.h / 2, W: r0.w, H: r0.h };
+    L.src = { x: r.x + r.w / 2 - r0.x, y: r.y + r.h / 2 - r0.y, w: r.w / 2, h: r.h / 2, W: r0.w, H: r0.h };
     const k = settings.quality === 'low' ? 0.25 : settings.quality === 'high' ? 0.6 : 0.4;
     const w = Math.max(1, Math.round(r0.w * k)), h = Math.max(1, Math.round(r0.h * k));
     if (L.cv.width !== w || L.cv.height !== h) { L.cv.width = w; L.cv.height = h; }
@@ -146,9 +140,6 @@ function draw(now) {
   gl.uniform1f(P.u('light'), S.theme.light ? 1 : 0);
   gl.uniform1f(P.u('seed'), (L.frames++ % 16) / 16);
   gl.uniform1f(P.u('top'), nowShown() ? 0 : 1);
-  L.open += ((cover.querySelector('.cv-wait') ? 1 : 0) - L.open) * 0.2;
-  gl.uniform1f(P.u('rad'), s.r); gl.uniform1f(P.u('cut'), s.cut);
-  gl.uniform1f(P.u('open'), S.nowLeaving ? 2 : L.open); // обложка улетает: вырез под неё закрыт светом
   gl.uniform1i(P.u('n'), n);
   if (n) {
     gl.uniform4fv(P.u('box'), L.boxes.flatMap((b) => b.slice(0, 4)));

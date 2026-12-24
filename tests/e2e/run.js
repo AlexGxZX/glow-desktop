@@ -1986,12 +1986,24 @@ await scenario('вырезанная обложка без квадрата, к�
     if (open) { await pg.evaluate(async () => (await import('./js/player.js')).openNow()); }
     await pg.evaluate(() => { document.body.dataset.cover = 'gem'; });
     await sleep(1600);
-    await pg.waitForFunction(async () => { const s = (await import('./js/lux.js')).luxState().src; return s && s.cut > 0.2 && Math.abs(s.r - Math.min(s.w, s.h)) < 1; }, null, { timeout: 8000 });
     const b = await pg.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: Math.max(0, r.x - 20), y: r.y - 20, width: r.width + 40, height: r.height + 40 }; }, box);
     b.height = Math.min(b.height, 800 - b.y);
     await pg.screenshot({ path: path.join(shots, `gem-${open ? 'now' : 'bar'}.png`), clip: b });
   }
   await pg.screenshot({ path: path.join(shots, 'gem.png') });
+  // Убираем саму обложку: свет под ней не темнее, чем рядом с ней.
+  const spot = await pg.evaluate(() => { const c = document.querySelector('#now-cover'), r = c.getBoundingClientRect(); c.style.opacity = '0'; return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  await sleep(700);
+  const shot = (await pg.screenshot()).toString('base64');
+  const lum = await pg.evaluate(async ([b64, r]) => {
+    const im = new Image(); im.src = `data:image/png;base64,${b64}`; await im.decode();
+    const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    const at = (x, y) => { const d = g.getImageData(Math.round(x) - 5, Math.round(y) - 5, 10, 10).data; let v = 0; for (let i = 0; i < d.length; i += 4) v += d[i] + d[i + 1] + d[i + 2]; return v / 300; };
+    document.querySelector('#now-cover').style.opacity = '';
+    return [[0.35, 0.35, 0.35, -0.03], [0.65, 0.35, 1.03, 0.35], [0.35, 0.65, -0.03, 0.65], [0.65, 0.65, 0.65, 1.03]].map(([a, b, x, y]) => [at(r.x + a * r.w, r.y + b * r.h), at(r.x + x * r.w, r.y + y * r.h)]);
+  }, [shot, spot]);
+  for (const [inside, near] of lum) check(inside > near * 0.85, `под обложкой тёмная дыра: ${lum.map((v) => v.map(Math.round).join('/')).join(' ')}`);
   const face = await pg.evaluate(() => { const c = getComputedStyle(document.querySelector('#n-play'), '::before'); return [parseFloat(c.width), parseFloat(c.height)]; });
   check(Math.abs(face[0] - face[1]) < 1, `фигура кнопки вытянута: ${face}`);
   await pg.evaluate(async () => (await import('./js/player.js')).closeNow());

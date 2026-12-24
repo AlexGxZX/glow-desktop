@@ -70,7 +70,7 @@ export function md3Card(id) {
 // Группы в сетке стилей. Стиль, которого нет в списке, попадает в «Свечение».
 const STYLE_GROUPS = [
   ['Свечение', ['aura', 'dynamic', 'premium', 'aurora', 'noir', 'space', 'holo', 'ambient']],
-  ['Стекло', ['glass', 'mglass', 'fluent']],
+  ['Стекло', ['glass', 'fluent']],
   ['Спокойные', ['softdark', 'studio', 'mono', 'swiss']],
   ['Живой свет', ['haze', 'halo', 'sunset']],
   ['Эпохи', ['xp', 'aero', 'term', 'mag70', 'anime', 'gazette']],
