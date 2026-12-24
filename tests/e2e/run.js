@@ -2441,6 +2441,21 @@ for (const [id, name] of SCAPE_NAMES) {
     if (id === 'halo') {
       const box = await pg.evaluate(() => { const a = document.querySelector('#scape-ring').offsetWidth, b = document.querySelector('#now-cover').offsetWidth; return a - b; });
       check(box === 32, `контур не по обложке: ${box}`);
+      // Контур идёт вровень с полосой: и пока её тянут (песня ещё не перемотана), и после отпускания, без скачка.
+      const at = () => pg.evaluate(() => [+document.querySelector('#scape-ring').style.getPropertyValue('--p'), +document.querySelector('#n-progress').style.getPropertyValue('--p')]);
+      const r = await pg.evaluate(() => { const b = document.querySelector('#n-progress').getBoundingClientRect(); return { x: b.left, w: b.width, y: b.top + b.height / 2 }; });
+      await pg.keyboard.press('Space'); await sleep(300);
+      for (const to of [0.8, 0.25]) {
+        await pg.evaluate(() => { window.__ring = []; const e = document.querySelector('#scape-ring'); window.__ro = new MutationObserver(() => window.__ring.push(+e.style.getPropertyValue('--p'))); window.__ro.observe(e, { attributes: true, attributeFilter: ['style'] }); });
+        await pg.mouse.move(r.x + r.w * 0.5, r.y); await pg.mouse.down(); await pg.mouse.move(r.x + r.w * to, r.y);
+        await pg.waitForFunction((v) => Math.abs(+document.querySelector('#scape-ring').style.getPropertyValue('--p') - v) < 0.01, to, { timeout: 8000 });
+        const steps = await pg.evaluate(() => { window.__ro.disconnect(); return new Set(window.__ring).size; });
+        check(steps >= 4, `контур прыгнул за полосой: шагов ${steps}`);
+        await pg.mouse.up(); await sleep(700);
+        const [a, b] = await at();
+        check(Math.abs(a - b) < 0.02, `контур разошёлся с полосой: ${a} и ${b}`);
+      }
+      await pg.keyboard.press('Space');
     }
     // Пауза: фон замирает, а перемотка на паузе всё равно двигает его.
     await pg.keyboard.press('Space');

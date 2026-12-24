@@ -184,7 +184,7 @@ export function scapeFrame(dt, open = nowShown()) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   N.cssT += dt;
   if (N.cssT > 0.09) { N.cssT = 0; paint(open, to); }
-  if (open && N.ring) follow();
+  if (open && N.ring) { follow(); runRing(dt); }
 }
 
 // ---------- Что меняется в самом интерфейсе ----------
@@ -210,7 +210,6 @@ function paint(open, at) {
   const beat = (N.bass * N.play).toFixed(2);
   setV($(open ? '#n-play' : '#c-play'), '--b', beat);
   if (N.id === 'sunset') { skyAt(at).forEach((c, i) => setV(document.body, '--sky-' + 'zmhs'[i], c)); document.body.classList.toggle('scape-night', at > 0.8); }
-  if (N.ring) setV(N.ring, '--p', at.toFixed(4));
 }
 
 // ---------- Halo: контур вокруг обложки заполняется вместе с песней ----------
@@ -219,12 +218,20 @@ function placeRing() {
   const cover = $('#now-cover');
   if (settings.style !== 'halo' || !scapeOn() || N.dead || !nowShown() || !cover) { if (N.ring) { N.ring.remove(); N.ring = null; } return; }
   if (!N.ring) {
-    N.ring = document.createElement('div');
+    N.ring = document.createElement('div'); N.ringAt = N.ringSet = undefined;
     N.ring.id = 'scape-ring'; N.ring.setAttribute('aria-hidden', 'true');
     N.ring.innerHTML = '<svg><rect class="base"/><rect class="run" pathLength="1000"/><rect class="tip" pathLength="1000"/></svg>';
   }
   if (N.ring.parentNode !== cover.parentNode) { cover.before(N.ring); N.ringKey = ''; }
-  follow(); setV(N.ring, '--p', songAt().toFixed(4));
+  follow(); runRing(0);
+}
+/** Контур идёт вровень с полосой перемотки: и пока играет, и пока её тянут мышью. Скачок он проходит плавно. */
+function runRing(dt) {
+  const bar = $('#n-progress'), to = bar && bar.classList.contains('drag') ? parseFloat(bar.style.getPropertyValue('--p')) || 0 : songAt();
+  N.ringAt = N.ringAt === undefined ? to : N.ringAt + (to - N.ringAt) * (1 - Math.exp(-dt * 14));
+  if (Math.abs(to - N.ringAt) < 0.0003) N.ringAt = to;
+  // Меньше трети точки глазу не видно, а перерисовка свечения стоит кадра.
+  if (N.ringSet === undefined || Math.abs(N.ringAt - N.ringSet) >= 0.0002) { N.ringSet = N.ringAt; setV(N.ring, '--p', N.ringAt.toFixed(5)); }
 }
 /** Контур повторяет место, размер и наклон обложки. */
 function follow() {
@@ -250,6 +257,8 @@ export function initScapes() {
     wakeUp(1.2);
   }, { passive: true });
   addEventListener('resize', () => wakeUp());
+  // На паузе фон спит, а контур Halo должен ехать за полосой, которую тянут.
+  for (const n of ['pointerdown', 'pointermove']) $('#n-progress').addEventListener(n, () => { if (N.ring && $('#n-progress').classList.contains('drag')) wakeUp(1); }, { passive: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeUp(); });
   // Музыка пошла или на паузе перемотали: спящий фон надо разбудить.
   setInterval(() => { if (!N.raf && !document.hidden && scapeOn() && (engine.playing || kinoNow() !== N.kino || Math.abs(songAt() - N.seen) > 0.002)) wakeUp(); }, 400);
