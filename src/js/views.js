@@ -19,6 +19,9 @@ import { renderConnect } from './connect.js';
 import { renderCatalog } from './catalog.js';
 import { hearingCard } from './hearing.js';
 import { renderDiscover } from './discover.js';
+import { capsuleHides } from './capsule.js';
+import { renderKnow } from './know.js';
+import { renderHome3d } from './world3d.js';
 
 // ================= Навигация =================
 
@@ -64,7 +67,7 @@ export function render(scroll = 0) {
   const v = S.view;
   const libEmpty = !S.tracks.length;
   c.classList.toggle('wall-on', v.name === 'wall' && !libEmpty);
-  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow', 'video', 'yandex', 'connect', 'catalog'].includes(v.name)) {
+  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow', 'video', 'yandex', 'connect', 'catalog', 'home3d', 'know'].includes(v.name)) {
     c.innerHTML = S.scanning
       ? emptyHtml('refresh', 'Сканирую музыку…', 'Это первое сканирование, дальше будет быстрее.')
       : emptyHtml('folder', 'Добавь папку с музыкой', 'Glow найдёт треки, обложки и теги во всех вложенных папках.',
@@ -87,6 +90,8 @@ export const VIEWS = {
   connect(c) { renderConnect(c); },
   catalog(c) { renderCatalog(c); },
   wall(c) { renderWall(c); },
+  home3d(c) { renderHome3d(c); },
+  know(c, id) { renderKnow(c, id); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);
     c.innerHTML = viewHead({
@@ -107,7 +112,7 @@ export const VIEWS = {
     const a = S.albumByKey.get(key);
     if (!a) return VIEWS.albums(c);
     const metaText = `<a class="pb-artist" data-go="artist" data-key="${esc(a.artist)}">${esc(a.artist)}</a>${a.year ? ' · ' + esc(a.year) : ''} · ${listMeta(a.tracks)}`;
-    c.innerHTML = viewHead({ title: a.name, metaText, cover: a.cover }) + '<div id="tl"></div>';
+    c.innerHTML = viewHead({ title: a.name, metaText, cover: a.cover, extra: `<button class="btn" data-cmd="vinyl" data-key="${esc(key)}" title="Альбом целиком, без перемоток и пропусков, со сменой сторон">${I.album}Как пластинку</button>` }) + '<div id="tl"></div>';
     mountList($('#tl'), a.tracks, { numbers: 'track' });
   },
 
@@ -168,7 +173,7 @@ export const VIEWS = {
   },
 
   favorites(c) {
-    const list = [...favs].reverse().map((p) => S.byPath.get(p) || stub(p));
+    const away = capsuleHides(), list = [...favs].reverse().filter((p) => !away.has(p)).map((p) => S.byPath.get(p) || stub(p));
     c.innerHTML = viewHead({ title: 'Избранное', metaText: listMeta(list), noCover: true }) + '<div id="tl"></div>';
     if (!list.length) $('#tl').innerHTML = emptyHtml('heart', 'Пока пусто', 'Нажми на сердечко у трека, и он появится здесь.');
     else mountList($('#tl'), list);
@@ -247,7 +252,7 @@ export const VIEWS = {
   playlist(c, id) {
     const pl = meta.playlists.find((p) => p.id === id);
     if (!pl) return VIEWS.tracks(c);
-    const list = pl.tracks.map((p) => S.byPath.get(p) || stub(p));
+    const away = capsuleHides(), list = pl.tracks.filter((p) => !away.has(p)).map((p) => S.byPath.get(p) || stub(p));
     const missing = list.filter((t) => t.missing).length;
     c.innerHTML = viewHead({
       title: pl.name, metaText: listMeta(list) + (missing ? ` · <span style="color:#ff8a8a">не найдено: ${missing}</span>` : ''), noCover: true,

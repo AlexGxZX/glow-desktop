@@ -1534,6 +1534,8 @@ pub struct AudioParams {
     /// Кроссфид: 0 — выкл, 1…3 — сила.
     crossfeed: Option<u8>,
     night: Option<bool>,
+    /// Динамик старого телевизора: сцена VHS (2.0). Только музыка, видео Glow не трогает.
+    tv: Option<bool>,
     /// Умный кроссфейд к подготовленному треку: [начало, длина] в секундах, [] — по таймеру.
     xf_plan: Option<Vec<f64>>,
     /// Громкость ReplayGain текущего трека (множитель).
@@ -1580,6 +1582,9 @@ pub fn audio_set(p: AudioParams) {
     }
     if let Some(v) = p.night {
         m.dsp.set_night(v);
+    }
+    if let Some(v) = p.tv {
+        m.dsp.set_tv(v);
     }
     if let Some(v) = p.xf_plan {
         m.xf_plan = match v.as_slice() {
@@ -1668,6 +1673,29 @@ pub async fn audio_wave(app: AppHandle, path: String) -> Result<wave::Wave, Stri
     tauri::async_runtime::spawn_blocking(move || wave::get(&dir, &path))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Моно-копия трека для 3D-дома (2.0): i16, частота `rate`. По ней сцена двигает стрелки, свет и рисунок дорожек.
+#[tauri::command]
+pub async fn audio_pcm(path: String, rate: u32) -> Result<tauri::ipc::Response, String> {
+    if crate::yandex::is_ym(&path) || crate::video::is_video_str(&path) {
+        return Err("Этот трек играет из сети".into());
+    }
+    let rate = rate.clamp(3000, 24000);
+    tauri::async_runtime::spawn_blocking(move || pcm_bytes(&path, rate))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+/// Не больше 200 МБ: многочасовая запись не должна съесть память.
+fn pcm_bytes(path: &str, rate: u32) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    pcm_mono(path, 0.0, rate, |x, _| {
+        out.extend(x.iter().flat_map(|v| ((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()));
+        out.len() < 200_000_000
+    })?;
+    Ok(out)
 }
 
 /// Карта трека (1.39): доли, части, дропы, почерк — из кэша или послушать в фоне.
@@ -1868,5 +1896,17 @@ mod karaoke_tests {
         }
         stems::tests::set(Some(false), 1.0, 1.0);
         TRIM.store(false, Ordering::Relaxed);
+    }
+
+    /// 3D-дому (2.0) нужен весь трек целиком: 16 бит, одна дорожка, длина без потерь.
+    #[test]
+    fn pcm_bytes_whole_track() {
+        let p = std::env::temp_dir().join(format!("glow-pcm-{}.wav", std::process::id()));
+        wav(&p, 44_100, 2.0);
+        let b = pcm_bytes(p.to_str().unwrap(), 11_025).unwrap();
+        let _ = std::fs::remove_file(&p);
+        let secs = b.len() as f32 / 2.0 / 11_025.0;
+        assert!((secs - 2.0).abs() < 0.1, "{secs}");
+        assert!(b.chunks_exact(2).any(|c| i16::from_le_bytes([c[0], c[1]]).abs() > 1000));
     }
 }

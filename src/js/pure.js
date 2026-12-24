@@ -935,6 +935,8 @@ export const FIND_WORDS = {
   reveal: 'проводник explorer',
   update: 'версия update',
   tour: 'помощь help tour',
+  w3d: 'комната сцена проигрыватель машина концерт 3д room turntable scene lite',
+  caps: 'сюрприз спрятать трек time capsule',
   pic: 'фото картинка обои палитра тема photo image wallpaper theme style from picture',
   fine: 'простые тонкие расширенные настройки simple advanced settings',
   mode: 'слабый компьютер память эффекты графика performance memory effects mode',
@@ -1295,3 +1297,30 @@ export function rareDay(d) {
   if (Math.abs(fullMoonIn(d)) < 0.75 && (h >= 17 || h < 8)) return 'moon';
   return '';
 }
+
+// ================= 2.0: пластинка, капсула, 3D-дом =================
+
+const SIDE = 26 * 60; // больше на сторону обычной пластинки не помещается
+/** Разложить альбом по сторонам: число сторон чётное, стороны примерно равны, порядок не меняется. */
+export function sidesOf(tracks) {
+  const d = tracks.map((t) => t.duration || 210), total = d.reduce((a, b) => a + b, 0);
+  if (tracks.length < 2) return [tracks.slice()];
+  const n = Math.min(tracks.length, 2 * Math.max(1, Math.ceil(total / (2 * SIDE))));
+  const out = [];
+  let i = 0, left = total;
+  for (let s = 0; s < n; s++) {
+    const want = left / (n - s), side = [];
+    let len = 0;
+    // Последней стороне — всё, что осталось; остальным хотя бы по треку, и столько же оставить дальше.
+    while (i < tracks.length && (s === n - 1 || (tracks.length - i > n - s - 1 && (!side.length || len + d[i] / 2 <= want)))) { len += d[i]; side.push(tracks[i++]); }
+    left -= len;
+    out.push(side);
+  }
+  return out.filter((x) => x.length);
+}
+
+/** Капсулы, чей срок вышел, самые давние первыми. */
+export const readyCapsules = (all, now = Date.now()) => all.filter((c) => !c.done && c.open <= now).sort((a, b) => a.open - b.open);
+
+/** Ровные 60 кадров — полная версия, меньше — Lite. 57: у экрана на 60 Гц счётчик всегда чуть ниже. */
+export const adviseLite = (r) => !!r && !(r.fps >= 57 && r.low >= 45);

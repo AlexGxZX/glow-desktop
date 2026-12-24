@@ -4,6 +4,7 @@ import { I } from './icons.js';
 import { addToQueue, loadLyrics, next, playNext, playTracks, renderQueue, setRating, toggleFav, updateNowPlaying } from './player.js';
 import { row } from './settings.js';
 import { addToPlaylist, newPlaylist } from './sidebar.js';
+import { sealDialog } from './capsule.js';
 import { S, curTrack, favs, isFav, meta, saveMeta, saveSettings, setLibrary, settings, track } from './state.js';
 import { coverHtml, refreshTheme, starsHtml } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast, tracksWord } from './util.js';
@@ -73,6 +74,7 @@ export function trackMenu(e, t, ctx = {}) {
     ${settings.ymOn && ymSignedIn() ? `<button class="mi" data-m="ym-find">${I.ymwave}Найти в Яндекс Музыке</button>` : ''}`}
     ${t.ym ? '' : `<button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>${t.missing ? '' : `${motionMenu(t)}<button class="mi" data-m="kar-prep">${I.mic}Подготовить для караоке</button>`}`}
     <button class="mi" data-m="lyrics">${I.lyrics}Текст песни…</button>
+    ${t.ym || t.missing || !S.byPath.has(t.path) || S.external.has(t.path) ? '' : `<button class="mi" data-m="capsule">${I.timer}В капсулу времени…</button>`}
     ${t.missing ? '' : `<button class="mi" data-m="card">${I.postcard}Карточка для сторис…</button>`}
     ${clipFor(t) ? `<button class="mi" data-m="clip">${I.clip}Смотреть клип</button>` : ''}
     ${t.ym ? '' : `<button class="mi" data-m="info">${I.info}Информация о файле</button>
@@ -95,6 +97,7 @@ export function trackMenu(e, t, ctx = {}) {
     else if (cmd === 'artist') go('artist', t.artist || UNKNOWN_ARTIST);
     else if (cmd === 'lyrics') lyricsEditor(t);
     else if (cmd === 'card') openCard(t);
+    else if (cmd === 'capsule') sealDialog(t);
     else if (cmd === 'kar-prep') prepareKaraoke([t]);
     else if (cmd.startsWith('mo-')) motionCmd(cmd, t);
     else if (cmd === 'tags') tagEditor([t]);
@@ -294,7 +297,7 @@ export function tagEditor(tracks, album = false) {
       } catch (e) { failed++; lastErr = String(e); }
     }
     m.close();
-    setLibrary(S.tracks);
+    setLibrary(S.full || S.tracks);
     render($('#content').scrollTop);
     updateNowPlaying();
     refreshTheme();

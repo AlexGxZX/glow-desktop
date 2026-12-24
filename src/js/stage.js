@@ -1,6 +1,7 @@
 // Glow для ПК — stage.js (1.37): свет, краска, стекло и анимированная обложка переезжают вместе —
 // между окном, экраном плеера и мини-плеером.
 
+import { placeExp } from './expstage.js';
 import { refreshArt } from './art.js';
 import { glassScan, initGlass } from './glass.js';
 import { initInk, place as placeInk } from './ink.js';
@@ -8,6 +9,7 @@ import { initLux, placeLux } from './lux.js';
 import { initMotion, syncMotion } from './motion.js';
 
 export function placeStage() {
+  placeExp();
   refreshArt();
   glassScan();
   placeInk();

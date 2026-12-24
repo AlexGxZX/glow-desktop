@@ -97,7 +97,8 @@ function runs(parts) {
 test('у каждой строки интерфейса есть перевод', () => {
   const skip = new Set(['en.js', 'i18n.js', 'pure.js']);
   const missing = new Set();
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js') && !skip.has(x))) {
+  const files = [...fs.readdirSync(dir), ...fs.readdirSync(new URL('exp/', dir)).map((x) => `exp/${x}`)];
+  for (const f of files.filter((x) => x.endsWith('.js') && !skip.has(x))) {
     const src = fs.readFileSync(new URL(f, dir), 'utf8');
     for (const parts of literals(src)) for (const r of runs(parts)) if (!(r in EN) && !/^[а-яё]$/.test(r)) missing.add(`${f}: ${r}`);
   }

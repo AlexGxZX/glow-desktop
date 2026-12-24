@@ -6,6 +6,7 @@ import { CoreEngine } from './core.js';
 import { migrateEq } from './peq.js';
 import { Visuals } from './visuals.js';
 import { Ambient } from './ambient.js';
+import { capsuleHides } from './capsule.js';
 import { rememberKnown } from './features.js';
 import { bpmOf, keyOf } from './bpmkey.js';
 import { camelot } from './pure.js';
@@ -60,6 +61,10 @@ export const DEFAULTS = {
   alive: true, tapSound: 'off', splash: true, genreOn: false, genreMap: {}, genreNow: '', genreHome: '', rareSeen: '',
   // До какой громкости выравнивать треки (LUFS): −18 — как считает ReplayGain, −14 — как в стриминге.
   rgTarget: '-18',
+  // 2.0: экспериментальные стили — сцена во весь экран плеера; телевизор VHS: свои видео, что на экране (0 — обложка, 1 — видео), звуки.
+  expScene: true, tvVideos: [], tvMode: 0, tvSound: true,
+  // 3D-дом (2.0): версия (auto | full | lite), итог проверки скорости, открывали ли.
+  w3dVer: 'auto', w3dBench: null, w3dSeen: false,
   // bands — полосы параметрического эквалайзера (1.23), hp — профиль наушников AutoEQ; gains — старые 10 полос (для переноса).
   eq: { enabled: true, gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, balance: 0, limiter: true, preset: 'flat', hp: null },
   customPresets: [],
@@ -84,7 +89,7 @@ migrateEq(settings);
 if (!settings.seekLook) settings.seekLook = settings.waveSeek === false ? 'line' : 'wave';
 
 export const meta = Object.assign(
-  { favorites: [], ratings: {}, plays: {}, last: {}, history: [], playlists: [], lyrics: {}, lrcFiles: {}, listenSec: 0, folderCovers: {}, known: {}, rgCalc: {}, smartLists: [] },
+  { favorites: [], ratings: {}, plays: {}, last: {}, history: [], playlists: [], lyrics: {}, lrcFiles: {}, listenSec: 0, folderCovers: {}, known: {}, rgCalc: {}, smartLists: [], capsules: [], tried: {} },
   LS.get('meta', {}),
 );
 export const favs = new Set(meta.favorites);
@@ -154,6 +159,10 @@ export const stub = (p) => ({ path: p, title: baseName(p), artist: tl('Файл 
 // ================= Медиатека =================
 
 export function setLibrary(tracks) {
+  // 2.0: треки в капсулах времени прячутся; полный список остаётся в S.full.
+  S.full = tracks;
+  const away = capsuleHides();
+  if (away.size) tracks = tracks.filter((t) => !away.has(t.path));
   S.tracks = tracks;
   S.byPath = new Map(tracks.map((t) => [t.path, t]));
   for (const [p, t] of S.external) if (!S.byPath.has(p)) S.byPath.set(p, t);

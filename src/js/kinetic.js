@@ -56,6 +56,7 @@ export const STYLE_CHAR = {
   softdark: 'lamp', studio: 'type', paper: 'ink', amethyst: 'crystal', teal: 'bubble', graphite: 'led', midnight: 'moon',
   burgundy: 'velvet', forest: 'leaf', obsidian: 'eclipse', copper: 'ember', youcustom: 'pill',
   xp: 'lcd', aero: 'gloss', term: 'crt', mag70: 'groove', anime: 'subs', gazette: 'press',
+  notebook: 'ink', graffiti: 'burst', kintsugi: 'gold', vhs: 'crt',
 };
 export function charOf(id) {
   const st = STYLES[id] || {};

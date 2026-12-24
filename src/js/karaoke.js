@@ -261,10 +261,8 @@ function onClick(e) {
 export function karaokeGroup() {
   setTimeout(status, 0);
   return `<div class="set-group"><div class="heading">Караоке</div><div class="set-card">
-      ${row('Модель для отделения голоса', '<span id="kar-model">Kim Mel-Band RoFormer</span>', '<button class="btn" data-cmd="kar-model" id="kar-model-b" style="display:none"></button>')}
       ${row('Чем считать', '<span id="kar-gpu">Видеокарта справляется в разы быстрее. Подходит любая с DirectX 12</span>', `<button class="btn" data-cmd="kar-gpu" id="kar-gpu-b" style="display:none">Попробовать снова</button>${sel('karCompute', { auto: 'Видеокарта', cpu: 'Процессор' })}`)}
       ${row('Готовые голоса', '<span id="kar-cache">Отделённый голос хранится на диске, чтобы не считать второй раз</span>', `${sel('karCacheGb', { 2: 'до 2 ГБ', 5: 'до 5 ГБ', 10: 'до 10 ГБ', 30: 'до 30 ГБ', 100: 'до 100 ГБ' })}<button class="btn" data-cmd="kar-clear">${I.trash}Очистить</button>`)}
-      <div class="folder-row muted caption">Kim Mel-Band RoFormer — модель Kimberley Jensen, лицензия MIT. Считает ONNX Runtime от Microsoft</div>
     </div></div>`;
 }
 

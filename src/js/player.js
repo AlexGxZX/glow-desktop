@@ -30,6 +30,7 @@ import { $, LANG, UNKNOWN_ARTIST, bigPic, clamp, esc, fmt, invoke, shuffleArr, t
 import { fadeHide, glideTo, show } from './glide.js';
 import { drawQueue } from './queuelist.js';
 import { toastUndo } from './undo.js';
+import { vinylBlocks, vinylDraw, vinylEnded, vinylNext, vinylOn, vinylQueue, vinylStarted, vinylWaits } from './vinyl.js';
 
 // ================= Воспроизведение =================
 
@@ -69,6 +70,7 @@ export function unshuffleQueue() {
 }
 
 export function toggleShuffle() {
+  if (vinylBlocks()) return;
   S.shuffle = !S.shuffle;
   if (S.queue.length) { if (S.shuffle) shuffleQueue(); else unshuffleQueue(); }
   afterQueueChange();
@@ -77,6 +79,7 @@ export function toggleShuffle() {
 }
 
 export function cycleRepeat() {
+  if (vinylBlocks()) return;
   S.repeat = { off: 'all', all: 'one', one: 'off' }[S.repeat];
   engine.setLoop(S.repeat === 'one');
   afterQueueChange();
@@ -88,6 +91,7 @@ export function startCurrent(autoplay, startAt = 0) {
   const t = curTrack();
   if (!t) return;
   if (t.missing) { toast(`Файл не найден: ${t.title}`); return; }
+  vinylStarted();
   engine.setLoop(S.repeat === 'one');
   engine.load(t, { autoplay, startAt });
   onTrackChanged();
@@ -95,6 +99,7 @@ export function startCurrent(autoplay, startAt = 0) {
 }
 
 export function nextIndex() {
+  if (vinylOn()) return vinylNext();
   if (S.qi + 1 < S.queue.length) return S.qi + 1;
   if (S.repeat === 'all' && S.queue.length) return 0;
   return -1;
@@ -107,6 +112,7 @@ export function prepareNext() {
 }
 
 export function afterQueueChange() {
+  vinylQueue();
   S.onPush && S.onPush();
   maybeExtend();
   prepareNext();
@@ -151,7 +157,7 @@ export function onTrackChanged() {
 }
 
 export function next() {
-  if (!S.queue.length) return;
+  if (!S.queue.length || vinylBlocks()) return;
   maybeExtend();
   const i = nextIndex();
   if (i < 0) { engine.stop(); updateButtons(); return; }
@@ -160,7 +166,7 @@ export function next() {
 }
 
 export function prev() {
-  if (!S.queue.length) return;
+  if (!S.queue.length || vinylBlocks()) return;
   if (engine.time > 3) { engine.seek(0); return; }
   if (S.qi > 0) S.qi--;
   else if (S.repeat === 'all') S.qi = S.queue.length - 1;
@@ -169,6 +175,7 @@ export function prev() {
 }
 
 export function togglePlay() {
+  if (vinylWaits()) return;
   if (videoOpen()) { videoMedia('play'); return; } // «Только звук»: кнопка в панели — видео
   if (!engine.track) {
     if (S.queue.length) startCurrent(true);
@@ -181,6 +188,7 @@ export function togglePlay() {
 
 /** «Продолжать похожими»: когда очередь кончается, добавляем треки того же исполнителя, жанра и любимые. */
 export function maybeExtend() {
+  if (vinylOn()) return;
   // «Моя волна» подгружает свои треки; другие списки Яндекса не дополняются файлами с диска.
   if (ymExtend() || isYmPath(S.queue[S.qi])) return;
   if (!settings.autoContinue || S.repeat !== 'off' || !S.queue.length || S.qi < S.queue.length - 1 || S.tracks.length < 2) return;
@@ -311,12 +319,13 @@ engine.addEventListener('advanced', (e) => {
   if (i < 0) { S.queue.splice(S.qi + 1, 0, p); i = S.qi + 1; }
   S.qi = i;
   onTrackChanged();
+  vinylDraw();
   gameNotify('track');
   checkSleepEndOfTrack();
 });
 
 engine.addEventListener('ended', () => {
-  if (checkSleepEndOfTrack(true)) return;
+  if (checkSleepEndOfTrack(true) || vinylEnded()) return;
   next();
 });
 

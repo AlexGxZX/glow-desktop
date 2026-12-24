@@ -207,6 +207,40 @@ export const STYLES = {
     preview: 'linear-gradient(#1b1916 0 3px, transparent 3px 6px, #1b1916 6px 7px, transparent 7px), #efeadd',
   },
 
+  // ---- Экспериментальные (2.0). Оформление — exp.css, рисунки материалов — img/ ----
+  notebook: {
+    name: 'Школьная тетрадь', sub: 'Парта, клетка и шариковая ручка', light: true, own: true,
+    bg: '#efeadd', text: '#1f3691', muted: '#5b678f',
+    surface: 'rgba(31,54,145,0.05)', strong: '#f4efe2', line: 'rgba(31,54,145,0.24)',
+    accent: '#b8202f', second: '#2f6a4d', btn: '#1f3691', onBtn: '#f7f3e8',
+    glow: 0, radius: 5, cover: 2, particle: 'dot',
+    preview: 'linear-gradient(90deg, #1f5a3f 0 30%, transparent 30%), linear-gradient(90deg, transparent 38%, #d0425488 38% 39%, transparent 39%), repeating-linear-gradient(#7088c866 0 1px, transparent 1px 11px), repeating-linear-gradient(90deg, #7088c866 0 1px, transparent 1px 11px), #efeadd',
+  },
+  graffiti: {
+    name: 'Граффити', sub: 'Кирпич, баллоны и трафареты', own: true,
+    bg: '#1f1d20', text: '#f6f2e8', muted: '#b7b0ab',
+    surface: 'rgba(246,242,232,0.06)', strong: '#29262b', line: 'rgba(246,242,232,0.16)',
+    accent: '#ffb020', second: '#1fa9c4', btn: '#ffb020', onBtn: '#17131a',
+    glow: 0, radius: 2, cover: 0, particle: 'dot',
+    preview: 'radial-gradient(circle at 70% 45%, #ffb020 0 16px, transparent 17px), linear-gradient(90deg, #7d3f2e 0 30%, transparent 30%), #1f1d20',
+  },
+  kintsugi: {
+    name: 'Кинцуги', sub: 'Чёрный лак, глазурь и золото', own: true,
+    bg: '#140d0b', text: '#f4e8d3', muted: '#b9a48a',
+    surface: 'rgba(255,226,170,0.06)', strong: '#21140f', line: 'rgba(226,172,73,0.24)',
+    accent: '#e8b04a', second: '#8a5a20', btn: '#e8b04a', onBtn: '#281404',
+    glow: 0, radius: 10, cover: 9, particle: 'dot',
+    preview: 'linear-gradient(118deg, transparent 47%, #f0b545 47.5% 50%, transparent 50.5%), linear-gradient(28deg, transparent 57%, #f0b545 57.5% 59.5%, transparent 60%), linear-gradient(90deg, #5f3f2b 0 26%, transparent 26%), #140d0b',
+  },
+  vhs: {
+    name: 'VHS', sub: 'Кинескоп, кассеты и видеомагнитофон', own: true,
+    bg: '#0b1130', text: '#f3f7ff', muted: '#a3b0d8',
+    surface: 'rgba(190,210,255,0.07)', strong: '#141b42', line: 'rgba(190,210,255,0.18)',
+    accent: '#ffe640', second: '#35d6ff', btn: '#ffe640', onBtn: '#10163a',
+    glow: 0, radius: 3, cover: 2, particle: 'square',
+    preview: 'repeating-linear-gradient(#0004 0 1px, transparent 1px 3px), linear-gradient(#ffe640 0 0) 60% 62% / 38% 12% no-repeat, linear-gradient(#f3f7ff 0 0) 48% 40% / 22% 8% no-repeat, linear-gradient(90deg, #2a2a2e 0 24%, transparent 24%), #16259a',
+  },
+
   // ---- Material You (MD3): тёмные темы, палитра строится по тональным уровням ----
   amethyst: { ...md3Style('Amethyst', 'Material You · кристаллы', '#17131d', '#d0bcff', '#493b60'), motif: 'crystals', particle: 'crystal' },
   teal: { ...md3Style('Deep Teal', 'Material You · глубина', '#101a1a', '#80d5c8', '#294442'), motif: 'bubbles', particle: 'bubble' },
@@ -261,6 +295,10 @@ export const LOOKS = {
   mag70: { layout: 'magazine', cover: 'arch', lib: 'cards', rows: 'lines', play: 'circle', bar: 'flat', font: 'oi', weight: 400, track: 0 },
   anime: { layout: 'cinema', cover: 'soft', lib: 'poster', rows: 'soft', play: 'squircle', font: 'dela', weight: 400, track: 0 },
   gazette: { layout: 'magazine', cover: 'soft', lib: 'grid', rows: 'lines', play: 'square', bar: 'flat', font: 'playfair', weight: 900, track: -0.01 },
+  notebook: { layout: 'split', cover: 'soft', lib: 'cards', rows: 'lines', play: 'circle', bar: 'full', font: 'badscript', weight: 400, track: 0 },
+  graffiti: { layout: 'split', cover: 'soft', lib: 'cards', rows: 'lines', play: 'circle', bar: 'full', font: 'dela', weight: 400, track: 0 },
+  kintsugi: { layout: 'split', cover: 'soft', lib: 'cards', rows: 'lines', play: 'circle', bar: 'full', font: 'cormorant', weight: 600, track: 0 },
+  vhs: { layout: 'split', cover: 'soft', lib: 'cards', rows: 'lines', play: 'square', bar: 'full', font: 'handjet', weight: 700, track: 0 },
   youcustom: { layout: 'split', cover: 'squircle', lib: 'grid', rows: 'pills', play: 'fab', font: 'rounded', weight: 500 },
 };
 
@@ -289,9 +327,11 @@ export const FONT_STACKS = {
   playfair: '"Glow Playfair", serif',
   bungee: '"Glow Bungee", sans-serif',
   caveat: '"Glow Caveat", cursive',
+  badscript: '"Glow Bad Script", "Segoe Script", cursive',
   tahoma: 'Tahoma, Verdana, "Segoe UI", sans-serif',
   oi: '"Glow Oi", "Cooper Black", serif',
   dela: '"Glow Dela", "Arial Black", sans-serif',
+  handjet: '"Glow Handjet", "Cascadia Mono", monospace',
 };
 
 /** Сдвиг оттенка цвета на deg градусов (для переливов Aurora и туманностей). */

@@ -24,9 +24,10 @@ export async function addFolder() {
 
 /** Нашлось ровно то, что уже показано: те же файлы с теми же тегами. */
 export function sameLibrary(tracks) {
-  if (tracks === S.tracks) return true;
-  if (tracks.length !== S.tracks.length) return false;
-  const had = new Map(S.tracks.map((t) => [t.path, t]));
+  const now = S.full || S.tracks;
+  if (tracks === now) return true;
+  if (tracks.length !== now.length) return false;
+  const had = new Map(now.map((t) => [t.path, t]));
   for (const t of tracks) {
     const o = had.get(t.path);
     if (!o) return false;
@@ -42,7 +43,7 @@ export function sameLibrary(tracks) {
 }
 
 // Этим разделам состав медиатеки не важен: их не перерисовываем (там может быть недописанный текст).
-const ALONE = ['lab', 'flow', 'video', 'yandex', 'connect', 'catalog'];
+const ALONE = ['lab', 'flow', 'video', 'yandex', 'connect', 'catalog', 'home3d', 'know'];
 /** Раздел после сканирования: место прокрутки и обложки остаются, меняется только то, что изменилось. */
 export function redraw() {
   if (ALONE.includes(S.view.name)) return;

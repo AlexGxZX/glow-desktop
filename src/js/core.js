@@ -48,6 +48,7 @@ export class CoreEngine extends EventTarget {
     this.mono = false;
     this.crossfeed = 0; // 0 — выкл, 1…3 — сила
     this.night = false;
+    this.tv = false; // звук как из динамика телевизора (2.0)
     this.smartXf = true; // умный кроссфейд (1.22)
     this.wantWave = false; // считать волну трека (полоса перемотки, умный кроссфейд)
     this._waves = new Map(); // путь → обещание волны
@@ -180,7 +181,7 @@ export class CoreEngine extends EventTarget {
     this._cmd('audio_set', { p: {
       volume: this.muted ? 0 : this.volume * this.volume, muted: this.muted, crossfade: this._crossfade, looping: this.loop,
       eq: p.eq || [], preamp: p.preampDb || 0, balance: p.balance || 0, limiter: p.limiter !== false,
-      trim_silence: this.trimSilence, mono: this.mono, crossfeed: this.crossfeed, night: this.night,
+      trim_silence: this.trimSilence, mono: this.mono, crossfeed: this.crossfeed, night: this.night, tv: this.tv,
     } }).catch(() => {});
   }
 
@@ -333,7 +334,9 @@ export class CoreEngine extends EventTarget {
 
   toggle() { this.playing ? this.pause() : this.play(); }
 
+  /** lock — режим винила (2.0): перемотки нет. */
   seek(sec) {
+    if (this.lock && this.lock()) return;
     if (!this.rust) { this.web.seek(sec); return; }
     const d = this.duration;
     if (!d) return;
@@ -411,6 +414,8 @@ export class CoreEngine extends EventTarget {
 
   setMono(on) { this.mono = !!on; this._set({ mono: this.mono }); }
   setCrossfeed(level) { this.crossfeed = Math.max(0, Math.min(3, level | 0)); this._set({ crossfeed: this.crossfeed }); }
+  /** Динамик старого телевизора: сцена VHS (2.0). */
+  setTv(on) { if (this.tv === !!on) return; this.tv = !!on; this._set({ tv: this.tv }); }
   setNight(on) { this.night = !!on; this._set({ night: this.night }); }
   setSmartCrossfade(on) { this.smartXf = !!on; this._plan(); }
   setWantWave(on) { this.wantWave = !!on; if (on && this.track) this._needWave(this.track); }

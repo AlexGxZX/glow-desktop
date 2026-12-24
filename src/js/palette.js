@@ -1,7 +1,9 @@
 // Glow для ПК — palette.js (1.38): быстрый поиск Ctrl+K.
 // Одна строка находит треки, альбомы, исполнителей, разделы, настройки и действия.
 
+import { capsulesDialog } from './capsule.js';
 import { I } from './icons.js';
+import { openWorld } from './world3d.js';
 import { t as tl } from './i18n.js';
 import { STYLES } from './theme.js';
 import { openModal, topModal } from './dialogs.js';
@@ -65,6 +67,8 @@ function actions() {
     ...Object.entries(MODES).map(([k, m]) => [`m-${k}`, 'smart', `${tl('Режим Glow')}: ${tl(m[0])}`, () => setGlowMode(k)]),
     ['pic', 'palette', 'Стиль из картинки', () => openPicture()],
     ['tour', 'info', 'Тур по Glow', startTour],
+    ['w3d', 'scene', 'Войти в 3D-дом', () => openWorld()],
+    ['caps', 'timer', 'Капсулы времени', capsulesDialog],
   ].map(([id, icon, title, run]) => ({ id: `a:${id}`, g: 'a', icon, title: tl(title), extra: `${FIND_WORDS[id] || (id.startsWith('m-') ? FIND_WORDS.mode : '')} ${title}`, run }));
 }
 

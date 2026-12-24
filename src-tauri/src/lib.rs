@@ -47,6 +47,7 @@ mod thumbs;
 mod video;
 mod weather;
 mod web;
+mod world3d;
 mod yandex;
 
 const AUDIO_EXT: &[&str] = &[
@@ -1792,6 +1793,10 @@ pub fn run() {
             audio::audio_vis,
             audio::audio_loudness,
             audio::audio_wave,
+            audio::audio_pcm,
+            world3d::world3d_open,
+            world3d::world3d_close,
+            world3d::world3d_full,
             audio::audio_map,
             audio::audio_prints,
             yandex::ym_status,

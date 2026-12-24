@@ -11,6 +11,8 @@ import { addFolder, scan, watchFolders } from './library.js';
 import { setMini } from './main.js';
 import { toggleTranslate } from './player.js';
 import { addToQueue, clearQueue, closeNow, cycleRepeat, loadLyrics, makeSlider, onWheelStep, stepVolume, moveInQueue, next, openNow, playNext, playTracks, prev, removeFromQueue, renderNowRight, setRating, setSleep, setVolume, startCurrent, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
+import { capsulesDialog } from './capsule.js';
+import { startVinyl } from './vinyl.js';
 import { afterSetting, importStyle, useStyle, range, sel, setAppIcon, userStyleMenu } from './settings.js';
 import { applyProfile, exportProfile, importProfile, removeProfile, saveCurrent } from './vprofiles.js';
 import { addToPlaylist, bindSidebar, newPlaylist, pinToSidebar, renderPlaylists, saveSidebar, setNavMode, startNavEdit, toggleNav, toggleShortNav } from './sidebar.js';
@@ -33,6 +35,7 @@ import { openClip, videoKey } from './video.js';
 import { bindMiniSkins, miniMenu } from './miniskins.js';
 import { startTour } from './tips.js';
 import { setOrigin } from './morph.js';
+import { toggleScene } from './expstage.js';
 import { initKino, kinoFs, kinoOn, toggleKino } from './kinetic.js';
 import { pickCity } from './weather.js';
 import { closeKaraoke, karaokeCmd, karaokeOn, karaokeOpen, prepareKaraoke, setKaraoke } from './karaoke.js';
@@ -236,6 +239,7 @@ export function bindUi() {
 
   // Экран воспроизведения
   $('#now-close').onclick = closeNow;
+  $('#now-scene').onclick = toggleScene;
   $('#now-lyrics').onclick = () => { settings.nowSide = settings.nowSide === 'lyrics' ? 'queue' : 'lyrics'; saveSettings(); renderNowRight(); };
   $('#now-more').onclick = (e) => { const t = curTrack(); if (t) trackMenu(e, t); };
   $('#now-cover').addEventListener('contextmenu', (e) => { const t = curTrack(); if (t) trackMenu(e, t); });
@@ -358,6 +362,8 @@ export async function onContentClick(e) {
     switch (cmd) {
       case 'play-all': playTracks(S.viewList, 0); break;
       case 'shuffle-all': if (S.viewList.length) playTracks(S.viewList, Math.floor(Math.random() * S.viewList.length), { shuffle: true }); break;
+      case 'vinyl': { const a = S.albumByKey.get(key); if (a) startVinyl(a); break; }
+      case 'capsules': capsulesDialog(); break;
       case 'play-album': { const a = S.albumByKey.get(key); if (a) playTracks(a.tracks, 0); break; }
       case 'smart-edit': smartEditor(key); break;
       case 'discover-more': discoverMore(); break;
@@ -375,6 +381,7 @@ export async function onContentClick(e) {
       }
       case 'relink': relinkDialog(true); break;
       case 'update-check': checkUpdates(true); break;
+      case 'tv-clear': settings.tvVideos = []; settings.tvMode = 0; afterSetting('tvVideos'); break;
       case 'hk-set': {
         cmdEl.textContent = tl('Нажми сочетание…');
         cmdEl.classList.add('rec');

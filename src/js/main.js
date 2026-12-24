@@ -40,6 +40,10 @@ import { initStart, markFresh } from './start.js';
 import { initAlive } from './alive.js';
 import { endSplash, startSplash } from './splash.js';
 import { initRare } from './rare.js';
+import { initCapsules } from './capsule.js';
+import { initExtra } from './extra.js';
+import { initKnow } from './know.js';
+import { initWorld3d } from './world3d.js';
 import { glideTo, initGlide } from './glide.js';
 
 // Перевод интерфейса включается до первой отрисовки.
@@ -230,6 +234,10 @@ export async function init() {
   initStage();
   initHoliday();
   initRare();
+  initWorld3d();
+  initExtra();
+  initCapsules();
+  initKnow();
   initStart();
   startTimeStyle();
   if (settings.scanOnStart && settings.folders.length) scan();

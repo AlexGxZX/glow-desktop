@@ -23,6 +23,7 @@ As an additional permission under section 7 of the GNU GPL version 3, the copyri
 | [DirectML](https://www.nuget.org/packages/Microsoft.AI.DirectML) | караоке на видеокарте | закрытая лицензия Microsoft, распространение с программами разрешено |
 | [Mel-Band RoFormer](https://huggingface.co/KimberleyJSN/melbandroformer), Kimberley Jensen | отделение голоса | MIT |
 | [AutoEq](https://github.com/jaakkopasanen/AutoEq), Jaakko Pasanen | профили наушников | MIT, [текст](../src/data/AUTOEQ-LICENSE.txt) |
+| [three.js](https://github.com/mrdoob/three.js) и [meshoptimizer](https://github.com/zeux/meshoptimizer), внутри `src/3d` | 3D-дом | MIT |
 | Шрифты интерфейса | стили | SIL OFL 1.1, [текст](../src/fonts/OFL.txt) |
 
 Остальные библиотеки Rust перечислены в `src-tauri/Cargo.lock`, у каждой своя свободная лицензия.

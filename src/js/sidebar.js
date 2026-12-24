@@ -23,6 +23,7 @@ export const BUILTIN_NAV = {
   tracks: ['tracks', null, 'Треки', 'music'],
   albums: ['albums', null, 'Альбомы', 'album'],
   wall: ['wall', null, 'Стена обложек', 'wall'],
+  home3d: ['home3d', null, '3D-дом', 'scene'],
   artists: ['artists', null, 'Исполнители', 'artist'],
   genres: ['genres', null, 'Жанры', 'genre'],
   folders: ['folders', null, 'Папки', 'folder'],
@@ -37,6 +38,7 @@ export const BUILTIN_NAV = {
   lab: ['lab', null, 'Design Lab', 'palette'],
   flow: ['flow', null, 'Glow Flow', 'flow'],
   catalog: ['catalog', null, 'Каталог', 'store'],
+  know: ['know', null, 'Что умеет Glow', 'compass'],
   discover: ['discover', null, 'Открытия', 'compass'],
   'smart:recent': ['smart', 'recent', 'Недавно добавленные', 'smart'],
   'smart:most': ['smart', 'most', 'Часто слушаю', 'smart'],
@@ -50,8 +52,8 @@ export function defaultSidebar(mode = 'full') {
   return {
     mode,
     groups: [
-      g('lib', 'Медиатека', ['tracks', 'albums', 'wall', 'artists', 'genres', 'folders', 'video', 'yandex', 'sync', 'connect']),
-      g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped', 'lab', 'flow', 'catalog']),
+      g('lib', 'Медиатека', ['tracks', 'albums', 'wall', 'home3d', 'artists', 'genres', 'folders', 'video', 'yandex', 'sync', 'connect']),
+      g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped', 'lab', 'flow', 'catalog', 'know']),
       g('smart', 'Подборки', ['discover', 'smart:recent', 'smart:most', 'smart:rated', 'smart:forgotten']),
       { id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] },
     ],
@@ -89,7 +91,7 @@ export function normalizeSidebar(sb) {
   // Новые встроенные пункты: «Итоги года» — в «Моё», остальные — в первую группу.
   for (const id of Object.keys(BUILTIN_NAV)) {
     if (seen.has(id)) continue;
-    const target = (['wrapped', 'lab', 'flow', 'catalog'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
+    const target = (['wrapped', 'lab', 'flow', 'catalog', 'know'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
     // 1.36: «Стена обложек» встаёт сразу после «Альбомов», где бы они ни были.
     const al = id === 'wall' && sb.groups.find((g) => g.items.some((it) => it.id === 'albums'));
     if (al) { al.items.splice(al.items.findIndex((it) => it.id === 'albums') + 1, 0, sb.more ? { id, hidden: true } : { id }); continue; }

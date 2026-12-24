@@ -2,6 +2,7 @@
 // Внутри вкладки — кнопки-блоки, каждый раскрывается на месте; «Раскрыть все» показывает всё сразу.
 // Сами строки живут в settings.js, здесь только то, какая группа где лежит и что сейчас видно.
 
+import { hasScene } from './expstage.js';
 import { glideInto } from './glide.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
@@ -10,6 +11,7 @@ import { STYLES } from './theme.js';
 import { $, esc, toast } from './util.js';
 import { go } from './views.js';
 import { WEATHER } from './weather.js';
+import { world3dNow } from './world3d.js';
 
 const COLOR_FROM = { cover: 'Из обложки', custom: 'Свой', mix: 'Смешать' };
 const styleNow = () => (STYLES[settings.style] ? STYLES[settings.style].name : '');
@@ -22,10 +24,12 @@ const styleNow = () => (STYLES[settings.style] ? STYLES[settings.style].name : '
 export const SET_TABS = [
   { id: 'look', name: 'Вид', icon: 'palette', top: ['Режим Glow', 'Язык'], pages: [
     { id: 'style', name: 'Стиль', icon: 'palette', text: 'Готовые, свои и из картинки', groups: ['Мои стили', 'Стиль', 'Material You'], now: styleNow, big: true },
+    { id: 'exp', name: 'Экспериментальные', icon: 'scene', text: 'Тетрадь, граффити, VHS, кинцуги', groups: ['Экспериментальные'], now: () => (hasScene() ? styleNow() : ''), big: true },
     { id: 'color', name: 'Цвет', icon: 'drop', text: 'Акцент, палитра и контраст', groups: ['Цвет'], now: () => (STYLES[settings.style]?.md3 ? '' : COLOR_FROM[settings.accentMode]) },
     { id: 'light', name: 'Свет и стекло', icon: 'sun', text: 'Единый свет, преломление, живая краска', groups: ['Свет и материал', 'Стекло'] },
     { id: 'anim', name: 'Анимации', icon: 'ymwave', text: 'Свечение, прокрутка, кнопки, заставка', groups: ['Свечение и анимации', 'Живой интерфейс'], now: () => (settings.animations === false ? 'Выключены' : '') },
-    { id: 'now', name: 'Экран плеера', icon: 'expand', text: 'Сцена, фон и качество графики', groups: ['Экран воспроизведения'] },
+    { id: 'now', name: 'Экран плеера', icon: 'expand', text: 'Сцена, фон, полоса трека, качество графики', groups: ['Экран воспроизведения'] },
+    { id: 'lists', name: 'Списки треков', icon: 'queue', text: 'Почерк, темп и тональность в строках', groups: ['Списки треков'] },
     { id: 'cover', name: 'Обложка', icon: 'album', text: 'Движение, объём, частицы, видео', groups: ['Обложка'] },
     { id: 'words', name: 'Текст песни', icon: 'lyrics', text: 'Караоке по словам, перевод, настроение', groups: ['Текст песни'] },
     { id: 'beat', name: 'Реакция на музыку', icon: 'stats', text: 'Режиссёр, частицы, удары баса', groups: ['Glow понимает музыку', 'Частицы и удары'] },
@@ -39,20 +43,25 @@ export const SET_TABS = [
     { id: 'out', name: 'Вывод звука', icon: 'speaker', text: 'Устройства, ядро, эксклюзивный режим', groups: ['Вывод звука'] },
     { id: 'trans', name: 'Переходы между треками', icon: 'shuffle', text: 'Без пауз, кроссфейд, диджей', groups: ['Переходы между треками'] },
     { id: 'queue', name: 'Что играет дальше', icon: 'queue', text: 'Умный микс, похожие, продолжение', groups: ['Что играет дальше'] },
-    { id: 'scan', name: 'Анализ музыки', icon: 'stats', text: 'Волна, почерк, темп и тональность', groups: ['Анализ музыки'] },
-    { id: 'karaoke', name: 'Караоке', icon: 'mic', text: 'Модель, видеокарта, готовые голоса', groups: ['Караоке'] },
+    { id: 'scan', name: 'Анализ музыки', icon: 'stats', text: 'Разбор медиатеки в фоне, темп и тональность', groups: ['Анализ музыки'] },
+    { id: 'karaoke', name: 'Караоке', icon: 'mic', text: 'Чем считать, готовые голоса', groups: ['Караоке'] },
     { id: 'ears', name: 'Защита слуха', icon: 'headphones', text: 'Недельная доза громкости', groups: ['Защита слуха'] },
   ] },
   { id: 'library', name: 'Медиатека', icon: 'folder', pages: [
-    { id: 'folders', name: 'Папки с музыкой', icon: 'folder', text: 'Где искать треки и тексты', groups: ['Медиатека'], now: () => (settings.folders.length ? String(settings.folders.length) : '') },
-    { id: 'tidy', name: 'Порядок в медиатеке', icon: 'check', text: 'Дубликаты, пропавшие треки, импорт', groups: ['Порядок в медиатеке'] },
+    { id: 'folders', name: 'Папки с музыкой', icon: 'folder', text: 'Где искать треки', groups: ['Медиатека'], now: () => (settings.folders.length ? String(settings.folders.length) : '') },
+    { id: 'tidy', name: 'Порядок в медиатеке', icon: 'check', text: 'Капсулы времени, дубликаты, импорт', groups: ['Порядок в медиатеке'] },
     { id: 'nav', name: 'Боковое меню', icon: 'sidebar', text: 'Вид, порядок и свои группы', groups: ['Боковое меню'] },
   ] },
   { id: 'online', name: 'Онлайн', icon: 'globe', top: ['Интернет'], pages: [
-    { id: 'texts', name: 'Тексты и обложки', icon: 'lyrics', text: 'Где Glow ищет то, чего нет в файле', groups: ['Тексты и обложки'] },
+    { id: 'texts', name: 'Тексты и обложки', icon: 'lyrics', text: 'Папка с .lrc и поиск того, чего нет в файле', groups: ['Тексты и обложки'] },
     { id: 'yandex', name: 'Яндекс Музыка', icon: 'ymwave', text: '«Моя волна», лайки и плейлисты', groups: ['Яндекс Музыка'], now: () => (settings.ymOn ? 'Включена' : '') },
     { id: 'scrob', name: 'Скробблинг и Discord', icon: 'users', text: 'Last.fm, ListenBrainz, статус', groups: ['Скробблинг', 'Discord'] },
     { id: 'proxy', name: 'Прокси', icon: 'globe', text: 'Если сервисы не открываются', groups: ['Прокси'] },
+  ] },
+  { id: 'extra', name: 'Доп. контент', icon: 'box', pages: [
+    { id: 'w3d', name: '3D-дом', icon: 'scene', text: 'Полная версия или Lite, проверка скорости', groups: ['3D-дом'], now: world3dNow, big: true },
+    { id: 'karmodel', name: 'Модель караоке', icon: 'mic', text: 'Отделяет голос от музыки', groups: ['Модель караоке'], big: true },
+    { id: 'asr', name: 'Модели автосубтитров', icon: 'speech', text: 'Распознают речь в видео без интернета', groups: ['Модели автосубтитров'], big: true },
   ] },
   { id: 'system', name: 'Система', icon: 'settings', pages: [
     { id: 'keys', name: 'Горячие клавиши', icon: 'keyboard', text: 'Все сочетания в окне Glow', groups: ['Горячие клавиши'], big: true },
@@ -80,13 +89,13 @@ export const placeName = (tab, page) => [tabById(tab), pageById(tab, page)].filt
 
 // 1.40: простой вид. Группа → true (вся) или подписи строк, которые остаются. Остальное — в «Тонких», и находится поиском.
 const SIMPLE = {
-  'Режим Glow': true, Язык: true, Стиль: true, Цвет: ['Откуда брать цвет', 'Палитра из обложки', 'Светлая или тёмная'],
+  'Режим Glow': true, Язык: true, Стиль: true, Экспериментальные: true, Цвет: ['Откуда брать цвет', 'Палитра из обложки', 'Светлая или тёмная'],
   'Свечение и анимации': ['Сила свечения', 'Анимации'], 'Погода и сезон': ['Что за окном', 'Город'],
   Звук: ['Эквалайзер, усиление, баланс', 'Ночной режим'], 'Вывод звука': ['Устройство вывода'], 'Переходы между треками': ['Плавный переход между треками'],
   'Что играет дальше': ['Продолжать похожими', 'Продолжать с места'],
   Медиатека: ['Папки с музыкой', 'Следить за папками'], 'Порядок в медиатеке': ['Плейлисты из других плееров'], 'Боковое меню': true,
   Интернет: ['Без интернета'], 'Тексты и обложки': ['Тексты песен из интернета'], 'Яндекс Музыка': true, Скробблинг: ['Last.fm', 'ListenBrainz'], Discord: ['Статус «Слушает» в Discord'],
-  Подсказки: ['Знакомить с функциями', 'Тур по Glow'], 'Трей и панель задач': ['Закрывать в трей'], 'Горячие клавиши': true, 'Обмен с Android': true,
+  Подсказки: ['Знакомить с функциями', 'Тур по Glow'], 'Трей и панель задач': ['Закрывать в трей'], 'Горячие клавиши': true, 'Обмен с Android': true, '3D-дом': true, 'Модель караоке': true, 'Модели автосубтитров': true,
   'Данные и резервные копии': ['Резервная копия'], 'О программе': true,
 };
 export const isSimple = () => settings.setMode === 'simple';

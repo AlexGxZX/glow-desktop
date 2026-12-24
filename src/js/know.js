@@ -1,0 +1,120 @@
+// Glow для ПК — know.js (2.0): «Что умеет Glow». Карточки возможностей: что это, как читать,
+// живой пример и «Попробовать». Отметка «Ещё не пробовали» гаснет сама. Всё хранится только на этом ПК.
+
+import { t as tl } from './i18n.js';
+import { I } from './icons.js';
+import { karaokeOn, openKaraoke } from './karaoke.js';
+import { kinoOn, toggleKino } from './kinetic.js';
+import { openNow } from './player.js';
+import { togglePalette } from './palette.js';
+import { printPath } from './pure.js';
+import { showSetting } from './setpages.js';
+import { mapNow, onMap, songTime } from './songmap.js';
+import { S, curTrack, engine, meta, saveMeta, settings } from './state.js';
+import { EXP_STYLES } from './expstage.js';
+import { viewHead } from './ui.js';
+import { $, $$, esc, picSrc, plural, toast } from './util.js';
+import { vinylOn } from './vinyl.js';
+import { go, render } from './views.js';
+import { openWorld } from './world3d.js';
+
+const song = (f) => () => { if (curTrack()) f(); else toast('Сначала включи песню'); };
+const album = () => { const t = curTrack(); if (t && t._album && S.albumByKey.has(t._album)) go('album', t._album); else go('albums'); };
+
+/** Пример, пока ничего не играет: придуманная песня с тихим вступлением и двумя припевами. */
+const DEMO = (() => {
+  const en = Array.from({ length: 400 }, (_, i) => { const x = i / 400, loud = (x > 0.28 && x < 0.44) || (x > 0.62 && x < 0.86); return Math.round((loud ? 215 : x < 0.08 || x > 0.94 ? 50 : 120) + 22 * Math.sin(i * 1.7) * Math.sin(i * 0.31)); });
+  const print = Array.from({ length: 600 }, (_, i) => { const e = en[Math.floor((i % 200) * 2)]; return Math.round(e * [0.95, 0.7, 0.5][Math.floor(i / 200)] * (0.75 + 0.25 * Math.sin(i * 0.9))); });
+  return { dur: 200, en, print, drops: [{ t: 56, p: 1 }, { t: 124, p: 1 }] };
+})();
+const now = () => mapNow() || DEMO;
+
+const printDemo = () => { const m = now(); return `<svg class="kn-print" viewBox="0 0 520 74" preserveAspectRatio="none" aria-hidden="true"><path class="off" d="${printPath(m.print, 520, 74)}"/><g class="kn-cut"><path d="${printPath(m.print, 520, 74)}"/></g></svg>`; };
+const directDemo = () => {
+  const m = now(), n = 64, w = m.en.length / n;
+  const bars = Array.from({ length: n }, (_, i) => { let v = 0; for (let k = Math.floor(i * w); k < (i + 1) * w; k++) v = Math.max(v, m.en[k] || 0); return `<i style="--h:${(0.12 + 0.88 * v / 255).toFixed(2)}"></i>`; }).join('');
+  return `<div class="kn-bars">${bars}${(m.drops || []).slice(0, 6).map((d) => `<b style="left:${(d.t / m.dur * 100).toFixed(1)}%"></b>`).join('')}<u></u></div>`;
+};
+
+/** [id, иконка, название, что это, как читать, пример, кнопка, что сделать, пробовали ли]. */
+const CARDS = [
+  ['world3d', 'scene', '3D-дом', 'Комната, где играет твоя музыка: альбомы стоят на полке, пластинку можно взять и поставить на диск. За дверью машина, концерт и мир альбома.',
+    'WASD — ходить, мышь — смотреть, E — взять или нажать, X — присесть, пробел — прыгнуть, Esc — меню.', () => '<div class="kn-pic" style="background-image:url(3d/img/room.webp)"><span class="kn-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>', 'Войти', () => openWorld(), () => settings.w3dSeen],
+  ['print', 'edit', 'Почерк трека', 'Линия, которую рисует сама песня. У каждой своя, как подпись.',
+    'Слева начало, справа конец. Широкие петли — бас, высота линии — середина, мелкая дрожь — тарелки. Где линия тонкая, там тихо.', printDemo, 'Поставить на полосу', () => showSetting('look', 'Полоса перемотки', 'now'), () => settings.seekLook === 'print'],
+  ['director', 'stats', 'Режиссёр', 'Glow знает, где у песни куплет, а где дроп, и ведёт свет: перед ударом всё гаснет, на ударе вспыхивает.',
+    'Столбики — громкость по ходу песни. Яркие отметки сверху — дропы, туда режиссёр ведёт свет. Черта — где песня сейчас.', directDemo, 'Открыть плеер', song(() => openNow()), () => S.nowOpen && settings.director !== false],
+  ['dj', 'shuffle', 'Диджей', 'Сводит соседние песни по долям: подгоняет темп и меняет басы местами на сильной доле. Внутри альбома не вмешивается.',
+    'Когда идёт сведение, внизу появляется табличка: сколько тактов оно длится и какой был и стал темп.', () => '<div class="kn-dj"><i></i><i></i><b></b></div>', 'Включить', () => showSetting('player', 'Диджей', 'trans'), () => settings.dj],
+  ['karaoke', 'mic', 'Караоке', 'Убирает голос из любой песни или оставляет только его. Нужна модель, она скачивается один раз.',
+    'Ползунок голоса: слева тишина, справа как в оригинале. Процент показывает, какая часть песни уже разобрана.', () => '<div class="kn-kar"><i></i><i></i></div>', 'Открыть', song(() => openKaraoke($('#b-karaoke'))), () => karaokeOn()],
+  ['kino', 'kino', 'Кинотекст', 'Слова песни во весь экран, у каждого стиля свой характер.', 'Включается клавишей T на экране плеера. Нужен синхронный текст.', () => '<div class="kn-kino"><span>каждое</span> <span>слово</span> <span>вовремя</span></div>', 'Показать', song(() => { if (!S.nowOpen) openNow(); toggleKino(true); }), () => kinoOn()],
+  ['vinyl', 'album', 'Режим винила', 'Альбом целиком: без перемоток и пропусков, а между сторонами пластинку надо перевернуть.',
+    'Табличка внизу показывает сторону и номер песни на ней. Крестик снимает пластинку.', () => '<div class="kn-disc"><i>A</i></div>', 'К альбому', album, () => vinylOn()],
+  ['capsule', 'timer', 'Капсула времени', 'Песня исчезает из Glow и возвращается сюрпризом через месяц, год или три. Можно оставить себе записку.',
+    'Правый клик по треку → «В капсулу времени». Файл не двигается, а открыть можно и раньше: Настройки → Медиатека.', () => '<div class="kn-cap"><span class="cap-orb"></span></div>', 'К трекам', () => go('tracks'), () => (meta.capsules || []).length > 0],
+  ['flow', 'flow', 'Glow Flow', 'Свои правила из кубиков: «если вечер, то тише», «если наушники, то другой эквалайзер». Работают на телефоне.',
+    'Слева событие, дальше условия, справа действие. Точка бежит по проводу в ту сторону, куда идёт сигнал.', () => '<div class="kn-flow"><i>Если</i><u></u><i>и</i><u></u><i>то</i></div>', 'Открыть', () => go('flow'), () => !!settings.flow],
+  ['lab', 'palette', 'Design Lab', 'Мастерская вида: собери свой экран плеера на ПК и тему для телефона.', 'Тяни детали мышью, справа их настройки. Готовое сохраняется файлом, им можно поделиться.', () => '<div class="kn-lab"><i></i><i></i><i></i><i></i></div>', 'Открыть', () => go('lab'), () => !!settings.playerLook || !!settings.labPhone || (settings.labPresets || []).length > 0],
+  ['palette', 'search', 'Одна строка на всё', 'Ctrl+K находит песни, настройки и действия. Можно писать своими словами и даже не в той раскладке.', 'Стрелки выбирают, Enter включает.', () => '<div class="kn-pal"><kbd>Ctrl</kbd><kbd>K</kbd><span>таймер 30</span></div>', 'Открыть', () => togglePalette(), () => false],
+  ['wall', 'wall', 'Стена обложек', 'Вся музыка одним полотном. Двойной щелчок включает альбом.', 'Тяни мышью, колесом приближай.', () => `<div class="kn-wall">${S.albums.filter((a) => a.cover).slice(0, 12).map((a) => `<i style="background-image:url('${esc(picSrc(a.cover, 128))}')"></i>`).join('') || '<i></i>'.repeat(12)}</div>`, 'Открыть', () => go('wall'), () => S.view.name === 'wall'],
+  ['exp', 'compass', 'Стили со сценой', 'Тетрадь, граффити, VHS и кинцуги: настоящие материалы вместо обычного экрана песни.', 'Переключить сцену и обычный вид можно кнопкой вверху экрана плеера.', () => `<div class="kn-pic" style="background-image:url(img/vh_room.webp)"></div>`, 'Выбрать', () => showSetting('look', 'Сцена во весь экран плеера', 'exp'), () => EXP_STYLES.includes(settings.style)],
+];
+// ================= Пробовали ли =================
+
+const tried = () => (meta.tried && typeof meta.tried === 'object' ? meta.tried : (meta.tried = {}));
+export function markTried(id) {
+  if (tried()[id]) return;
+  tried()[id] = 1;
+  saveMeta();
+  const c = document.querySelector(`.kn-card[data-know="${id}"]`);
+  if (c) c.classList.remove('fresh');
+  count();
+}
+const sweep = () => { for (const c of CARDS) if (!tried()[c[0]]) try { if (c[8]()) markTried(c[0]); } catch { /* раздел ещё не готов */ } };
+export const untried = () => CARDS.filter((c) => !tried()[c[0]]).map((c) => c[0]);
+
+// ================= Раздел =================
+
+let only = false, timer = 0;
+function count() { const e = $('#kn-only'); if (e) { const n = untried().length; e.textContent = n ? `${tl('Ещё не пробовали')}: ${n}` : tl('Всё уже попробовано'); e.classList.toggle('on', only && n > 0); e.disabled = !n; } }
+
+export function renderKnow(c, id) {
+  sweep();
+  c.innerHTML = viewHead({ title: 'Что умеет Glow', metaText: plural(CARDS.length, 'возможность', 'возможности', 'возможностей'), noCover: true, actions: false, extra: '<button class="chip" id="kn-only" data-noi18n></button>' })
+    + `<div class="kn-grid">${CARDS.map(([k, icon, name, what, how, demo, act]) => `<article class="kn-card${tried()[k] ? '' : ' fresh'}" data-know="${k}"><div class="kn-demo">${demo()}</div>
+      <div class="kn-body"><div class="kn-head">${I[icon]}<b>${name}</b><span class="kn-new">Ещё не пробовали</span></div><p>${what}</p><p class="kn-how"><b>Как читать.</b> ${how}</p><button class="btn" data-try="${k}">${act}</button></div></article>`).join('')}</div>`;
+  count(); filter();
+  clearInterval(timer);
+  timer = setInterval(tick, 250);
+  tick();
+  if (id) { const el = $(`.kn-card[data-know="${id}"]`, c); if (el) { el.classList.add('pick'); requestAnimationFrame(() => el.scrollIntoView({ block: 'center' })); } }
+}
+function filter() { const f = only && untried().length; for (const el of $$('.kn-card')) el.hidden = !!f && !el.classList.contains('fresh'); }
+function tick() {
+  const g = $('.kn-grid');
+  if (!g) { clearInterval(timer); return; }
+  if (S.nowOpen || document.hidden) return;
+  const m = mapNow(), x = m ? songTime() / (m.dur || engine.duration || 1) : (performance.now() / 2e4) % 1;
+  g.style.setProperty('--at', Math.max(0, Math.min(1, x)).toFixed(4));
+}
+
+/** Подпись настройки → карточка: из окошка «?» можно перейти к подробному рассказу. */
+export const KNOW_FOR = { 'Полоса перемотки': 'print', 'Почерк трека в списках': 'print', 'Режиссёр': 'director', 'Диджей': 'dj', 'Длина сведения': 'dj', 'Модель для отделения голоса': 'karaoke', 'Сцена во весь экран плеера': 'exp', 'Версия 3D-дома': 'world3d', 'Открыть 3D-дом': 'world3d', 'Капсулы времени': 'capsule' };
+
+export function initKnow() {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-try], #kn-only');
+    if (!b) return;
+    if (b.id === 'kn-only') { only = !only; count(); filter(); return; }
+    const c = CARDS.find((x) => x[0] === b.dataset.try);
+    if (!c) return;
+    if (c[0] === 'palette') markTried('palette');
+    c[7]();
+  });
+  // Ctrl+K нажали сами.
+  document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.code === 'KeyK') markTried('palette'); });
+  onMap(() => { for (const k of ['print', 'director']) { const el = $(`.kn-card[data-know="${k}"] .kn-demo`); if (el) el.innerHTML = CARDS.find((c) => c[0] === k)[5](); } });
+  for (const n of ['advanced', 'statechange']) engine.addEventListener(n, sweep);
+  setInterval(() => { if (!document.hidden) sweep(); }, 20000);
+}

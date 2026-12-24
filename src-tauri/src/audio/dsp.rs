@@ -326,6 +326,67 @@ impl Wall {
     }
 }
 
+/// Динамик старого телевизора (2.0, сцена VHS): моно, узкая полоса, лёгкий перегруз, плавание ленты.
+struct Tv {
+    on: bool,
+    /// Доля «телевизора» в звуке: 0…1, меняется за 60 мс, чтобы включение не щёлкало.
+    mix: f32,
+    rate: f64,
+    pre: [Biquad; 3],
+    post: [Biquad; 2],
+    line: Vec<f32>,
+    at: usize,
+    phase: f64,
+}
+
+impl Tv {
+    fn new(rate: f64) -> Self {
+        let mut t = Tv {
+            on: false,
+            mix: 0.0,
+            rate,
+            pre: [Biquad::default(); 3],
+            post: [Biquad::default(); 2],
+            line: vec![0.0; (rate * 0.02) as usize + 4],
+            at: 0,
+            phase: 0.0,
+        };
+        t.pre[0].set(4, 150.0, 0.0, 0.707, rate);
+        t.pre[1].set(1, 330.0, 4.0, 1.1, rate);
+        t.pre[2].set(1, 2300.0, 4.5, 1.0, rate);
+        t.post[0].set(3, 5600.0, 0.0, 0.707, rate);
+        t.post[1].set(3, 7200.0, 0.0, 0.707, rate);
+        t
+    }
+
+    fn active(&self) -> bool {
+        self.on || self.mix > 0.0
+    }
+
+    fn run(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let up = 1.0 / (0.06 * self.rate as f32);
+        self.mix = (self.mix + if self.on { up } else { -up }).clamp(0.0, 1.0);
+        // Лента чуть плавает: задержка 8 мс ± 0,7 мс дважды в три секунды.
+        let n = self.line.len();
+        self.line[self.at] = (l + r) * 0.5;
+        self.phase = (self.phase + 0.55 / self.rate).fract();
+        let back = (0.008 + 0.0007 * (2.0 * PI * self.phase).sin()) * self.rate;
+        let pos = (self.at as f64 - back).rem_euclid(n as f64);
+        let (i, q) = (pos as usize % n, pos.fract() as f32);
+        let mut x = (self.line[i] * (1.0 - q) + self.line[(i + 1) % n] * q) as f64;
+        self.at = (self.at + 1) % n;
+        for b in self.pre.iter_mut().filter(|b| b.on) {
+            x = b.run(0, x);
+        }
+        x = (x * 0.8).tanh() / 1.6f64.tanh();
+        for b in self.post.iter_mut().filter(|b| b.on) {
+            x = b.run(0, x);
+        }
+        let (x, m) = (x as f32, self.mix);
+        (l + (x - l) * m, r + (x - r) * m)
+    }
+}
+
 pub struct Dsp {
     rate: f64,
     bands: Vec<Biquad>,
@@ -339,6 +400,7 @@ pub struct Dsp {
     crossfeed: Crossfeed,
     crossfeed_level: u8,
     night: Night,
+    tv: Tv,
     env: f32,
     att: f32,
     rel: f32,
@@ -359,6 +421,7 @@ impl Dsp {
             crossfeed: Crossfeed::default(),
             crossfeed_level: 0,
             night: Night::new(),
+            tv: Tv::new(rate as f64),
             env: 0.0,
             att: 0.0,
             rel: 0.0,
@@ -374,6 +437,11 @@ impl Dsp {
         self.att = (-1.0 / (0.003 * r)).exp();
         self.rel = (-1.0 / (0.12 * r)).exp();
         self.night.set_rate(r);
+        self.tv = Tv {
+            on: self.tv.on,
+            mix: self.tv.mix,
+            ..Tv::new(self.rate)
+        };
         self.wall = Wall {
             mix: self.wall.mix,
             ..Wall::new(r)
@@ -436,6 +504,13 @@ impl Dsp {
             self.night.gain = 1.0;
         }
         self.night.on = on;
+    }
+
+    pub fn set_tv(&mut self, on: bool) {
+        if on && !self.tv.active() {
+            self.tv = Tv::new(self.rate);
+        }
+        self.tv.on = on;
     }
 
     pub fn night_on(&self) -> bool {
@@ -517,6 +592,9 @@ impl Dsp {
                 l = m;
                 r = m;
             }
+            if self.tv.active() {
+                (l, r) = self.tv.run(l, r);
+            }
             // Баланс как у StereoPannerNode: равная мощность.
             if bal != 0.0 {
                 if bal < 0.0 {
@@ -582,6 +660,48 @@ mod tests {
             out.extend(b.chunks(2).map(|x| x[0]));
         }
         out
+    }
+    /// Динамик телевизора: басов и верхов нет, каналы одинаковы, включение не щёлкает.
+    #[test]
+    fn tv_speaker() {
+        let level = |f: f64| {
+            let mut d = Dsp::new(R as u32);
+            d.set_tv(true);
+            let mut b: Vec<f32> = (0..R as usize)
+                .flat_map(|i| {
+                    let x = (2.0 * PI * f * i as f64 / R).sin() as f32 * 0.2;
+                    [x, x * 0.5]
+                })
+                .collect();
+            d.process(&mut b);
+            let tail = &b[b.len() / 2..];
+            assert!(tail.chunks(2).all(|c| (c[0] - c[1]).abs() < 1e-6));
+            (tail.iter().map(|x| x * x).sum::<f32>() / tail.len() as f32).sqrt()
+        };
+        let mid = level(1000.0);
+        assert!(level(50.0) < mid * 0.25);
+        assert!(level(12000.0) < mid * 0.2);
+        // Громкость близка к прежней: моно от (1 + 0,5) / 2 при амплитуде 0,2.
+        let was = 0.15 / 2f32.sqrt();
+        assert!((mid / was - 1.0).abs() < 0.35, "{mid} {was}");
+
+        let mut d = Dsp::new(R as u32);
+        let tone = |i: usize| (2.0 * PI * 300.0 * i as f64 / R).sin() as f32 * 0.3;
+        let (mut out, step) = (Vec::new(), 480);
+        for c in 0..100 {
+            if c == 30 || c == 60 {
+                d.set_tv(c == 30);
+            }
+            let mut b: Vec<f32> = (0..step).flat_map(|i| [tone(c * step + i); 2]).collect();
+            d.process(&mut b);
+            out.extend(b.chunks(2).map(|x| x[0]));
+        }
+        let jump = out
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max);
+        assert!(jump < 0.03, "{jump}");
+        assert!((out[out.len() - 1] - tone(out.len() - 1)).abs() < 1e-4);
     }
     /// Всё, что в последней секунде не относится к тонам `fs`, в процентах.
     fn dirt(out: &[f32], fs: &[f64]) -> f64 {

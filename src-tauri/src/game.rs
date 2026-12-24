@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 const OVERLAY: &str = "overlay";
 /// Те же флаги WebView2, что у главного окна в tauri.conf.json (`additionalBrowserArgs`):
 /// у окон с разными флагами WebView2 не создаётся. Окно за игрой не замедляется (1.25.1).
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-renderer-backgrounding --disable-background-timer-throttling";
+pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-renderer-backgrounding --disable-background-timer-throttling";
 const W: f64 = 380.0;
 const H: f64 = 104.0;
 /// Меню геймпада (1.25): плейлисты, избранное, недавние.

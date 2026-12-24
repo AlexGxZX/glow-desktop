@@ -4,7 +4,8 @@
   "description": "Права главного окна Glow",
   "windows": [
     "main",
-    "overlay"
+    "overlay",
+    "world3d"
   ],
   "permissions": [
     "core:default",

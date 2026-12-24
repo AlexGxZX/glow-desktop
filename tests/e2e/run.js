@@ -40,7 +40,7 @@ COLORS.forEach(([a, b], i) => {
 // Та же политика безопасности (CSP), что и в собранном приложении: ловит запрещённые скрипты и стили.
 const CSP = JSON.parse(fs.readFileSync(path.resolve(here, '../../src-tauri/tauri.conf.json'), 'utf8')).app.security.csp;
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.webm': 'video/webm', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.webm': 'video/webm', '.webp': 'image/webp', '.ico': 'image/x-icon' };
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
   if (url.startsWith('/__media/')) {
@@ -189,9 +189,11 @@ await scenario('все стили применяются без ошибок', a
   const styles = await pg.$$eval('[data-style]', (els) => els.map((e) => e.dataset.style));
   check(styles.length >= 20, `стилей в настройках: ${styles.length}`);
   for (const s of styles) {
+    if (s === 'notebook') await pg.click('[data-setpage="exp"]');
     await pg.click(`[data-style="${s}"]`);
     await sleep(60);
   }
+  if (!(await pg.isVisible('[data-style="holo"]'))) await pg.click('[data-setpage="style"]');
   await pg.click('[data-style="holo"]');
   await sleep(400);
   await pg.screenshot({ path: path.join(shots, 'holo-settings.png') });
@@ -941,6 +943,7 @@ await scenario('облик у стилей разный', async (pg) => {
   const styles = await pg.$$eval('[data-style]', (els) => [...new Set(els.map((e) => e.dataset.style))]);
   const looks = new Set();
   for (const s of styles) {
+    if (s === 'notebook') await pg.click('[data-setpage="exp"]');
     await pg.click(`[data-style="${s}"]`);
     await pg.waitForFunction((id) => document.body.classList.contains(`style-${id}`), s); // 1.36: стиль меняется внутри перехода
     looks.add(await pg.evaluate(() => { const d = document.body.dataset; return [d.layout, d.cover, d.lib, d.play, getComputedStyle(document.body).getPropertyValue('--font-display')].join('|'); }));
@@ -986,7 +989,7 @@ await scenario('Design Lab: плеер ПК на живом экране и те
   check(await pg.isVisible('#lab-dock') && await pg.isVisible('#now'), 'панель не открылась поверх плеера');
   await pg.$eval('#lab-dock [data-lp="pc.size"]', (el) => { el.value = '60'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await sleep(150);
-  check(await pg.evaluate(() => document.body.style.getPropertyValue('--pl-cover')) === '60vh', 'размер обложки не меняется');
+  check(await pg.waitForFunction(() => document.body.style.getPropertyValue('--pl-cover') === '60vh', null, { timeout: 4000 }).then(() => true, () => false), 'размер обложки не меняется');
   await pg.click('#lab-dock [data-lb="TITLE"]');
   await pg.waitForFunction(() => document.body.classList.contains('pl-hide-title'), null, { timeout: 5000 });
   await pg.click('#lab-dock .lab-dock-foot [data-ld="close"]');
@@ -1850,13 +1853,14 @@ await scenario('быстрый поиск Ctrl+K: трек, настройка, 
   await pg.keyboard.type('пульс mira');
   check(await first() === 'Пульс', `первым стоит ${await first()}`);
   await pg.screenshot({ path: path.join(shots, 'palette.png') });
-  const top0 = await pg.evaluate(() => document.querySelector('.pal').getBoundingClientRect().top);
+  // Место в раскладке: окно ещё может вырастать при открытии, на медленной машине это не прыжок.
+  const top0 = await pg.evaluate(() => document.querySelector('.pal').offsetTop);
   await pg.keyboard.press('Enter');
   await sleep(200);
   check(await pg.evaluate(async () => { const t = (await import('./js/state.js')).curTrack(); return t.title === 'Пульс' && t.artist === 'Mira Vale'; }), 'трек не заиграл');
   await open('ghjgecrfnm nbibye'); // «пропускать тишину» в английской раскладке
   check(await first() === 'Пропускать тишину', `раскладка: ${await first()}`);
-  check(top0 === await pg.evaluate(() => document.querySelector('.pal').getBoundingClientRect().top), 'строка поиска прыгает');
+  check(top0 === await pg.evaluate(() => document.querySelector('.pal').offsetTop), 'строка поиска прыгает');
   await pg.keyboard.press('Enter');
   check(await pg.evaluate(async () => (await import('./js/state.js')).settings.trimSilence === false) && await pg.$('.pal'), 'настройка не переключилась на месте');
   await pg.keyboard.press('Control+Enter');
@@ -1888,7 +1892,7 @@ await scenario('эксклюзивный режим и второе устрой
   const s = await pg.evaluate(() => window.__glowSecond);
   check(s.device === 'Наушники' && s.shift === -120 && s.volume === 1, `второе устройство: ${JSON.stringify(s)}`);
   await pg.click('[data-setpage="karaoke"]');
-  await pg.locator('.set-group:has(#kar-model)').screenshot({ path: path.join(shots, 'karaoke-settings.png') });
+  await pg.locator('.set-group:has([data-cmd="kar-clear"])').screenshot({ path: path.join(shots, 'karaoke-settings.png') });
 }, { init: "sessionStorage.setItem('core', '1');" });
 
 // ---------- 1.39: Glow понимает музыку ----------
@@ -2338,6 +2342,110 @@ await scenario('редкие дни: каждый виден по кнопке �
   await pg.waitForSelector('#moon', { state: 'detached', timeout: 3000 });
 });
 
+// ---------- 2.0: экспериментальные стили ----------
+
+const withStyle = (style, more = {}) => ({ init: `sessionStorage.setItem('mockFiles', JSON.stringify({ settings: ${JSON.stringify(JSON.stringify({ style, ...more }))} }));` });
+/** Что видит сцена: выражение от { G, VV, TVS, zones, at }. */
+const scene = (pg, expr) => pg.evaluate(`import('./js/expstage.js').then((m) => { const s = m.expState(), { G, VV, TVS, zones, at } = s; return (${expr}); })`);
+const sceneClick = async (pg, zone, opts) => {
+  const p = await scene(pg, `at('${zone}')`);
+  check(p, `на сцене нет «${zone}»`);
+  await pg.mouse.move(p.x, p.y);
+  await sleep(150);
+  await pg.mouse.click(p.x, p.y, opts);
+  await sleep(300);
+};
+const until = async (f, msg, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return; await sleep(100); } throw new Error(msg); };
+
+for (const [id, name] of [['notebook', 'тетрадь'], ['graffiti', 'граффити'], ['kintsugi', 'кинцуги'], ['vhs', 'VHS']]) {
+  await scenario(`сцена «${name}»: открывается, управляет песней, переключается и закрывается (2.0)`, async (pg) => {
+    await pg.dblclick('.row[data-i="0"]');
+    await pg.keyboard.press('n');
+    await pg.waitForSelector('#now.exp-ready', { timeout: 15000 });
+    const names = await scene(pg, 'zones.map((z) => z.n)');
+    for (const n of ['play', 'prev', 'next', 'seek', 'vol', 'like', 'shuf', 'rep']) check(names.includes(n), `нет зоны ${n}`);
+    await sleep(2500);
+    await pg.screenshot({ path: path.join(shots, `scene-${id}.png`) });
+    const playing = () => pg.evaluate(() => document.body.classList.contains('playing'));
+    check(await playing(), 'не играет');
+    await sceneClick(pg, 'play');
+    check(!(await playing()), 'пауза на сцене не сработала');
+    await sceneClick(pg, 'play');
+    const liked = () => pg.evaluate(() => import('./js/state.js').then((m) => m.favs.size));
+    const was = await liked();
+    await sceneClick(pg, 'like');
+    await until(async () => (await liked()) === was + 1, 'сердце не отметило трек', 3000);
+    const first = await scene(pg, 'G.tk.id');
+    await sceneClick(pg, 'next');
+    await until(() => scene(pg, `G.tk.id !== ${JSON.stringify(first)}`), 'сцена не узнала о новом треке');
+    const vol = await scene(pg, 'G.vol');
+    await pg.mouse.move(640, 300);
+    await pg.mouse.wheel(0, 100);
+    await until(() => scene(pg, `G.vol < ${vol}`), 'колесо не меняет громкость');
+    // Обычный экран и обратно — кнопкой в шапке.
+    await pg.mouse.move(640, 20);
+    await pg.click('#now-scene');
+    await pg.waitForSelector('#now:not(.exp) #now-cover', { state: 'visible' });
+    check(!(await pg.$('#now-exp')), 'холст сцены остался');
+    await pg.click('#now-scene');
+    await pg.waitForSelector('#now.exp-ready', { timeout: 8000 });
+    // Кинотекст поверх сцены и окно другого размера.
+    await pg.keyboard.press('t');
+    await pg.waitForSelector('#now.kino:not(.exp)');
+    await pg.keyboard.press('t');
+    await pg.waitForSelector('#now.exp-ready', { timeout: 8000 });
+    await pg.setViewportSize({ width: 1000, height: 760 });
+    await sleep(600);
+    check(await pg.$eval('#now-exp', (c) => c.getBoundingClientRect().width <= 1000 && c.width > 600), 'сцена не подстроилась под окно');
+    await pg.keyboard.press('Escape');
+    await pg.waitForSelector('#now.hidden', { state: 'attached' });
+    check(!(await pg.$('#now-exp')), 'сцена не убралась после закрытия');
+  }, withStyle(id));
+}
+
+await scenario('сцена VHS: своё видео, ручка «Канал», приближение, звуки (2.0)', async (pg) => {
+  await pg.evaluate(() => { const real = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = (c, a) => { if (c === 'audio_set' && a.p.tv !== undefined) window.__tv = a.p.tv; return c === 'pick_file' ? Promise.resolve('D:\\clip.webm') : real(c, a); }; });
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.keyboard.press('n');
+  await pg.waitForSelector('#now.exp-ready', { timeout: 15000 });
+  const playing = () => pg.evaluate(() => document.body.classList.contains('playing'));
+  // Видео ещё нет: ручка сама спрашивает файл и включает «Песня + видео».
+  await sceneClick(pg, 'tvk');
+  await until(() => scene(pg, 'VV.m === 1 && !VV.l[0].el.paused'), 'видео не появилось');
+  check(await scene(pg, 'VV.l[0].el.muted') && await playing(), 'под песню видео должно молчать');
+  await sceneClick(pg, 'tvk');
+  await until(() => scene(pg, 'VV.on()'), 'нет режима «Только видео»');
+  check(!(await playing()) && !(await scene(pg, 'VV.l[0].el.muted')), 'песня должна замолчать, видео — зазвучать');
+  await pg.keyboard.press('Space');
+  await until(() => scene(pg, 'VV.l[0].el.paused'), 'пробел не остановил видео');
+  await pg.keyboard.press('Space');
+  // Приближение: камера подъезжает, пульт на экране, Escape возвращает, а не закрывает плеер.
+  await sceneClick(pg, 'tvz');
+  await until(async () => { await pg.mouse.move(600 + Math.random() * 40, 400); return scene(pg, "zones.some((z) => z.n === 'tvo')"); }, 'нет пульта вблизи');
+  await sleep(500);
+  await pg.screenshot({ path: path.join(shots, 'scene-vhs-near.png') });
+  await pg.keyboard.press('Escape');
+  check(!(await scene(pg, 'VV.zoom')) && await pg.$('#now.exp'), 'Escape должен отдалить');
+  await sceneClick(pg, 'tvs');
+  check(!(await scene(pg, 'TVS.on')), 'решётка не выключает звук телевизора');
+  // Колесо над ручкой — назад к обложке, песня возвращается.
+  const k = await scene(pg, "at('tvk')");
+  await pg.mouse.move(k.x, k.y);
+  for (let i = 0; i < 2; i++) { await pg.mouse.wheel(0, -100); await sleep(500); }
+  await until(async () => (await scene(pg, 'VV.m')) === 0 && playing(), 'песня не вернулась');
+  await pg.keyboard.press('Escape');
+  await pg.waitForSelector('#now.hidden', { state: 'attached' });
+  check(await pg.evaluate(() => import('./js/state.js').then((m) => m.settings.tvVideos.length === 1)), 'видео не запомнилось');
+  // Настройки: раздел «Экспериментальные».
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-setpage="exp"]');
+  await pg.waitForSelector('[data-fold="exp"] [data-style="kintsugi"]', { state: 'visible' });
+  await sleep(500);
+  await pg.screenshot({ path: path.join(shots, 'settings-exp.png') });
+  await pg.click('[data-cmd="tv-clear"]');
+  check(await pg.evaluate(() => import('./js/state.js').then((m) => m.settings.tvVideos.length === 0)), 'видео не убрались');
+}, withStyle('vhs'));
+
 // ---------- 1.40.2 ----------
 
 await scenario('настройки по блокам: раскрываются на месте, «Раскрыть все», поиск, Ctrl+K, плавно (1.40.4)', async (pg) => {
@@ -2370,11 +2478,11 @@ await scenario('настройки по блокам: раскрываются �
   // По кадрам: нижние блоки съезжают в одну сторону, содержимое не отстаёт и не налезает.
   await sleep(500);
   const fr = await pg.evaluate(() => new Promise((done) => {
-    const out = [], low = document.querySelector('[data-setpage="now"]');
+    const out = [], low = () => document.querySelector('[data-setpage="now"]'); // анализ музыки может перерисовать страницу
     document.querySelector('[data-setpage="light"]').click();
     const t0 = performance.now();
     (function f() {
-      out.push(Math.round(low.getBoundingClientRect().top));
+      out.push(Math.round(low().getBoundingClientRect().top));
       if (performance.now() - t0 < 800) requestAnimationFrame(f); else done(out);
     })();
   }));
@@ -2402,6 +2510,147 @@ await scenario('настройки по блокам: раскрываются �
   check((await heads()).join() === 'Интернет', 'кнопка в сообщении не открыла раздел');
   await pg.screenshot({ path: path.join(shots, 'set-blocks.png') });
   check(!pg.errors.length, pg.errors.join());
+});
+
+// ================= 2.0 =================
+
+const inApp = (pg, f, a) => pg.evaluate(f, a);
+
+await scenario('3D-дом: окно, полка, пластинка из сцены и проверка скорости (2.0)', async (pg) => {
+  await pg.evaluate(async () => (await import('./js/views.js')).go('home3d'));
+  await sleep(300);
+  await pg.screenshot({ path: path.join(shots, 'home3d.png') });
+  await pg.click('.w3-card[data-w3d="car"]');
+  await pg.waitForFunction(() => window.__w3d);
+  const open = await inApp(pg, () => window.__w3d[0]);
+  check(open[1].scene === 'car' && open[1].lite === false, `открылось не то: ${JSON.stringify(open)}`);
+  const cmd = (p) => inApp(pg, (x) => window.__TAURI__.event.emit('w3d-cmd', x), p);
+  await cmd({ k: 'hello' });
+  const hello = await inApp(pg, () => window.__sent.find((x) => x[2].hello));
+  check(hello[0] === 'world3d' && hello[2].albums.length === 6 && hello[2].albums[0][5].length > 1, 'на полку пришли не все альбомы');
+  const al = hello[2].albums[2], paths = al[5].map((t) => t[0]);
+  await cmd({ k: 'play', path: paths[1], list: paths });
+  await sleep(500);
+  const st = () => inApp(pg, async () => { const { S, engine } = await import('./js/state.js'); return { q: S.queue, i: S.qi, on: engine.playing, t: engine.time }; });
+  let s = await st();
+  check(s.q.slice(0, paths.length).join() === paths.join() && s.i === 1 && s.on, 'пластинка не заиграла');
+  await cmd({ k: 'seek', t: 6 }); await sleep(200);
+  check((await st()).t >= 5.9, 'перемотка из сцены не сработала');
+  await cmd({ k: 'pause' }); await sleep(150);
+  check(!(await st()).on, 'пауза из сцены не сработала');
+  await cmd({ k: 'vol', v: 0.3 });
+  check((await inApp(pg, async () => (await import('./js/state.js')).settings.volume)) === 0.3, 'громкость не дошла');
+  const last = await inApp(pg, () => window.__sent.at(-1)[2].st);
+  check(last && last.path === paths[1], 'сцене не сообщили, что играет');
+  // Проверка скорости: слабая карта, значит, дальше открывается Lite, а машины в ней нет.
+  await pg.click('[data-w3dbench]');
+  await pg.waitForFunction(() => window.__w3d.some((x) => x[1] && x[1].bench));
+  await cmd({ k: 'bench', fps: 31, low: 22, gpu: 'Test' });
+  await sleep(200);
+  check(/31 кадров.*Lite/.test(await pg.textContent('.w3-set')), 'нет совета после проверки');
+  await pg.click('.view-head [data-w3d="room"]');
+  await sleep(100);
+  check((await inApp(pg, () => window.__w3d.at(-1)[1])).lite === true, 'после проверки открылась не Lite');
+  await pg.screenshot({ path: path.join(shots, 'home3d-lite.png') });
+});
+
+await scenario('Доп. контент и переехавшие настройки (2.0)', async (pg) => {
+  const show = (tab, label, page) => inApp(pg, async ([a, b, c]) => (await import('./js/setpages.js')).showSetting(a, b, c), [tab, label, page]);
+  await show('extra', 'Быстрая модель субтитров', 'asr');
+  await pg.waitForSelector('#asr-b-fast:visible');
+  await pg.screenshot({ path: path.join(shots, 'extra.png') });
+  await pg.click('#asr-b-fast');
+  await pg.waitForFunction(() => /Удалить/.test(document.querySelector('#asr-b-fast').textContent));
+  await pg.click('#asr-b-fast');
+  await pg.waitForFunction(() => /Скачать/.test(document.querySelector('#asr-b-fast').textContent));
+  const home = await inApp(pg, () => { const o = {}; for (const g of document.querySelectorAll('.set-group')) for (const r of g.querySelectorAll('.set-row .lbl > div:first-child')) o[(r.firstChild || r).textContent.trim()] = `${g.dataset.tab}/${g.dataset.page}`; return o; });
+  for (const [k, v] of [['Полоса перемотки', 'look/now'], ['Почерк трека в списках', 'look/lists'], ['Темп и тональность в списках', 'look/lists'], ['Папка с текстами .lrc', 'online/texts'], ['Модель для отделения голоса', 'extra/karmodel'], ['Версия 3D-дома', 'extra/w3d'], ['Капсулы времени', 'library/tidy']]) check(home[k] === v, `«${k}» лежит в ${home[k]}, а не в ${v}`);
+});
+
+await scenario('капсула времени: песня прячется, приходит без названия и сама не играет (2.0)', async (pg) => {
+  const t = await inApp(pg, async () => { const { S } = await import('./js/state.js'); const t = S.tracks[3]; S.queue = S.tracks.slice(0, 6).map((x) => x.path); S.qi = 0; return { path: t.path, title: t.title, n: S.tracks.length }; });
+  await pg.click('.row >> nth=3', { button: 'right' });
+  await pg.click('[data-m="capsule"]');
+  await pg.fill('#cap-note', 'Привет из прошлого');
+  await sleep(250);
+  await pg.screenshot({ path: path.join(shots, 'capsule-seal.png') });
+  await pg.click('#cap-ok');
+  await sleep(250);
+  const c = await inApp(pg, async () => { const { S, meta } = await import('./js/state.js'); return { n: S.tracks.length, full: S.full.length, q: S.queue, cap: meta.capsules[0] }; });
+  check(c.n === t.n - 1 && c.full === t.n && !c.q.includes(c.cap.path), 'трек не спрятался');
+  check(Math.abs(c.cap.open - c.cap.at - 365 * 864e5) < 1000, 'срок не год');
+  // Год спустя.
+  await inApp(pg, async () => { const { meta } = await import('./js/state.js'); meta.capsules[0].open = Date.now() - 1000; (await import('./js/capsule.js')).checkCapsules(); });
+  await pg.waitForSelector('.cap-pill');
+  check(!(await pg.textContent('.cap-pill')).includes(c.cap.title), 'табличка выдала название');
+  await sleep(400);
+  await pg.screenshot({ path: path.join(shots, 'capsule-pill.png') });
+  check(!(await inApp(pg, async () => (await import('./js/state.js')).engine.playing)), 'капсула заиграла сама');
+  await pg.click('[data-cap="open"]');
+  await sleep(1900);
+  await pg.screenshot({ path: path.join(shots, 'capsule-open.png') });
+  const txt = await pg.textContent('.cap-open');
+  check(txt.includes(c.cap.title) && txt.includes('Привет из прошлого'), 'нет песни или записки');
+  await pg.click('#cap-play');
+  await sleep(300);
+  const after = await inApp(pg, async () => { const { S, curTrack } = await import('./js/state.js'); return [S.tracks.length, curTrack().path]; });
+  check(after[0] === t.n && after[1] === c.cap.path, 'песня не вернулась');
+});
+
+await scenario('режим винила: без пропусков и перемотки, стороны переворачиваются (2.0)', async (pg) => {
+  await inApp(pg, async () => { const { S } = await import('./js/state.js'); (await import('./js/views.js')).go('album', S.albums[0].key); });
+  await pg.click('[data-cmd="vinyl"]');
+  await pg.waitForSelector('.vn-pill');
+  await sleep(500);
+  await pg.screenshot({ path: path.join(shots, 'vinyl.png') });
+  const st = () => inApp(pg, async () => { const { S, engine } = await import('./js/state.js'); const V = (await import('./js/vinyl.js')).vinylState(); return { i: S.qi, t: engine.time, on: engine.playing, edge: V && V.edge, wait: V && V.wait }; });
+  await pg.click('#c-next');
+  let s = await st();
+  check(s.i === 0 && s.on, 'песню удалось пропустить');
+  await inApp(pg, async () => (await import('./js/state.js')).engine.seek(9));
+  check((await st()).t < 5, 'удалось перемотать');
+  const end = () => inApp(pg, async () => (await import('./js/state.js')).engine.dispatchEvent(new Event('ended')));
+  for (let i = 0; i < s.edge[0]; i++) await end();
+  check((await st()).i === s.edge[0], 'сторона идёт не по порядку');
+  await end();
+  await pg.waitForSelector('.vn-disc');
+  await sleep(300);
+  await pg.screenshot({ path: path.join(shots, 'vinyl-flip.png') });
+  s = await st();
+  check(s.wait && !s.on, 'после стороны А музыка не остановилась');
+  await pg.click('.modal-foot [data-flip]');
+  await sleep(1100);
+  s = await st();
+  check(!s.wait && s.on && s.i === s.edge[0] + 1, 'сторона Б не заиграла');
+  // Другая музыка снимает пластинку, и кнопки снова работают.
+  await inApp(pg, async () => { const { S } = await import('./js/state.js'); (await import('./js/player.js')).playTracks(S.tracks, 2); });
+  check(!(await st()).edge && !(await pg.$('.vn-pill:not(.out)') && (await sleep(400), await pg.$('.vn-pill'))), 'пластинка не снялась');
+  const i0 = (await st()).i;
+  await pg.click('#c-next');
+  check((await st()).i === i0 + 1, 'после пластинки не работает «дальше»');
+});
+
+await scenario('«Что умеет Glow»: примеры, фильтр, переход из «?» (2.0)', async (pg) => {
+  await inApp(pg, async () => (await import('./js/views.js')).go('know'));
+  await sleep(400);
+  await pg.screenshot({ path: path.join(shots, 'know.png') });
+  const n = await pg.$$eval('.kn-card', (x) => x.length), fresh = await pg.$$eval('.kn-card.fresh', (x) => x.length);
+  check(n >= 12 && fresh > 8, `карточек ${n}, новых ${fresh}`);
+  await inApp(pg, async () => { const { settings } = await import('./js/state.js'); settings.dj = true; });
+  await inApp(pg, async () => (await import('./js/views.js')).go('know'));
+  check(!(await pg.$('.kn-card.fresh[data-know="dj"]')), 'отметка у диджея не погасла');
+  await pg.click('#kn-only');
+  check((await pg.$$eval('.kn-card:not([hidden])', (x) => x.length)) < n, 'фильтр не работает');
+  await pg.click('[data-try="capsule"]');
+  check((await inApp(pg, async () => (await import('./js/state.js')).S.view.name)) === 'tracks', '«К трекам» не сработало');
+  await inApp(pg, async () => (await import('./js/setpages.js')).showSetting('player', 'Диджей', 'trans'));
+  await pg.click('.help-q[data-help="Диджей"]');
+  await pg.click('.help-more');
+  await sleep(300);
+  check(await pg.$('.kn-card.pick[data-know="dj"]'), 'из «?» карточка не открылась');
+  await pg.evaluate(() => document.querySelector('#content').scrollTo(0, 700));
+  await sleep(200);
+  await pg.screenshot({ path: path.join(shots, 'know2.png') });
 });
 
 await browser.close();

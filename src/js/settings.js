@@ -32,8 +32,12 @@ import { BKQ, BK, bkPending, scheduleBk, setBkProgress, stopBk } from './bpmkey.
 import { translateLyrics } from './player.js';
 import { styleMorph } from './morph.js';
 import { applyKaraoke, karaokeGroup } from './karaoke.js';
+import { capsulesText } from './capsule.js';
+import { extraGroups } from './extra.js';
+import { world3dGroup } from './world3d.js';
 import { outText } from './output.js';
 import { placeStage } from './stage.js';
+import { EXP_STYLES, refitScene } from './expstage.js';
 import { applyHoliday } from './newyear.js';
 import { MODES, modeNow } from './start.js';
 import { applyAlive, materialOf, tapSound } from './alive.js';
@@ -78,9 +82,19 @@ const MAT_NAMES = { glass: 'стекло', metal: 'металл', paper: 'бум
 const genreSel = (id) => { const now = genreStyleOf(id); return `<select class="select" data-genre="${id}"><option value="">Не менять</option>${Object.keys(STYLES).filter((k) => k !== '__edit').map((k) => `<option value="${esc(k)}" ${now === k ? 'selected' : ''}>${esc(STYLES[k].name)}</option>`).join('')}</select>`; };
 const todStyles = () => Object.fromEntries(Object.keys(STYLES).filter((k) => !STYLES[k].user && k !== '__edit').map((k) => [k, STYLES[k].name]));
 
+/** «Экспериментальные» (2.0): четыре стиля на настоящих материалах и их сцены. */
+function expGroup() {
+  const n = settings.tvVideos.length;
+  return `<div class="set-group"><div class="heading">Экспериментальные</div><div class="styles-grid">${EXP_STYLES.map(styleCard).join('')}</div><div class="set-card">
+      ${row('Сцена во весь экран плеера', 'Парта, стена, тарелка или телевизор вместо обычного экрана песни. Переключить можно и в самом плеере: кнопка вверху', tog('expScene', settings.expScene !== false))}
+      ${row('Звуки телевизора в VHS', 'Щелчки, шипение ленты, мотор магнитофона, а музыка звучит как из старого динамика. То же самое — щелчок по решётке динамика', tog('tvSound', settings.tvSound !== false))}
+      ${row('Видео на телевизоре VHS', n ? `Добавлено: ${n}. Выбирать и убирать — правой кнопкой по сцене` : 'Своё видео на экране телевизора: поверни ручку «Канал» в сцене VHS или нажми правой кнопкой', n ? `<button class="btn" data-cmd="tv-clear">${I.trash}Убрать все</button>` : '')}
+    </div></div>`;
+}
+
 function styleGroups() {
   const ids = Object.keys(STYLES).filter((k) => !STYLES[k].md3 && !STYLES[k].user && k !== '__edit');
-  const listed = new Set(STYLE_GROUPS.flatMap((g) => g[1]));
+  const listed = new Set([...STYLE_GROUPS.flatMap((g) => g[1]), ...EXP_STYLES]);
   return STYLE_GROUPS.map(([name, list], i) => {
     const items = list.filter((k) => STYLES[k]).concat(i === 0 ? ids.filter((k) => !listed.has(k)) : []);
     return `<div class="overline sg-title">${name}</div><div class="styles-grid">${items.map(styleCard).join('')}</div>`;
@@ -177,10 +191,10 @@ export function renderSettings(c) {
       ${excl}
       ${row('Сканировать при запуске', 'При открытии Glow проверяет папки целиком', tog('scanOnStart', settings.scanOnStart))}
       ${row('Следить за папками', 'Скачал или скопировал трек — он появится в медиатеке сам, без перезапуска. Удалённые и изменённые файлы тоже обновятся', tog('watchFolders', settings.watchFolders))}
-      ${row('Папка с текстами .lrc', settings.lyricsFolder ? `${esc(settings.lyricsFolder)} · найдено ${S.lrcIndex ? S.lrcIndex.size : 0}` : 'Тексты ищутся по имени файла или «Исполнитель - Название»', `<button class="btn" data-cmd="lrc-folder">${I.folder}${settings.lyricsFolder ? 'Сменить' : 'Выбрать'}</button>${settings.lyricsFolder ? `<button class="icon-btn" data-cmd="lrc-folder-clear" title="Убрать">${I.close}</button>` : ''}`)}
     </div></div>
 
     <div class="set-group"><div class="heading">Порядок в медиатеке</div><div class="set-card">
+      ${row('Капсулы времени', capsulesText(), `<button class="btn" data-cmd="capsules">${I.timer}Показать</button>`)}
       ${row('Дубликаты', 'Одинаковые треки в нескольких копиях: покажет, какая лучше по качеству, лишние можно отправить в корзину', `<button class="btn" data-go="dupes">${I.search}Найти</button>`)}
       ${row('Пропавшие треки', 'Если файлы переместили или переименовали, Glow найдёт их по тегам и перенесёт плейлисты, оценки и историю', `<button class="btn" data-cmd="relink">${I.search}Найти</button>`)}
       ${row('Плейлисты из других плееров', 'Импорт .m3u и .m3u8 — или просто перетащи файл плейлиста в окно Glow', `<button class="btn" data-cmd="m3u-import">${I.playlist}Импорт .m3u</button>`)}
@@ -194,6 +208,7 @@ export function renderSettings(c) {
     </div>
 
     <div class="set-group"><div class="heading">Стиль</div>${styleGroups()}</div>
+    ${expGroup()}
     <div class="set-group"><div class="heading">Стиль под жанр альбома</div><div class="set-card">
       ${row('Менять стиль вместе с музыкой', settings.genreOn ? genreNote() : 'Заиграл джаз — Glow одет под джаз, начался метал — под метал. Выбранный руками стиль держится до следующего альбома', tog('genreOn', settings.genreOn))}
       ${settings.genreOn ? `<div class="genre-grid">${GENRES.map(([id, name]) => `<label><span>${name}</span>${genreSel(id)}</label>`).join('')}</div>
@@ -282,7 +297,13 @@ export function renderSettings(c) {
       ${row('Фон', '', sel('backdrop', BACKDROPS))}
       ${row('Фон открытой песни', 'Цвет дизайна — цвет стиля, а не обложки. Размытая обложка при этом скрывается', sel('nowBg', { cover: 'Из обложки', design: 'Цвет дизайна' }))}
       ${row('Справа от обложки', '', sel('nowSide', { lyrics: 'Текст песни', queue: 'Очередь' }))}
+      ${row('Полоса перемотки', 'Полоса трека: «Волна» показывает громкость по всему треку, «Почерк» — рукописный узор песни и точки на дропах', sel('seekLook', { wave: 'Волна', print: 'Почерк', line: 'Простая линия' }))}
       ${row('Качество графики', 'Меньше — легче для слабых видеокарт: меньше частиц и детализация жидкого света', sel('quality', QUALITIES))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Списки треков</div><div class="set-card">
+      ${row('Почерк трека в списках', 'У каждой песни свой узор из её звука: в строках, на альбоме под мышкой и на карточке для сторис', tog('trackPrint', settings.trackPrint !== false))}
+      ${row('Темп и тональность в списках', 'Рядом с исполнителем: «128 · 8A» (BPM и ключ Camelot)', tog('showBpm', settings.showBpm !== false))}
     </div></div>
 
     <div class="set-group"><div class="heading">Обложка</div><div class="set-card">
@@ -348,11 +369,8 @@ export function renderSettings(c) {
     </div></div>
 
     <div class="set-group"><div class="heading">Анализ музыки</div><div class="set-card">
-      ${row('Полоса перемотки', '«Волна» показывает громкость по всему треку, «Почерк» — рукописный узор песни и точки на дропах', sel('seekLook', { wave: 'Волна', print: 'Почерк', line: 'Простая линия' }))}
-      ${row('Почерк трека в списках', 'У каждой песни свой узор из её звука: в строках, на альбоме под мышкой и на карточке для сторис', tog('trackPrint', settings.trackPrint !== false))}
       ${row('Разбирать медиатеку в фоне', `Glow слушает треки заранее и запоминает доли, куплеты и дропы. Без этого трек разбирается, когда включишь. ${mapsStatus()}`, tog('mapAuto', settings.mapAuto !== false))}
       ${row('Темп и тональность', `Glow сам определяет BPM и тональность (или берёт из тегов) — в фоне, по одному треку. ${bpmStatus()}`, `<button class="btn" data-cmd="bpm-scan">${I.eq}${BKQ.running ? 'Остановить' : 'Посчитать все'}</button>`)}
-      ${row('Темп и тональность в списках', 'Рядом с исполнителем: «128 · 8A» (BPM и ключ Camelot)', tog('showBpm', settings.showBpm !== false))}
     </div></div>
 
     <div class="set-group"><div class="heading">Боковое меню</div><div class="set-card">
@@ -379,6 +397,7 @@ export function renderSettings(c) {
       ${row('NetEase', 'Много синхронных текстов, в том числе русских и азиатских песен', tog('lyrNetease', settings.lyrNetease !== false))}
       ${row('Genius', 'Огромная база обычных текстов без времени строк, в том числе русских и рэпа. Спрашивается, если синхронного текста нигде нет', tog('lyrGenius', settings.lyrGenius !== false))}
       ${row('lyrics.ovh', 'Обычный текст без времени строк — если синхронного нигде нет', tog('lyrOvh', settings.lyrOvh !== false))}` : ''}
+      ${row('Папка с текстами .lrc', settings.lyricsFolder ? `${esc(settings.lyricsFolder)} · найдено ${S.lrcIndex ? S.lrcIndex.size : 0}` : 'Тексты ищутся по имени файла или «Исполнитель - Название»', `<button class="btn" data-cmd="lrc-folder">${I.folder}${settings.lyricsFolder ? 'Сменить' : 'Выбрать'}</button>${settings.lyricsFolder ? `<button class="icon-btn" data-cmd="lrc-folder-clear" title="Убрать">${I.close}</button>` : ''}`)}
       ${row('Обложки из интернета', 'Правый клик по альбому или треку → «Изменить название и обложку» → «Найти в интернете». Источники: iTunes, Deezer, MusicBrainz и Last.fm', '')}
     </div></div>
 
@@ -406,6 +425,8 @@ export function renderSettings(c) {
     </div></div>
 
     ${karaokeGroup()}
+    ${world3dGroup()}
+    ${extraGroups()}
     ${hearingGroup()}
 
     <div class="set-group"><div class="heading">Обмен с Android</div><div class="set-card">
@@ -582,6 +603,8 @@ export function afterSetting(key, rerender = true) {
   if (['unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'quality'].includes(key)) placeStage();
   if (key === 'holiday' || key === 'animations') { applyHoliday(); applyRare(); }
   if (key === 'rareDays') applyRare();
+  if (key === 'expScene') placeStage();
+  if (key === 'quality') refitScene();
   if (key === 'alive' || key === 'animations') applyAlive();
   if (key === 'tapSound') tapSound(materialOf(settings.style), 0.5);
   if (key === 'genreOn' || key === 'genreMap') checkGenreStyle(true);
