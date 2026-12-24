@@ -1,7 +1,14 @@
 // Прореживание сетки: ребро схлопывается, только если форма, складки, пряди и границы цвета от этого не меняются
 import { drive } from './slice.js';
+import * as pack from './pack.js';
+import { Hash } from './pack.js';
 export const slim = (...a) => drive(slimG(...a));
 export function* slimG(m, levels, lim) {
+  if (!m.key) return yield* slimAll(m, levels, lim); const key = 's' + new Hash().text(m.key + JSON.stringify(levels) + lim).key, was = pack.get(key); if (was) return was;
+  if (m.raw) { console.warn('3D: формы изменились, перепеки pack/shapes.bin'); const f = yield* m.full(); m = { ...f, K: m.K.length ? m.K : new Uint8Array(f.P.length / 3 * 4) }; }
+  const o = yield* slimAll(m, levels, lim); pack.put(key, o); pack.put(m.key, { raw: 1, P: new Float32Array(0), N: new Float32Array(0), K: new Uint8Array(0), X: [] }); return o;
+}
+function* slimAll(m, levels, lim) {
   const P = Float64Array.from(m.P), N = m.N, K = m.K, n = P.length / 3; let X = Uint32Array.from(m.X), out = []; const Q = new Float64Array(n * 11), dead = new Uint8Array(n), hot = new Uint32Array(n); let run = 0;
   const pl = (a, b, c, o) => { const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2]; o[0] = uy * vz - uz * vy; o[1] = uz * vx - ux * vz; o[2] = ux * vy - uy * vx; const l = Math.hypot(o[0], o[1], o[2]) || 1e-12; o[0] /= l; o[1] /= l; o[2] /= l; o[3] = l; return o; }, T = [0, 0, 0, 0], T2 = [0, 0, 0, 0];
   for (let i = 0; i < X.length; i += 3) { if (i % 6000 === 5997) yield; pl(X[i], X[i + 1], X[i + 2], T); const [a, b, c, w] = T, d = -(a * P[X[i] * 3] + b * P[X[i] * 3 + 1] + c * P[X[i] * 3 + 2]); for (let j = 0; j < 3; j++) { const q = X[i + j] * 11; Q[q] += a * a * w; Q[q + 1] += a * b * w; Q[q + 2] += a * c * w; Q[q + 3] += a * d * w; Q[q + 4] += b * b * w; Q[q + 5] += b * c * w; Q[q + 6] += b * d * w; Q[q + 7] += c * c * w; Q[q + 8] += c * d * w; Q[q + 9] += d * d * w; Q[q + 10] += w; } }

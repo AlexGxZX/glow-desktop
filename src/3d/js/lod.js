@@ -3,6 +3,8 @@
 import * as THREE from './lib/three.module.js';
 import { MeshoptSimplifier as MS } from './lib/meshopt_simplifier.js';
 import { tick } from './slice.js';
+import * as pack from './pack.js';
+import { Hash } from './pack.js';
 // t: сколько точек ошибки прощаем в кадре, sh: в тенях; k: меньше этой доли расстояния вещь не рисуется
 export const L = { t: .6, sh: .9, k: 0, on: !globalThis.location?.hash.includes('nolod'), cpu: 0 };
 let ok = null; export const ready = () => ok ??= MS.supported && L.on ? MS.ready.then(() => true, () => false) : Promise.resolve(false);
@@ -14,7 +16,9 @@ export function levels(G) {
   // нормали, развёртка и окраска держат форму: ребро с изломом или границей цвета не схлопывается
   const ex = Object.entries(G.attributes).filter(([k, a]) => k !== 'position' && a.itemSize <= 4 && !a.isInstancedBufferAttribute && !/skin/.test(k)); let st = 0; const W = []; for (const [k, a] of ex) for (let c = 0; c < a.itemSize; c++) { if (W.length > 11) break; W.push(k === 'normal' ? .5 : k === 'uv' ? .35 : .5); st++; }
   const A = new Float32Array(n * st); { let c0 = 0; for (const [k, a] of ex) for (let c = 0; c < a.itemSize && c0 < st; c++, c0++) { let m = 1; if (k !== 'normal') { m = 1e-6; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(a.getComponent(i, c))); } for (let i = 0; i < n; i++) A[i * st + c0] = a.getComponent(i, c) / m; } }
+  const h = new Hash().data(full).data(pos).data(A).text(STEPS + '|' + W), key = 'l' + h.key, old = pack.get(key); if (old) { out.push(...old); return out; }
   const sc = MS.getScale(pos.subarray(0, n * 3), 3); let was = full.length; for (const [q, lim] of STEPS) { let r; try { r = st ? MS.simplifyWithAttributes(full, pos.subarray(0, n * 3), 3, A, st, W, null, Math.floor(full.length * q / 3) * 3, lim, []) : MS.simplify(full, pos.subarray(0, n * 3), 3, Math.floor(full.length * q / 3) * 3, lim, []); } catch { break; } const [i, e] = r; if (!i.length || i.length > was * .8) continue; was = i.length; out.push({ i, e: Math.max(e * sc, out[out.length - 1].e) }); }
+  pack.put(key, out.slice(1));
   return out; }
 /** Ступени для вещи, которая рисуется сама. */
 export function thin(o) { const G = o.geometry; if (!o.isMesh || G.lod || G.groups.length > 1 || G.morphAttributes.position || !G.attributes.position || (G.index?.count || G.attributes.position.count) < 900) return; const v = levels(G); if (v.length < 2) { G.lod = null; return; }

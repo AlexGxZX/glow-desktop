@@ -37,7 +37,7 @@ import { WORLDS, peep } from './doors.js';
 import { tick, rest, crawl, start as slices, pace as job } from './slice.js';
 import { Walk, Gate, through } from './walk.js';
 import { walls as buildWalls, STYLES } from './styles.js';
-import { Gpu } from './gpu.js'; import { Batch, RAY } from './batch.js'; import { L as LD, hook, thinAll } from './lod.js'; import { sync as palette } from './pal.js';
+import { Gpu } from './gpu.js'; import { Batch, RAY } from './batch.js'; import { L as LD, hook, thinAll } from './lod.js'; import { sync as palette } from './pal.js'; import * as pack from './pack.js';
 
 // Ближнее рисуется первым: закрытые им точки дальнего уже не считаются
 const nfV = new THREE.Vector3(), nfD = o => {
@@ -51,16 +51,19 @@ const tiny = LD, tinyO = o => { if (!tiny.k) return false; const d = nfD(o), q =
 nearFirst.n = 0; nearFirst.at = new THREE.Vector3();
 
 const $ = s => document.querySelector(s), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k, ease = x => x * x * (3 - 2 * x), damp = (a, b, l, dt) => lerp(a, b, 1 - Math.exp(-l * dt));
-const step = (t, p) => new Promise(r => { $('#boot b').textContent = t; $('#boot i').style.width = p + '%'; setTimeout(r, 20); });
+const steps = []; // сколько занял каждый шаг запуска: уходит в отчёт о скорости
+const step = (t, p) => new Promise(r => { if (steps && steps.length < 40) steps.push([t, performance.now()]); $('#boot b').textContent = t; $('#boot i').style.width = p + '%'; setTimeout(r, 20); });
 const still = location.hash.includes('still');
 
+const bootText = () => { const n = steps.findIndex(x => !x[0]), l = steps.slice(0, n + 1), f = v => (v / 1000).toFixed(1).replace('.', ','); return n < 0 ? [] : [`Запуск: ${f(l[n][1])} с. До сцены ${f(l[0][1])}, ` + l.slice(0, -1).map((x, i) => [x[0].toLowerCase(), l[i + 1][1] - x[1]]).filter(x => x[1] > 300).map(x => x[0] + ' ' + f(x[1])).join(', ') + `. Готовых форм ${pack.stat.hit}, посчитано ${pack.stat.miss}`]; };
 export async function start() {
+  const packed_ = pack.load();
   const cvs = $('#view'); let R;
   let VM;
   try { R = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance', stencil: false }); R.afterCompile = fine; R.setOpaqueSort(nearFirst); R.skip = tinyO; hook(R); VM = meter(R.getContext()); } catch { noGL(); return; } lost(cvs);
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.BasicShadowMap; R.toneMapping = THREE.NoToneMapping; R.info.autoReset = false; patchShadows();
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .12, 90), snd = inGlow ? new GlowSound() : new Sound(), demoP = inGlow ? null : snd.demo(); // демо-трек считается, пока строится сцена
-  await step('Точим металл', 12); try { await Promise.race([document.fonts.load("600 20px Onest"), new Promise(r => setTimeout(r, 1500))]); } catch { }
+  await packed_; await step('Точим металл', 12); try { await Promise.race([document.fonts.load("600 20px Onest"), new Promise(r => setTimeout(r, 1500))]); } catch { }
 
   // ——— Обложка ———
   const canv = document.createElement('canvas'); canv.width = canv.height = 1024; const cg = canv.getContext('2d'), lcv = document.createElement('canvas'); lcv.width = lcv.height = 1024; const lg = lcv.getContext('2d');
@@ -595,7 +598,7 @@ export async function start() {
     if (ft > 1) { const fps = fr / ft; $('#fps').textContent = Math.round(fps) + ' кадров/с, ' + S.res + ', видеопамять ' + VM.gb.toFixed(1).replace('.', ',') + ' ГБ' + (GPU ? ', ' + GPU : ''); $('#gt').textContent = gt.text(); if (S.q === 'auto' && seen > 3 && !TXT.n && !making && !jolt && !Q.cap && tune.tick(fps)) resize(); fr = ft = jolt = 0; } }
   window.deck = { LD, packs, packs, tune, rep, menu, J, camIn, later, prep: async m => { if (!has(m)) await raise(m, rest); if (inside(m)) { bakeBeside(); rootOf(m).visible = false; } }, TXT, VM, GF, resize, conf, get shelf() { return shelf; }, take, putOn, folder, get covers() { return covers; }, get cur() { return cur; }, get que() { return que; }, get car() { return car; }, setMode, setStyle, get show() { return show; }, get world() { return world; }, get cat() { return cat; }, coatUi, get house() { return house; }, get arcade() { return arcade; }, IT, startArc: () => view('arc'), arcExit, get nook() { return nook; }, W, walkOf, startWalk, shots, shoot, hang, raise, programs, warm, doorStep, cross, get busy() { return busy; }, get tape() { return tape; }, get reel() { return reel; }, get room() { return room; }, get mode() { return mode; }, S, P, U, R, cam, ctl, act, view, update, draw, setCover, setBody, scene, snd, post, key };
   $('#sens').oninput = e => { MS.sp = e.target.value / 100; e.target.style.setProperty('--p', (e.target.value - 30) / 1.7 + '%'); $('#sensV').textContent = e.target.value + ' %'; if (!still) try { localStorage.setItem('glow3d-mouse', e.target.value); } catch { } }; { let v = 100; try { v = +localStorage.getItem('glow3d-mouse') || 100; } catch { } $('#sens').value = v; $('#sens').oninput({ target: $('#sens') }); }
-  $('#repB').onclick = e => rep.copy(rep.text(Object.fromEntries([...document.querySelectorAll('#scenes [data-m]')].map(b => [b.dataset.m, b.lastChild.textContent])), ['Качество: ' + ({ auto: 'авто', low: 'лёгкое', high: 'высокое', max: 'максимум' })[S.q] + (Object.keys(GF).length ? ', изменено вручную' : '') + ', кадр ' + S.res, 'Видеопамять сцен: ' + VM.gb.toFixed(1).replace('.', ',') + ' ГБ']), e.currentTarget); 
+  $('#repB').onclick = e => rep.copy(rep.text(Object.fromEntries([...document.querySelectorAll('#scenes [data-m]')].map(b => [b.dataset.m, b.lastChild.textContent])), ['Качество: ' + ({ auto: 'авто', low: 'лёгкое', high: 'высокое', max: 'максимум' })[S.q] + (Object.keys(GF).length ? ', изменено вручную' : '') + ', кадр ' + S.res, 'Видеопамять сцен: ' + VM.gb.toFixed(1).replace('.', ',') + ' ГБ', ...bootText()]), e.currentTarget); 
   Object.assign(window.deck, { rep, menu, photo, shot });
-  if (!still) { if (slow === 2) { $('#mW').hidden = false; $('#mW').textContent = 'Браузер рисует без видеокарты, поэтому будет медленно. Включи аппаратное ускорение в его настройках.'; } menu.open('start'); requestAnimationFrame(t => { t0 = t; loop(t); }); }
+  if (!still) { steps.push(['', performance.now()]); if (slow === 2) { $('#mW').hidden = false; $('#mW').textContent = 'Браузер рисует без видеокарты, поэтому будет медленно. Включи аппаратное ускорение в его настройках.'; } menu.open('start'); requestAnimationFrame(t => { t0 = t; loop(t); }); }
 }

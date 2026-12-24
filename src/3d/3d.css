@@ -73,10 +73,10 @@ body.menu :is(#head,#views,#dock,#hint,#dot,#crate,#queue,#tip,#shot){visibility
 .lite :is([data-m=car],[data-m=show],[data-m=world]){display:none!important}
 /* внутри Glow очередь, порядок и свои файлы ведёт сам плеер */
 .inglow :is(#shuf,#rep,#qb,#covers,#crDir,#addTrack,#snd,[data-as="#snd"],[data-as="#addCover"]){display:none!important}
-#scenes [data-m="deck"]{background-image:url(img/deck.webp)}
-#scenes [data-m="tape"]{background-image:url(img/tape.webp)}
-#scenes [data-m="reel"]{background-image:url(img/reel.webp)}
-#scenes [data-m="room"]{background-image:url(img/room.webp)}
-#scenes [data-m="car"]{background-image:url(img/car.webp)}
-#scenes [data-m="show"]{background-image:url(img/show.webp)}
-#scenes [data-m="world"]{background-image:url(img/world.webp)}
+#mR #scenes button[data-m="deck"]{background-image:url(img/deck.webp)}
+#mR #scenes button[data-m="tape"]{background-image:url(img/tape.webp)}
+#mR #scenes button[data-m="reel"]{background-image:url(img/reel.webp)}
+#mR #scenes button[data-m="room"]{background-image:url(img/room.webp)}
+#mR #scenes button[data-m="car"]{background-image:url(img/car.webp)}
+#mR #scenes button[data-m="show"]{background-image:url(img/show.webp)}
+#mR #scenes button[data-m="world"]{background-image:url(img/world.webp)}

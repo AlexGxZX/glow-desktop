@@ -1,5 +1,7 @@
 // Люди: тело вылеплено как единая гладкая форма (поле расстояний), потом снята сетка. Поза собирается в шейдере.
 import { drive } from './slice.js';
+import * as pack from './pack.js';
+import { Hash } from './pack.js';
 import * as THREE from './lib/three.module.js';
 import { slim, slimG } from './slim.js';
 const { sqrt, abs, max, min, hypot, sin, cos, atan2 } = Math, cl = (x, a = 0, b = 1) => min(b, max(a, x));
@@ -51,14 +53,20 @@ const FG = [[.030, .072, .0088], [.0105, .080, .0091], [-.0100, .075, .0087], [-
 export function hand(x, y, z) { y -= 1.43; let d = ell(x, y, z, .772, 0, 0, .056, .0165, .043); d = sm(d, cap(x, y, z, .705, 0, -.002, .752, 0, 0, .0205, .024), .022); for (const [q, l, r] of FG) d = sm(d, cap(x, y, z, .805, .002, q, .815 + l, -.004, q * 1.22, r, r * .82), .010); d = sm(d, sm(cap(x, y, z, .745, -.004, .026, .787, -.012, .058, .0145, .0115), cap(x, y, z, .787, -.012, .058, .822, -.016, .070, .0112, .0092), .006), .014); D[0] = max(d, .700 - x); D[1] = D[2] = D[3] = D[4] = 9; return D[0]; }
 // снятие сетки: ячейки вокруг поверхности, вершины дотягиваются до самой поверхности, нормали из поля
 export const nets = (...a) => drive(netsG(...a));
-export function* netsG(F, [x0, y0, z0], [x1, y1, z1], c) {
+// ключ формы: коробка, шаг сетки и сама форма, спрошенная в двухстах точках
+const shapeKey = (F, a, b, c) => { const h = new Hash().text([a, b, c].join()); let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 200; i++) { D.fill(9); h.int(Math.round(F(a[0] + r() * (b[0] - a[0]), a[1] + r() * (b[1] - a[1]), a[2] + r() * (b[2] - a[2])) * 1e5)); for (let q = 0; q < 5; q++) h.int(Math.round(D[q] * 1e4)); } return 'n' + h.key; };
+export function* netsG(F, a, b, c) {
+  const key = shapeKey(F, a, b, c), was = pack.get(key); if (was) { was.key = key; if (was.raw) was.full = () => netsAll(F, a, b, c); return was; }
+  const m = yield* netsAll(F, a, b, c); m.key = key; pack.put(key, { P: m.P, N: m.N, K: m.K.slice(), X: m.X }); return m;
+}
+function* netsAll(F, [x0, y0, z0], [x1, y1, z1], c) {
   const nx = Math.ceil((x1 - x0) / c) + 1, ny = Math.ceil((y1 - y0) / c) + 1, nz = Math.ceil((z1 - z0) / c) + 1, V = new Float32Array(nx * ny * nz).fill(1), B = 4, id = (i, j, k) => i + nx * (j + ny * k);
   for (let K = 0; K < nz; K += B, yield) for (let J = 0; J < ny; J += B) for (let I = 0; I < nx; I += B) { const d = F(x0 + (I + 1.5) * c, y0 + (J + 1.5) * c, z0 + (K + 1.5) * c), far = abs(d) > c * B * 1.7 + .02; for (let k = K; k < min(nz, K + B); k++) for (let j = J; j < min(ny, J + B); j++) for (let i = I; i < min(nx, I + B); i++) V[id(i, j, k)] = far ? d : F(x0 + i * c, y0 + j * c, z0 + k * c); }
   const at = new Int32Array(V.length).fill(-1), P = [], X = [];
   for (let k = 0; k < nz - 1; k++, yield) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { let s = 0, m = 0, a = 0, b = 0, q = 0; const v = []; for (let e = 0; e < 8; e++) { v[e] = V[id(i + (e & 1), j + (e >> 1 & 1), k + (e >> 2))]; if (v[e] < 0) s |= 1 << e; } if (!s || s === 255) continue; for (const [e, g] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) if (v[e] < 0 !== v[g] < 0) { const t = v[e] / (v[e] - v[g]); a += (e & 1) + ((g & 1) - (e & 1)) * t; b += (e >> 1 & 1) + ((g >> 1 & 1) - (e >> 1 & 1)) * t; q += (e >> 2) + ((g >> 2) - (e >> 2)) * t; m++; } at[id(i, j, k)] = P.length / 3; P.push(x0 + (i + a / m) * c, y0 + (j + b / m) * c, z0 + (k + q / m) * c); }
   const quad = (a, b, c2, d, f) => { if (a < 0 || b < 0 || c2 < 0 || d < 0) return; f ? X.push(a, b, c2, a, c2, d) : X.push(a, c2, b, a, d, c2); };
   for (let k = 1; k < nz - 1; k++, yield) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const n = V[id(i, j, k)] < 0; if (n !== V[id(i + 1, j, k)] < 0) quad(at[id(i, j - 1, k - 1)], at[id(i, j, k - 1)], at[id(i, j, k)], at[id(i, j - 1, k)], n); if (n !== V[id(i, j + 1, k)] < 0) quad(at[id(i - 1, j, k - 1)], at[id(i - 1, j, k)], at[id(i, j, k)], at[id(i, j, k - 1)], n); if (n !== V[id(i, j, k + 1)] < 0) quad(at[id(i - 1, j - 1, k)], at[id(i, j - 1, k)], at[id(i, j, k)], at[id(i - 1, j, k)], n); }
-  return yield* finishG(F, P, X, 2, c);
+  const m = yield* finishG(F, P, X, 2, c); for (let i = 0; i < P.length; i++) P[i] = Math.fround(P[i]); return m;
 }
 const finish = (...a) => drive(finishG(...a));
 function* finishG(F, P, X, it, c) {
