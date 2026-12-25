@@ -50,6 +50,12 @@ fn model_file(id: &str) -> Option<&'static str> {
     MODELS.iter().find(|m| m.0 == id).map(|m| m.1)
 }
 
+/// Файл скачанной модели (голосовое управление пользуется теми же).
+pub(crate) fn model_path(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    let p = models_dir(app).join(model_file(id)?);
+    p.is_file().then_some(p)
+}
+
 #[derive(Serialize)]
 pub struct ModelInfo {
     id: &'static str,
@@ -243,7 +249,7 @@ pub async fn asr_gpu() -> String {
     .unwrap_or_default()
 }
 
-fn load_model(path: &str, gpu: bool) -> Result<WhisperContext, String> {
+pub(crate) fn load_model(path: &str, gpu: bool) -> Result<WhisperContext, String> {
     let mut p = WhisperContextParameters::default();
     p.use_gpu(gpu);
     WhisperContext::new_with_params(path, p).map_err(|e| e.to_string())

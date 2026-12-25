@@ -180,7 +180,7 @@ struct Loaded {
 static NET: Mutex<Option<Loaded>> = Mutex::new(None);
 static WATCH: AtomicBool = AtomicBool::new(false);
 
-fn session(file: &Path) -> Result<ort::session::Session, String> {
+pub(crate) fn session(file: &Path) -> Result<ort::session::Session, String> {
     let e = |e: ort::Error<ort::session::builder::SessionBuilder>| e.to_string();
     ort::session::Session::builder(crate::audio::stems::env()?)
         .map_err(|e| e.to_string())?
@@ -660,7 +660,7 @@ pub async fn ear_download(app: AppHandle) -> Result<(), String> {
     }
     STOP.store(false, Ordering::SeqCst);
     let a = app.clone();
-    let r = heavy(&app, move |d| fetch(&a, &models(&d))).await;
+    let r = heavy(&app, move |d| fetch(&a, &models(&d), &FILES, "ear-progress", &STOP)).await;
     LOADING.store(false, Ordering::SeqCst);
     r?
 }
@@ -669,15 +669,22 @@ pub fn ear_cancel() {
     STOP.store(true, Ordering::SeqCst);
 }
 
-fn fetch(app: &AppHandle, dir: &Path) -> Result<(), String> {
+/// Скачать файлы модели со сверкой sha256; уже скачанные не трогает. Голос ведущего (tts.rs) качается так же.
+pub(crate) fn fetch(
+    app: &AppHandle,
+    dir: &Path,
+    files: &[(&str, &str, u64, &str)],
+    event: &str,
+    stop: &AtomicBool,
+) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let total: u64 = FILES.iter().map(|f| f.2).sum();
+    let total: u64 = files.iter().map(|f| f.2).sum();
     let agent = crate::proxy::builder()
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(60))
         .build();
     let (mut done, mut told) = (0u64, 0u64);
-    for (file, url, size, sha) in FILES {
+    for &(file, url, size, sha) in files {
         let to = dir.join(file);
         if fs::metadata(&to).is_ok_and(|m| m.len() == size) {
             done += size;
@@ -692,7 +699,7 @@ fn fetch(app: &AppHandle, dir: &Path) -> Result<(), String> {
         let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
         let (mut buf, mut hash) = (vec![0u8; 1 << 16], Sha256::new());
         loop {
-            if STOP.load(Ordering::SeqCst) {
+            if stop.load(Ordering::SeqCst) {
                 drop(out);
                 let _ = fs::remove_file(&part);
                 return Err("отменено".into());
@@ -706,7 +713,7 @@ fn fetch(app: &AppHandle, dir: &Path) -> Result<(), String> {
             done += n as u64;
             if done - told > 1 << 20 {
                 told = done;
-                let _ = app.emit("ear-progress", json!({ "done": done, "total": total }));
+                let _ = app.emit(event, json!({ "done": done, "total": total }));
             }
         }
         drop(out);
@@ -716,7 +723,7 @@ fn fetch(app: &AppHandle, dir: &Path) -> Result<(), String> {
         }
         fs::rename(&part, &to).map_err(|e| e.to_string())?;
     }
-    let _ = app.emit("ear-progress", json!({ "done": total, "total": total }));
+    let _ = app.emit(event, json!({ "done": total, "total": total }));
     Ok(())
 }
 

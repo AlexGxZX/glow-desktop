@@ -41,7 +41,9 @@ export const DEFAULTS = {
   mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true, seekLook: '',
   autoContinue: true, gapless: true, replayGain: 'track', rgPreamp: 0, resume: true,
   // 2.2: кнопки-фильтры над списком; вкладка правой панели (queue | text | info).
-  listChips: true, doing: '', doingWas: null, doingMusic: true, panelTab: 'queue',
+  listChips: true, doing: '', doingWas: null, doingMusic: true, tidyTpl: 'album',
+  // 2.2: голос (кнопка, ждать «Глоу», отвечать вслух) и «Радио Glow» (ведущий M1 | F1, раз во сколько песен).
+  voice: false, voiceWake: false, voiceTalk: true, radio: false, radioVoice: 'M1', radioEvery: '2', radioVol: 1, panelTab: 'queue',
   volume: 0.8, muted: false, sort: 'title', sorts: {}, navOffer: false, bareWas: null,
   // Мини-плеер (1.32): скин (classic — прежний вид), масштаб, поверх окон, экран DISP.
   miniSkin: 'classic', miniScale: 1, miniTop: true, miniDisp: 0, miniSkinHint: false,

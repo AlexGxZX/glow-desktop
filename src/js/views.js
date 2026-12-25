@@ -28,6 +28,7 @@ import { forgetFilter } from './filter.js';
 import { closePeek } from './peek.js';
 import { drawPickbar } from './pickbar.js';
 import { renderSimilar } from './similar.js';
+import { renderTidy } from './tidy.js';
 import { renderSky } from './starmap.js';
 import { renderDiary } from './diary.js';
 import { albumMag, artistMag, magBtn, magOn } from './mags.js';
@@ -35,7 +36,7 @@ import { albumMag, artistMag, magBtn, magOn } from './mags.js';
 // ================= Навигация =================
 
 export const VIEW_TITLES = {
-  tracks: 'Треки', similar: 'Похожие песни', sky: 'Карта музыки', diary: 'Дневник', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
+  tracks: 'Треки', similar: 'Похожие песни', sky: 'Карта музыки', diary: 'Дневник', tidy: 'Порядок в файлах', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
   favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка', discover: 'Открытия', connect: 'Подключения', catalog: 'Каталог', wall: 'Стена обложек',
 };
 export const SMART = {
@@ -152,6 +153,7 @@ export const VIEWS = {
   know(c, id) { renderKnow(c, id); },
   sky(c) { renderSky(c); },
   diary(c, day) { renderDiary(c, day); },
+  tidy(c) { renderTidy(c); },
   similar(c, path) { renderSimilar(c, path); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);

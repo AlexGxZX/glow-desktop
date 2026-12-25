@@ -60,6 +60,8 @@ export const SET_TABS = [
   ] },
   { id: 'extra', name: 'Доп. контент', icon: 'box', pages: [
     { id: 'ear', name: 'Слух Glow', icon: 'headphones', text: 'Понимает настроение музыки и слов', groups: ['Слух Glow'], big: true },
+    { id: 'voice', name: 'Голосовое управление', icon: 'voice', text: 'Команды голосом без интернета', groups: ['Голосовое управление'], big: true },
+    { id: 'radio', name: 'Радио Glow', icon: 'tower', text: 'Ведущий между песнями, без интернета', groups: ['Радио Glow'], big: true },
     { id: 'w3d', name: '3D-дом', icon: 'scene', text: 'Полная версия или Lite, проверка скорости', groups: ['3D-дом'], now: world3dNow, big: true },
     { id: 'karmodel', name: 'Модель караоке', icon: 'mic', text: 'Отделяет голос от музыки', groups: ['Модель караоке'], big: true },
     { id: 'asr', name: 'Модели автосубтитров', icon: 'speech', text: 'Распознают речь в видео без интернета', groups: ['Модели автосубтитров'], big: true },

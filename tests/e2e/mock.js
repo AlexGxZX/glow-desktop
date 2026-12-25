@@ -134,6 +134,18 @@
         if (cmd === 'ear_line') return { step: 5, n: 8, v: [].concat(...Array(40).fill([215, 40, 60, 40, 190, 30, 215, 170])) };
         if (cmd === 'ear_text') return args.lines.map((s) => (/груст|sad/i.test(s) ? [5, 200, 10, 5, 20] : [10, 20, 200, 20, 20]));
         if (cmd === 'taste_map') return sessionStorage.getItem('tasteMap') ? args.init.map(([x, y]) => [x * 9 + Math.sin(y * 7) * 2, y * 9 + Math.cos(x * 6) * 2]) : null;
+        // 2.2: порядок в файлах.
+        const mvAll = (l) => { for (const [a, b] of l) { const t = { ...byPath.get(a), path: b }, i = tracks.findIndex((x) => x.path === a); byPath.delete(a); byPath.set(b, t); if (i >= 0) tracks[i] = t; } };
+        if (cmd === 'tts_status') return { ready: !!sessionStorage.getItem('tts'), mb: 398 };
+        if (cmd === 'tts_say') { const n = 44100 * (+sessionStorage.getItem('ttsLen') || 1), b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i * 0.03) * 9000 * Math.abs(Math.sin(i / 4000)), true); (window.__said = window.__said || []).push(args.text); return b; }
+        if (cmd === 'voice_start') { window.__voice = args; return 7; }
+        if (cmd === 'acoust_find') { if (sessionStorage.getItem('noNet')) throw new Error('net:Нет связи с acoustid.org'); return [{ score: 0.96, title: 'Угадано', artist: 'Кино', album: 'Ночь', year: 1986, track_no: 3 }, { score: 0.6, title: 'Другое', artist: 'Кино', album: '', year: 0, track_no: 0 }]; }
+        if (cmd === 'quality_all') return {};
+        if (cmd === 'quality_check') { const n = [...byPath.keys()].indexOf(args.path); return { v: { 2: 'cut', 5: 'fake', 9: 'fake', 12: 'puffed', 20: 'hires' }[n] || 'ok', top: 16000, was: 128, secs: 41, want: 200 }; }
+        if (cmd === 'organize_apply') { window.__org = args.moves; mvAll(args.moves); return { done: args.moves, failed: [] }; }
+        if (cmd === 'organize_last') return (window.__org || []).length;
+        if (cmd === 'organize_undo') { const r = window.__org.map(([a, b]) => [b, a]); mvAll(r); window.__org = []; return { done: r, failed: [] }; }
+        if (cmd === 'lyrics_find') return /крови/.test(args.q) ? [[args.paths[3], 'Группа крови на рукаве']] : [];
         if (cmd === 'taste_near' || cmd === 'taste_todo') return cmd === 'taste_todo' ? [] : null;
         if (cmd === 'asr_models') return ['lite', 'fast', 'best'].map((id, i) => ({ id, mb: [78, 190, 547][i], have: (window.__asr ||= []).includes(id) }));
         if (cmd === 'asr_download') { window.__asr.push(args.id); return null; }

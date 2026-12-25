@@ -1,5 +1,6 @@
 // Glow для ПК — handlers.js (часть интерфейса, вынесена из main.js).
 
+import { voiceListen } from './voice.js';
 import { openPicture } from './picdialog.js';
 import { previewRare } from './rare.js';
 import { I } from './icons.js';
@@ -574,6 +575,7 @@ export function onKey(e) {
   // Экран видео (1.26) — свои клавиши, пока не открыто меню или окно.
   if (!typing && $('#menu').classList.contains('hidden') && !topModal() && videoKey(e)) return;
   // Быстрый поиск (1.38): из любого места, даже когда курсор в поле ввода.
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'Space' && settings.voice) { e.preventDefault(); voiceListen(); return; }
   if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyK') { e.preventDefault(); togglePalette(); return; }
   if (e.key === 'Escape') {
     if (!$('#menu').classList.contains('hidden')) { hideMenu(); return; }

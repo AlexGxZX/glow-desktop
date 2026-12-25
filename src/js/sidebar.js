@@ -34,6 +34,7 @@ export const BUILTIN_NAV = {
   favorites: ['favorites', null, 'Избранное', 'heart'],
   history: ['history', null, 'История', 'history'],
   diary: ['diary', null, 'Дневник', 'diary'],
+  tidy: ['tidy', null, 'Порядок в файлах', 'tidy'],
   stats: ['stats', null, 'Статистика', 'stats'],
   wrapped: ['wrapped', null, 'Итоги года', 'star'],
   sync: ['sync', null, 'Синхронизация', 'phone'],
@@ -56,7 +57,7 @@ export function defaultSidebar(mode = 'full') {
     mode,
     groups: [
       g('lib', 'Медиатека', ['tracks', 'albums', 'wall', 'sky', 'home3d', 'artists', 'genres', 'folders', 'video', 'yandex', 'sync', 'connect']),
-      g('mine', 'Моё', ['favorites', 'history', 'diary', 'stats', 'wrapped', 'lab', 'flow', 'catalog', 'know']),
+      g('mine', 'Моё', ['favorites', 'history', 'diary', 'stats', 'wrapped', 'lab', 'flow', 'catalog', 'tidy', 'know']),
       g('smart', 'Подборки', ['discover', 'smart:recent', 'smart:most', 'smart:rated', 'smart:forgotten']),
       { id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] },
     ],
@@ -94,7 +95,7 @@ export function normalizeSidebar(sb) {
   // Новые встроенные пункты: «Итоги года» — в «Моё», остальные — в первую группу.
   for (const id of Object.keys(BUILTIN_NAV)) {
     if (seen.has(id)) continue;
-    const target = (['wrapped', 'lab', 'flow', 'catalog', 'know'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
+    const target = (['wrapped', 'lab', 'flow', 'catalog', 'tidy', 'know'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
     // 1.36: «Стена обложек» встаёт сразу после «Альбомов», где бы они ни были.
     const by = { wall: 'albums', sky: 'wall', diary: 'history' }[id], al = by && sb.groups.find((g) => g.items.some((it) => it.id === by));
     if (al) { al.items.splice(al.items.findIndex((it) => it.id === by) + 1, 0, sb.more ? { id, hidden: true } : { id }); continue; }

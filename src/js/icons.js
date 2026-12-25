@@ -13,6 +13,7 @@ export const I = {
   target: s('<circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="1.500"/><path d="M12 2.500v3"/><path d="M12 18.500v3"/><path d="M2.500 12h3"/><path d="M18.500 12h3"/>'),
   fit: s('<path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/>'),
   diary: s('<path d="M6 3.500h12v17H6z"/><path d="M9 3.500v17"/><path d="M12 8h3.500"/><path d="M12 11.500h3.500"/>'),
+  voice: s('<path d="M4 10v4M8 7v10M12 4v16M16 7.500v9M20 10v4"/>'),
   modes: s('<circle cx="7.500" cy="7.500" r="3"/><circle cx="16.500" cy="7.500" r="3"/><circle cx="7.500" cy="16.500" r="3"/><path d="M16.500 13.500v6M13.500 16.500h6"/>'),
   work: s('<rect x="3.500" y="7.500" width="17" height="12" rx="2"/><path d="M9 7.500V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.500"/><path d="M3.500 13h17"/>'),
   game: s('<path d="M7.500 7h9a5 5 0 0 1 4.900 6l-.7 3.300a2.300 2.300 0 0 1-4 1L14.800 15H9.200l-1.900 2.300a2.300 2.300 0 0 1-4-1L2.600 13a5 5 0 0 1 4.900-6z"/><path d="M8.500 9.500v3M7 11h3"/><path d="M15.500 11h.01"/>'),

@@ -165,3 +165,38 @@ test('похожие по тегам: свой жанр ближе чужого'
   const a = { artist: 'A', genre: 'Rock', year: '2001' }, near = metaNear(a, { artist: 'B', genre: 'Rock', year: '2003' }, { b: 140, k: 'Am' }, { b: 70, k: 'Am' }), far = metaNear(a, { artist: 'C', genre: 'Jazz', year: '1960' }, { b: 140, k: 'Am' }, { b: 101, k: 'F#' });
   assert.ok(near.s > far.s + 0.3 && near.why === 'Тот же жанр');
 });
+
+import { nameless, safeName, tidyPlan } from '../../src/js/pure.js';
+test('раскладка: папки по тегам, сборники вместе, спорное не трогает', () => {
+  const t = (path, o) => ({ path: `D:\\M\\${path}`, title: 'Песня', artist: 'Кино', album: 'Ночь', track_no: 1, disc_no: 0, ...o });
+  const p = tidyPlan([t('a.mp3'), t('b.mp3', { track_no: 1 }), t('c.flac', { title: 'AC/DC: "что?"', track_no: 2, year: '1986' }), t('x.mp3', { artist: '' }), t('q\\y.mp3', { cue: true }), t('q\\z.mp3'), { path: 'E:\\z.mp3' }], 'D:\\M\\');
+  assert.deepEqual(p.moves.map((m) => m[1]), ['D:\\M\\Кино\\Ночь\\01 Песня.mp3', 'D:\\M\\Кино\\Ночь\\01 Песня (2).mp3', "D:\\M\\Кино\\Ночь\\02 AC-DC - 'что'.flac"]);
+  assert.deepEqual(p.stay, { cue: 2, tags: 1, long: 0 });
+  assert.equal(tidyPlan([t('Кино\\Ночь\\01 Песня.mp3')], 'D:\\M').same, 1);
+  const v = tidyPlan(['A', 'B', 'C', 'D', 'E'].map((a, i) => t(`h\\${i}.mp3`, { artist: a, album: 'Хиты', track_no: i + 1 })), 'D:\\M');
+  assert.ok(v.moves.every((m) => m[1].startsWith('D:\\M\\Сборники\\Хиты\\')));
+  assert.equal(tidyPlan([t('z.mp3', { artist: 'A feat. B', year: '2001-05' })], 'D:\\M', 'year').moves[0][1], 'D:\\M\\A\\2001 - Ночь\\01 Песня.mp3');
+});
+test('раскладка: сначала уезжает тот, чьё место нужно', () => {
+  const t = (f, title) => ({ path: `/m/К/Н/${f}.mp3`, title, artist: 'К', album: 'Н', track_no: 0 });
+  const p = tidyPlan([t('Б', 'А'), t('А', 'В')], '/m');
+  assert.deepEqual(p.moves.map((m) => [m[0], m[1]]), [['/m/К/Н/А.mp3', '/m/К/Н/В.mp3'], ['/m/К/Н/Б.mp3', '/m/К/Н/А.mp3']]);
+});
+test('имена для Windows и песни без имени', () => {
+  assert.equal(safeName('CON'), '_CON'); assert.equal(safeName('Vol. 4...'), 'Vol. 4'); assert.equal(safeName('a/b\\c<d>'), 'a-b-c-d-');
+  assert.ok(nameless({ title: 'Track 03', artist: 'X' }) && nameless({ title: 'Да', artist: '' }) && !nameless({ title: '99 проблем', artist: 'X' }));
+});
+import { hearName, soundsLike, voiceParse } from '../../src/js/pure.js';
+test('голос: команды понимаются и с огрехами распознавания', () => {
+  const d = (s, o) => { const r = voiceParse(s, o); return r && [r.do, r.n ?? r.text ?? null].filter((x) => x !== null).join(' '); };
+  for (const [s, want] of [['Включи следующую песню.', 'next'], ['Бауза.', 'pause'], ['Пауза.', 'pause'], ['Gloo сделай потише.', 'down'], ['Glow, сделай потише.', 'down'], ['Поставь громкость 30%.', 'vol 30'], ['громкость тридцать пять', 'vol 35'],
+    ['таймер сна на полчаса.', 'sleep-t 30'], ['Выключи таймер', 'sleep-t 0'], ['Выключись через час', 'sleep-t 60'], ['Перемотай вперёд на 30 секунд', 'seek 30'], ['Отмотай на минуту назад', 'seek -60'], ['Что играет?', 'what'], ['Кто это поёт?', 'what'],
+    ['Включи Night Drive.', 'play-x night drive'], ['Включи что-нибудь грустное.', 'play-x что-нибудь грустное'], ['Добавь в избранное', 'like'], ['Play the next song.', 'next'], ['Включи избранное', 'favs'], ['режим сон', 'sleep']]) assert.equal(d(s), want, s);
+  assert.equal(voiceParse('просто разговор о погоде', { wake: true }), null);
+  assert.equal(d('Глоу, пауза', { wake: true }), 'pause');
+  assert.equal(voiceParse('Включи группу Кино').kind, 'artist');
+});
+test('голос: названия узнаются на слух', () => {
+  const names = ['Night Drive', 'Последний трамвай', 'Still Dead', 'Кино', 'Neon Coast', 'Blue Hour'], f = names.map(soundsLike);
+  for (const [s, i] of [['найт драйв', 0], ['последней трамвай', 1], ['стил дэд', 2], ['кино', 3], ['неон коуст', 4], ['трамвай', 1], ['блю аур', 5]]) { const [k, sc] = hearName(s, f); assert.equal(k, i, `${s} ${sc}`); assert.ok(sc > 0.55, `${s} ${sc}`); }
+});

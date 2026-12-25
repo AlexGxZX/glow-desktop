@@ -353,7 +353,7 @@ export function applyDataDoc(doc, tracks, meta, favs) {
 /** Клавиши по умолчанию — те же, что в desktop.rs (DEFAULT_KEYS). */
 export const HOTKEY_DEFAULTS = {
   play: 'Ctrl+Alt+Space', next: 'Ctrl+Alt+ArrowRight', prev: 'Ctrl+Alt+ArrowLeft',
-  volup: 'Ctrl+Alt+ArrowUp', voldown: 'Ctrl+Alt+ArrowDown', like: 'Ctrl+Alt+KeyL', show: '', mute: '',
+  volup: 'Ctrl+Alt+ArrowUp', voldown: 'Ctrl+Alt+ArrowDown', like: 'Ctrl+Alt+KeyL', show: '', mute: '', voice: '',
 };
 
 const MOD_CODES = new Set(['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']);
@@ -909,6 +909,9 @@ export function findMarks(words, title) {
 
 /** Другие слова, по которым ищут действие или раздел (на экране не показываются). */
 export const FIND_WORDS = {
+  voice: 'голос микрофон команда voice microphone command',
+  radio: 'ведущий диджей эфир host radio dj',
+  tidy: 'распознать shazam узнать качество fake flac битые переименовать организовать organize rename identify',
   'do-work': 'режим работа учёба фокус work focus study',
   'do-game': 'режим игра game gaming',
   'do-party': 'режим вечеринка тусовка танцы party dance',
@@ -1588,4 +1591,192 @@ export function askParse(text, ctx = {}) {
   if (rest.length > Math.max(1, total / 3)) return null;
   for (const w of rest) add('any', 'has', w, `«${w}»`);
   return { rules, by, like, limit, sort, says };
+}
+
+// ================= Раскладка файлов по папкам (2.2) =================
+
+export const TIDY_TPL = {
+  album: ['Исполнитель › Альбом › 01 Песня', ['artist', 'album', 'file']],
+  year: ['Исполнитель › 2001 - Альбом › 01 Песня', ['artist', 'yalbum', 'file']],
+  genre: ['Жанр › Исполнитель › Альбом › 01 Песня', ['genre', 'artist', 'album', 'file']],
+  flat: ['Исполнитель › Исполнитель - Песня', ['artist', 'full']],
+};
+/** Имя, которое примет Windows: без запретных знаков, точки в конце и служебных слов, не длиннее max. */
+export function safeName(s, max = 90) {
+  let r = String(s || '').normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s*[:|]\s*/g, ' - ').replace(/["“”]/g, "'").replace(/[<>/\\]/g, '-').replace(/[?*]/g, '').replace(/\s+/g, ' ').trim();
+  r = [...r].slice(0, max).join('').replace(/[. ]+$/, '');
+  if (/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(r)) r = `_${r}`;
+  return r;
+}
+/** Главный исполнитель: «A feat. B» лежит в папке «A». */
+export const mainArtist = (s) => String(s || '').split(/\s+(?:feat|ft|featuring|при уч)\.?\s+|;/i)[0].replace(/\s*[([](?:feat|ft)\..*$/i, '').trim();
+
+/**
+ * Что куда переедет. tracks — песни из папки root; ничего не трогает, только считает.
+ * → { moves: [[откуда, куда, песня]], stay: { cue, tags, long }, same }
+ */
+export function tidyPlan(tracks, root, tpl = 'album', various = 'Сборники') {
+  const sep = root.includes('\\') ? '\\' : '/', base = root.replace(/[\\/]+$/, ''), low = (s) => s.toLowerCase();
+  const mine = tracks.filter((t) => low(t.path).startsWith(low(base + sep))), stay = { cue: 0, tags: 0, long: 0 };
+  const dirOf = (p) => p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')));
+  const cues = new Set(mine.filter((t) => t.cue).map((t) => dirOf(t.path.split('|')[0])));
+  const parts = TIDY_TPL[tpl][1], list = [];
+  for (const t of mine) {
+    if (t.cue || cues.has(dirOf(t.path))) { stay.cue++; continue; }
+    if (!t.title || !t.artist || (parts.some((k) => k.endsWith('album')) && !t.album)) { stay.tags++; continue; }
+    list.push(t);
+  }
+  // Альбом, где у каждой песни свой исполнитель, — сборник: ему одна папка, а не двадцать.
+  const alb = new Map();
+  for (const t of list) { const k = `${dirOf(t.path)}|${low(t.album || '')}`; if (!alb.has(k)) alb.set(k, new Map()); const a = low(mainArtist(t.artist)); alb.get(k).set(a, (alb.get(k).get(a) || 0) + 1); }
+  const home = (t) => {
+    if (t.album_artist) return mainArtist(t.album_artist);
+    const m = alb.get(`${dirOf(t.path)}|${low(t.album || '')}`), n = [...m.values()].reduce((a, b) => a + b, 0);
+    return t.album && tpl !== 'flat' && m.size > 3 && Math.max(...m.values()) < n / 2 ? various : mainArtist(t.artist);
+  };
+  const discs = new Set(list.filter((t) => t.disc_no > 1).map((t) => `${low(home(t))}|${low(t.album)}`));
+  const plan = [];
+  let same = 0;
+  for (const t of list) {
+    const ext = /\.[^.\\/]+$/.exec(t.path)[0], who = home(t), y = /\d{4}/.exec(t.year || '');
+    const no = t.track_no ? `${discs.has(`${low(who)}|${low(t.album)}`) ? `${t.disc_no || 1}-` : ''}${String(t.track_no).padStart(2, '0')} ` : '';
+    const get = { artist: who, album: t.album, yalbum: `${y ? `${y[0]} - ` : ''}${t.album}`, genre: String(t.genre || '').split(/[;,/]/)[0].trim() || 'Без жанра', file: no + t.title, full: `${mainArtist(t.artist)} - ${t.title}` };
+    const p = parts.map((k) => safeName(get[k], k === 'file' || k === 'full' ? 110 : 70));
+    if (p.some((x) => !x)) { stay.tags++; continue; }
+    const to = [base, ...p].join(sep) + ext;
+    if (to.length > 245) { stay.long++; continue; }
+    if (to === t.path) { same++; continue; }
+    plan.push([t.path, to, t]);
+  }
+  // Места, занятые теми, кто остаётся; двое на одно место — второму «(2)».
+  const going = new Set(plan.map((x) => low(x[0]))), busy = new Set(mine.map((t) => low(t.path)).filter((p) => !going.has(p))), moves = [];
+  for (const x of plan) {
+    let to = x[1];
+    for (let i = 2; busy.has(low(to)); i++) to = x[1].replace(/(\.[^.\\/]+)$/, ` (${i})$1`);
+    busy.add(low(to));
+    if (to !== x[0]) moves.push([x[0], to, x[2]]); else same++;
+  }
+  return { moves: tidyOrder(moves), stay, same };
+}
+/** Кто-то едет на место, которое ещё не освободили: сначала уезжает тот, кто его занимает. */
+function tidyOrder(moves) {
+  const from = new Map(moves.map((m) => [m[0].toLowerCase(), m])), done = new Set(), out = [];
+  const go = (m, way) => {
+    if (done.has(m)) return;
+    done.add(m);
+    const n = from.get(m[1].toLowerCase());
+    if (n && n !== m && !way.has(n)) go(n, new Set(way).add(m));
+    out.push(m);
+  };
+  for (const m of moves) go(m, new Set());
+  return out;
+}
+
+/** Песни, которым нужно имя: нет исполнителя или название — просто номер или имя файла. */
+export const nameless = (t) => !t.cue && !t.missing && !t.ym && (!t.artist || /^(?:track|трек|дорожка|audio ?track|unknown|без названия|untitled)?[ _\d.-]*$/i.test(t.title || '') || /^(?:unknown|неизвест)/i.test(t.artist));
+
+// ================= Голосовое управление (2.2) =================
+
+const RU_LAT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'j', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 's', ч: 'c', ш: 's', щ: 's', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'u', я: 'a', ё: 'o' };
+/** Как слово слышится: «Найт Драйв» и «Night Drive» дают почти одно и то же. */
+export function soundsLike(s) {
+  let r = String(s || '').toLowerCase().normalize('NFKC').replace(/[а-яё]/g, (c) => RU_LAT[c]);
+  r = r.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ');
+  return r.replace(/igh/g, 'ai').replace(/ph/g, 'f').replace(/th/g, 't').replace(/sch|sh|ch|tch/g, 's').replace(/ck|qu|q/g, 'k').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/x/g, 'ks').replace(/w/g, 'v')
+    .replace(/oo|ou/g, 'u').replace(/ee|ea|y/g, 'i').replace(/([bdfgklmnprstvz])i([bdfgklmnprstvz])e\b/g, '$1ai$2').replace(/([a-z])e\b/g, '$1').replace(/(.)\1+/g, '$1').replace(/\s+/g, ' ').trim();
+}
+/** Насколько два коротких текста похожи: 0…1 (расстояние Левенштейна). */
+export function nearText(a, b) {
+  if (a === b) return 1;
+  const n = a.length, m = b.length;
+  if (!n || !m) return 0;
+  let p = Array.from({ length: m + 1 }, (_, i) => i);
+  for (let i = 1; i <= n; i++) {
+    const c = [i];
+    for (let j = 1; j <= m; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    p = c;
+  }
+  return 1 - p[m] / Math.max(n, m);
+}
+/** Лучшее совпадение на слух: [индекс, оценка]. names — готовые soundsLike(). */
+export function hearName(said, names) {
+  const q = soundsLike(said);
+  let best = -1, sc = 0;
+  names.forEach((n, i) => {
+    if (!n) return;
+    let s = nearText(q, n);
+    // Сказали часть длинного названия: «включи трамвай».
+    if (s < 0.9 && q.length > 3 && ` ${n} `.includes(` ${q} `)) s = Math.max(s, 0.8 + 0.15 * (q.length / n.length));
+    if (s > sc) { sc = s; best = i; }
+  });
+  return [best, sc];
+}
+
+const NUM = { ноль: 0, один: 1, одну: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, восемь: 8, девять: 9, десять: 10, пятнадцать: 15, двадцать: 20, тридцать: 30, сорок: 40, пятьдесят: 50, шестьдесят: 60, семьдесят: 70, восемьдесят: 80, девяносто: 90, сто: 100,
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
+/** Число из фразы: «30», «тридцать пять». null — числа нет. */
+export function saidNumber(s) {
+  const d = /\d+/.exec(s);
+  if (d) return +d[0];
+  let sum = 0, any = false;
+  for (const w of s.split(' ')) if (w in NUM) { sum += NUM[w]; any = true; }
+  return any ? sum : null;
+}
+const mins = (s) => (/полчаса|half an hour/.test(s) ? 30 : /полтора часа/.test(s) ? 90 : /час|hour/.test(s) ? (saidNumber(s) || 1) * 60 : saidNumber(s));
+
+/** Короткие команды. Слова сверяются на слух с запасом: «бауза» — это «пауза». */
+const SAY = [
+  ['pause', ['пауза', 'стоп', 'останови', 'останови музыку', 'поставь на паузу', 'хватит', 'тишина', 'pause', 'stop', 'stop the music']],
+  ['play', ['играй', 'продолжай', 'продолжи', 'включи музыку', 'поехали', 'play', 'resume', 'continue', 'play music']],
+  ['next', ['дальше', 'следующая', 'следующую', 'следующий трек', 'следующая песня', 'включи следующую песню', 'включи следующую', 'переключи', 'переключи песню', 'пропусти', 'next', 'next song', 'skip', 'play the next song']],
+  ['prev', ['назад', 'предыдущая', 'предыдущую', 'предыдущая песня', 'включи предыдущую', 'включи предыдущую песню', 'верни прошлую песню', 'previous', 'previous song', 'go back']],
+  ['again', ['сначала', 'с начала', 'заново', 'включи сначала', 'ещё раз', 'start over', 'again']],
+  ['up', ['громче', 'сделай громче', 'сделай погромче', 'погромче', 'прибавь', 'louder', 'volume up', 'turn it up']],
+  ['down', ['тише', 'сделай тише', 'сделай потише', 'потише', 'убавь', 'quieter', 'volume down', 'turn it down']],
+  ['mute', ['выключи звук', 'без звука', 'mute']],
+  ['unmute', ['включи звук', 'верни звук', 'unmute']],
+  ['like', ['нравится', 'мне нравится', 'лайк', 'в избранное', 'добавь в избранное', 'поставь лайк', 'like', 'like this', 'add to favorites']],
+  ['shuffle', ['перемешай', 'вперемешку', 'включи всё вперемешку', 'случайный порядок', 'shuffle', 'shuffle everything']],
+  ['repeat', ['повторяй', 'повтори', 'повтор', 'repeat']],
+  ['what', ['что играет', 'что это играет', 'что за песня', 'кто поёт', 'кто это поёт', 'кто это', 'как называется', 'как называется песня', 'what is playing', "what's playing", 'who is this', 'what song is this']],
+  ['similar', ['похожее', 'включи похожее', 'ещё такого', 'ещё такое', 'включи что-нибудь похожее', 'что-то похожее', 'more like this', 'play something similar']],
+  ['milk', ['визуализатор', 'включи визуализатор', 'открой визуализатор', 'visualizer']],
+  ['lyrics', ['текст', 'текст песни', 'покажи текст', 'открой текст', 'lyrics', 'show lyrics']],
+  ['karaoke', ['караоке', 'включи караоке', 'выключи караоке', 'karaoke']],
+  ['close', ['закрой', 'закрой плеер', 'сверни плеер', 'close']],
+  ['favs', ['избранное', 'включи избранное', 'включи любимое', 'любимые песни', 'play my favorites', 'favorites']],
+  ['radio', ['радио', 'включи радио', 'радио глоу', 'radio']],
+  ['radiooff', ['выключи радио', 'radio off']],
+  ['work', ['режим работа', 'режим работы', 'я работаю', 'work mode']], ['game', ['режим игра', 'режим игры', 'игровой режим', 'game mode']],
+  ['party', ['вечеринка', 'режим вечеринка', 'режим вечеринки', 'устрой вечеринку', 'party mode']], ['sleep', ['режим сон', 'режим сна', 'я спать', 'спокойной ночи', 'sleep mode', 'good night']],
+  ['modeoff', ['выключи режим', 'обычный режим', 'turn off mode']],
+];
+const SAY_S = SAY.flatMap(([id, l]) => l.map((w) => [id, w.replace(/ё/g, 'е'), soundsLike(w)]));
+const WAKE = /^(?:эй |ей |hey |ok |окей )?(?:глоу|глоо|глов|гло|глау|глю|клоу|flow|флоу|gloo|glow|glo|glou|slow)(?: |$)/;
+
+/**
+ * Что сказали → что сделать: { do, n?, text? } или null. wake — фраза обязана начинаться с «Глоу».
+ * do: команды из SAY, vol (n), sleep (n минут, 0 — выключить), seek (n секунд), play (text), playx.
+ */
+export function voiceParse(said, { wake = false } = {}) {
+  let s = String(said || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}%' -]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const w = WAKE.exec(`${s} `);
+  if (w && (wake || s.length > w[0].length)) s = s.slice(w[0].length).trim(); else if (wake) return null;
+  s = s.replace(/^(?:пожалуйста|please|ну|давай|слушай|а|и) /, '').replace(/ (?:пожалуйста|please)$/, '');
+  if (!s) return wake ? { do: 'hello' } : null;
+  if (/громкость|volume/.test(s)) { const n = saidNumber(s); if (n !== null) return { do: 'vol', n: Math.min(100, n) }; if (/макс|full|max/.test(s)) return { do: 'vol', n: 100 }; }
+  if (/таймер|усни|timer|(?:выключи(?:сь)?|останови(?:сь)?) через|stop in/.test(s)) { if (/выключи таймер|отмени|убери|cancel|off/.test(s) && !/через/.test(s)) return { do: 'sleep-t', n: 0 }; return { do: 'sleep-t', n: mins(s) || 30 }; }
+  if (/перемотай|промотай|отмотай|вперед на|назад на|rewind|forward/.test(s)) { const n = (/минут|minute/.test(s) ? (saidNumber(s) || 1) * 60 : saidNumber(s) || 10); return { do: 'seek', n: /назад|отмотай|rewind|back/.test(s) ? -n : n }; }
+  const q = soundsLike(s);
+  let best = null, sc = 0;
+  for (const [id, , f] of SAY_S) { const k = nearText(q, f); if (k > sc) { sc = k; best = id; } }
+  // Чем короче слово, тем меньше ошибок прощаем.
+  if (sc >= (q.length > 9 ? 0.78 : 0.75)) return { do: best };
+  const m = /^(?:включи|включить|поставь|запусти|сыграй|найди|хочу(?: послушать)?|давай|открой|play|put on|start|find)(?: мне)? (.+)$/.exec(s);
+  if (m) {
+    const t = m[1].replace(/^(?:песню|трек|группу|исполнителя|альбом|плейлист|музыку|the song|the album|song|album|artist|playlist) /, (x) => { best = x.trim(); return ''; });
+    const kind = /альбом|album/.test(best) ? 'album' : /плейлист|playlist/.test(best) ? 'playlist' : /групп|исполн|artist/.test(best) ? 'artist' : /песн|трек|song/.test(best) ? 'track' : '';
+    return { do: 'play-x', text: t, kind: t === m[1] ? '' : kind };
+  }
+  return s.length > 2 ? { do: 'maybe', text: s } : null;
 }

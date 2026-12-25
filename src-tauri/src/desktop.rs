@@ -183,8 +183,8 @@ pub const DEFAULT_KEYS: [(&str, &str); 6] = [
 ];
 
 /// Действия, которые можно повесить на клавиши.
-const ACTIONS: [&str; 8] = [
-    "play", "next", "prev", "volup", "voldown", "like", "show", "mute",
+const ACTIONS: [&str; 9] = [
+    "play", "next", "prev", "volup", "voldown", "like", "show", "mute", "voice",
 ];
 
 fn hotkey_table(

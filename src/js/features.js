@@ -79,10 +79,10 @@ export function applyRelinks(pairs) {
   moveDiary(m);
   for (const [from, to] of m) if (BK.has(from)) { BK.set(to, BK.get(from)); BK.delete(from); }
   if (S.orig) S.orig = S.orig.map(mv);
-  invoke('paths_moved', { pairs: pairs.map((x) => [x.from, x.to]) }).catch(() => {});
   for (const p of meta.playlists) p.tracks = p.tracks.map(mv);
   S.queue = S.queue.map(mv);
   saveMeta();
+  return invoke('paths_moved', { pairs: pairs.map((x) => [x.from, x.to]) }).catch(() => {});
 }
 
 export function relinkDialog(manual = false) {

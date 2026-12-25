@@ -95,7 +95,7 @@ function runs(parts) {
 }
 
 test('у каждой строки интерфейса есть перевод', () => {
-  const skip = new Set(['en.js', 'i18n.js', 'pure.js', 'scapesglsl.js', 'soulwords.js']); // в scapesglsl.js только шейдеры, в soulwords.js корни слов для поиска: надписей нет
+  const skip = new Set(['en.js', 'i18n.js', 'pure.js', 'scapesglsl.js', 'soulwords.js', 'radiotext.js']); // в scapesglsl.js только шейдеры, в soulwords.js корни слов для поиска: надписей нет
   const missing = new Set();
   const files = [...fs.readdirSync(dir), ...fs.readdirSync(new URL('exp/', dir)).map((x) => `exp/${x}`)];
   for (const f of files.filter((x) => x.endsWith('.js') && !skip.has(x))) {

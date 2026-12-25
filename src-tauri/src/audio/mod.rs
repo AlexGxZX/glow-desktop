@@ -16,7 +16,7 @@
 //! `audio-time`, `audio-advanced`, `audio-ended`, `audio-device`.
 
 pub mod bpmkey;
-mod decode;
+pub mod decode;
 mod dj;
 mod dsd;
 mod dsp;
@@ -31,6 +31,7 @@ pub mod second;
 mod sinc;
 pub mod stems;
 pub mod structure;
+pub mod quality;
 pub mod taste;
 pub mod vcore;
 mod vis;

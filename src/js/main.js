@@ -36,6 +36,8 @@ import { initPrint } from './print.js';
 import { initMood } from './mood.js';
 import { initEar } from './ear.js';
 import { initModes } from './modes.js';
+import { initRadio } from './radio.js';
+import { initVoice } from './voice.js';
 import { scheduleTaste } from './similar.js';
 import { initDj } from './djui.js';
 import { initStage, placeStage } from './stage.js';
@@ -210,6 +212,7 @@ export async function init() {
   initMaps();
   initPrint(renderWave);
   initMood();
+  initRadio(); initVoice(); // ведущий и голосовые команды (2.2)
   initModes(); // работа, игра, вечеринка, сон (2.2)
   initEar(); // настроение по звуку и словам (2.2)
   scheduleTaste(60000);

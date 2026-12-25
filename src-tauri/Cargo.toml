@@ -52,6 +52,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 mdns-sd = { version = "0.23", default-features = false }
 if-addrs = "0.15"
 socket2 = "0.6"
+# Распознавание песен (2.2): отпечаток звука Chromaprint для AcoustID.
+rusty-chromaprint = "0.3"
+# Голос ведущего (2.2): буквы в том виде, в каком их ждёт модель (NFKD).
+unicode-normalization = "0.1"
 
 [features]
 # Автосубтитры на видеокарте (1.38): нужен Vulkan SDK, включается при выпуске (release.yml).

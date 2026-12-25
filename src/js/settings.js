@@ -1,5 +1,7 @@
 // Glow для ПК — settings.js (часть интерфейса, вынесена из main.js).
 
+import { radioOn } from './radio.js';
+import { voiceBtn, wakeSync } from './voice.js';
 import { dressTitle } from './letters.js';
 import { mapsStatus, scheduleMaps, stopMaps } from './songmap.js';
 import { moodLyrics } from './mood.js';
@@ -201,6 +203,7 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Порядок в медиатеке</div><div class="set-card">
       ${row('Капсулы времени', capsulesText(), `<button class="btn" data-cmd="capsules">${I.timer}Показать</button>`)}
+      ${row('Порядок в файлах', 'Узнать песни без названий, проверить качество, разложить файлы по папкам. Сначала покажет, что изменится', `<button class="btn" data-go="tidy">${I.tidy}Открыть</button>`)}
       ${row('Дубликаты', 'Одинаковые треки в нескольких копиях: покажет, какая лучше по качеству, лишние можно отправить в корзину', `<button class="btn" data-go="dupes">${I.search}Найти</button>`)}
       ${row('Пропавшие треки', 'Если файлы переместили или переименовали, Glow найдёт их по тегам и перенесёт плейлисты, оценки и историю', `<button class="btn" data-cmd="relink">${I.search}Найти</button>`)}
       ${row('Плейлисты из других плееров', 'Импорт .m3u и .m3u8 — или просто перетащи файл плейлиста в окно Glow', `<button class="btn" data-cmd="m3u-import">${I.playlist}Импорт .m3u</button>`)}
@@ -571,7 +574,7 @@ export async function importStyle() {
   }
 }
 
-const HK_NAMES = [['play', 'Пауза / продолжить'], ['next', 'Следующий трек'], ['prev', 'Предыдущий трек'], ['volup', 'Громче'], ['voldown', 'Тише'], ['mute', 'Выключить звук'], ['like', 'В избранное'], ['show', 'Показать, что играет']];
+const HK_NAMES = [['play', 'Пауза / продолжить'], ['next', 'Следующий трек'], ['prev', 'Предыдущий трек'], ['volup', 'Громче'], ['voldown', 'Тише'], ['mute', 'Выключить звук'], ['like', 'В избранное'], ['show', 'Показать, что играет'], ['voice', 'Голосовая команда']];
 
 /** «Игровой режим»: глобальные клавиши, всплывашка поверх игр, Glow в Win+G. */
 function gameGroup() {
@@ -623,6 +626,8 @@ export function afterSetting(key, rerender = true) {
   saveSettings();
   // 1.36: стиль перетекает в стиль; если переход невозможен, меняем сразу, как раньше.
   if (key === 'style' && styleMorph(async () => { await refreshTheme(); if (rerender && S.view.name === 'settings') render($('#content').scrollTop); })) return;
+  if (key === 'voice' || key === 'voiceWake') { voiceBtn(); wakeSync(); if (key === 'voice' && rerender && S.view.name === 'settings') render($('#content').scrollTop); }
+  if (key === 'radio') { const on = settings.radio; settings.radio = !on; radioOn(on); if (rerender && S.view.name === 'settings') render($('#content').scrollTop); }
   if (key === 'weather') fetchWeather(true);
   if (key === 'weatherPower') applyWeather();
   if (['unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'quality'].includes(key)) placeStage();

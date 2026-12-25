@@ -26,6 +26,7 @@ use tauri::http::{Request, Response};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
+mod acoust;
 mod asr;
 mod audio;
 mod clip;
@@ -46,7 +47,10 @@ mod shelf;
 mod sync;
 mod memory;
 mod thumbs;
+mod tidy;
+mod tts;
 mod video;
+mod voice;
 mod weather;
 mod web;
 mod world3d;
@@ -1835,6 +1839,22 @@ pub fn run() {
             ear::ear_get,
             ear::ear_line,
             ear::ear_text,
+            tidy::organize_apply,
+            tidy::organize_last,
+            tidy::organize_undo,
+            tidy::paths_moved,
+            tidy::lyrics_find,
+            audio::quality::quality_check,
+            audio::quality::quality_all,
+            acoust::acoust_find,
+            voice::voice_start,
+            voice::voice_stop,
+            voice::voice_free,
+            tts::tts_status,
+            tts::tts_download,
+            tts::tts_cancel,
+            tts::tts_delete,
+            tts::tts_say,
             motion::motion_cover,
             motion::pick_motion,
             video::video_scan,

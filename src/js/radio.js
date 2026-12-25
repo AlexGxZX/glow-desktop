@@ -1,0 +1,189 @@
+// Glow для ПК — radio.js (2.2): «Радио Glow». Ведущий без интернета говорит поверх вступления: что играет, давно ли ты это
+// слушал, иногда шутит. Голос — Supertonic (tts.rs), а пока он не скачан, говорит голос Windows. Музыка на это время тише.
+
+import { EAR, earAt } from './ear.js';
+import { t as tl } from './i18n.js';
+import { I } from './icons.js';
+import { hostLine } from './radiotext.js';
+import { S, curTrack, engine, meta, saveSettings, settings } from './state.js';
+import { $, LANG, TAURI, clamp, invoke, toast } from './util.js';
+
+export const TTS = { ready: false, mb: 0, busy: false, done: 0, total: 0 };
+const R = { ctx: null, src: null, an: null, on: false, seq: 0, used: [], prev: null, n: 0, path: '', duck: 1, raf: 0, timer: 0, hi: false, utt: null };
+const subs = new Set();
+export const onTts = (f) => { subs.add(f); };
+const tell = () => { for (const f of subs) f(); };
+
+// ---------- Музыка тише, пока говорят ----------
+
+/** Плавно приглушить музыку до k от выбранной громкости; 1 — вернуть. Ползунок не трогаем. */
+export function duck(k) {
+  if (engine.casting) return;
+  clearInterval(R.timer);
+  const from = R.duck, t0 = performance.now(), ms = k < from ? 260 : 700;
+  R.timer = setInterval(() => {
+    const p = clamp((performance.now() - t0) / ms, 0, 1);
+    R.duck = from + (k - from) * p * p * (3 - 2 * p);
+    // Ядро берёт квадрат громкости: корень делает приглушение ровным на слух.
+    engine.setVolume(settings.volume * Math.sqrt(R.duck));
+    if (p >= 1) clearInterval(R.timer);
+  }, 25);
+}
+
+// ---------- Голос ----------
+
+const winVoice = () => {
+  const l = window.speechSynthesis ? speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(LANG === 'en' ? 'en' : 'ru')) : [];
+  // Только голоса самого компьютера: сетевые отправили бы текст наружу.
+  return l.find((v) => v.localService) || null;
+};
+export const voiceKind = () => (TTS.ready ? 'glow' : winVoice() ? 'win' : '');
+
+/** Сказать фразу. Обещание — когда договорил (или не вышло). */
+export async function speak(text, { chime = false, quiet = 0.26 } = {}) {
+  hush();
+  const id = ++R.seq;
+  if (settings.audioExclusive) return false; // устройство целиком отдано музыке
+  if (TTS.ready) {
+    let buf;
+    try { buf = await invoke('tts_say', { text, lang: LANG === 'en' ? 'en' : 'ru', voice: settings.radioVoice || 'M1', free: false }); } catch (e) { console.warn('radio', e); return false; }
+    if (id !== R.seq) return false;
+    if (!R.ctx) R.ctx = new AudioContext();
+    const c = R.ctx;
+    await c.resume();
+    const a = await c.decodeAudioData(buf instanceof ArrayBuffer ? buf : new Uint8Array(buf).buffer);
+    if (id !== R.seq) return false;
+    duck(quiet); show(text);
+    let at = c.currentTime + 0.3;
+    if (chime) { bell(c, at); at += 0.75; }
+    // Чуть тёплого «эфира»: срез низа, лёгкий подъём середины и сжатие, как в студии.
+    const s = c.createBufferSource(), lo = c.createBiquadFilter(), mid = c.createBiquadFilter(), cmp = c.createDynamicsCompressor(), g = c.createGain(), an = c.createAnalyser();
+    lo.type = 'highpass'; lo.frequency.value = 95; mid.type = 'peaking'; mid.frequency.value = 2600; mid.gain.value = 2.5; cmp.threshold.value = -20; cmp.ratio.value = 3.5; an.fftSize = 512;
+    g.gain.value = (settings.muted ? 0 : clamp(settings.volume * settings.volume * 1.5, 0.05, 1)) * (settings.radioVol || 1);
+    s.buffer = a; s.connect(lo).connect(mid).connect(cmp).connect(g).connect(c.destination); cmp.connect(an);
+    R.src = s; R.an = an; s.start(at); meter();
+    await new Promise((done) => { s.onended = done; });
+  } else {
+    const v = winVoice();
+    if (!v) return false;
+    duck(quiet); show(text);
+    await new Promise((done) => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.voice = v; u.lang = v.lang; u.rate = 1.05; u.volume = settings.muted ? 0 : clamp(settings.volume * 1.3, 0.1, 1);
+      u.onend = u.onerror = done; R.utt = u; speechSynthesis.speak(u);
+    });
+  }
+  if (id !== R.seq) return true;
+  R.src = null; R.utt = null; duck(1); show('');
+  return true;
+}
+/** Замолчать сразу. */
+export function hush() {
+  R.seq++;
+  if (R.src) { try { R.src.onended = null; R.src.stop(); } catch { /* уже договорил */ } R.src = null; duck(1); show(''); }
+  if (R.utt) { speechSynthesis.cancel(); R.utt = null; duck(1); show(''); }
+}
+/** Позывные: три мягкие ноты. */
+function bell(c, at) {
+  [659.3, 830.6, 987.8].forEach((f, i) => {
+    const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), t = at + i * 0.13;
+    o.frequency.value = f; o2.frequency.value = f * 2.01; o2.type = 'sine';
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.11 * clamp(settings.muted ? 0 : settings.volume * 1.4, 0, 1), t + 0.012); g.gain.exponentialRampToValueAtTime(0.0004, t + 0.9);
+    o.connect(g); o2.connect(g); g.connect(c.destination); o.start(t); o2.start(t); o.stop(t + 1); o2.stop(t + 1);
+  });
+}
+
+// ---------- Табличка «В эфире» ----------
+
+function show(text) {
+  let e = $('#onair');
+  if (!text) { if (e) e.classList.remove('on'); cancelAnimationFrame(R.raf); return; }
+  if (!e) {
+    e = document.createElement('div'); e.id = 'onair';
+    e.innerHTML = `<span class="oa-lamp">${tl('В эфире')}</span><span class="oa-bars">${'<i></i>'.repeat(5)}</span><span class="oa-t" data-noi18n></span><button class="icon-btn" title="Замолчать">${I.close}</button>`;
+    e.querySelector('button').onclick = hush;
+    document.body.append(e);
+    void e.offsetWidth;
+  }
+  e.querySelector('.oa-t').textContent = text;
+  e.classList.add('on');
+}
+function meter() {
+  const bars = document.querySelectorAll('#onair .oa-bars i'), d = new Uint8Array(256);
+  const step = () => {
+    if (!R.src || !R.an) return;
+    R.an.getByteFrequencyData(d);
+    bars.forEach((b, i) => { b.style.transform = `scaleY(${Math.max(0.14, d[3 + i * 5] / 235)})`; });
+    R.raf = requestAnimationFrame(step);
+  };
+  cancelAnimationFrame(R.raf); step();
+}
+
+// ---------- Ведущий ----------
+
+const facts = (t) => {
+  const now = new Date(), at = (k) => (EAR.ready ? earAt(t.path, k) || 0 : 0), l = meta.last[t.path], p = R.prev;
+  const mood = [['angry', 'angry', 0.72], ['sad', 'sad', 0.7], ['dance', 'dance', 0.75], ['calm', 'calm', 0.75]].map(([m, k, lim]) => [m, at(k) - lim]).sort((a, b) => b[1] - a[1])[0];
+  return { t: t.title, a: t.artist, pt: p && p.title, pa: p && p.artist, plays: Math.max(0, (meta.plays[t.path] || 0)), lastDays: R.last && R.last.p === t.path ? R.last.d : l ? (now / 1000 - l) / 86400 : 0,
+    year: parseInt(t.year, 10) || 0, now: now.getFullYear(), secs: t.duration || 0, hour: now.getHours(), wday: now.getDay(), mood: mood[1] > 0 ? mood[0] : '', used: R.used };
+};
+function compose(kind, t) {
+  const r = hostLine(kind, t ? facts(t) : { used: R.used }, LANG === 'en' ? 'en' : 'ru');
+  R.used = [...R.used, r.line].slice(-14);
+  return r.text;
+}
+
+function onSong() {
+  const t = curTrack();
+  if (!t || t.path === R.path) return;
+  R.path = t.path;
+  hush();
+  const prev = R.prev;
+  if (settings.radio && !S.mini) {
+    R.n--;
+    // Между делом ведущий молчит: на альбоме подряд, на коротких вставках и под видео он лишний.
+    if ((R.n <= 0 || R.hi) && t.duration > 45 && !document.body.classList.contains('vid-open') && !engine.casting) {
+      const kind = R.hi ? 'hello' : 'now';
+      setTimeout(() => { if (settings.radio && R.path === t.path && engine.playing) { R.prev = prev; const text = compose(kind, t); R.prev = t; speak(text, { chime: kind === 'hello' || Math.random() < 0.35 }); } }, 900);
+      R.hi = false; R.n = +settings.radioEvery || 2;
+    }
+  }
+  R.prev = t;
+}
+
+export function radioOn(on = !settings.radio) {
+  if (on && !voiceKind()) { toast(tl('Скачай голос ведущего: Настройки, Доп. контент, Радио Glow'), 5000); return; }
+  if (on && settings.audioExclusive) { toast(tl('В эксклюзивном режиме звука ведущему негде говорить. Выключи его в настройках звука'), 5000); return; }
+  settings.radio = on; saveSettings(); tell();
+  if (on) { R.hi = true; R.n = 0; const t = curTrack(); toast(tl('Радио Glow в эфире')); if (t && engine.playing) { R.hi = false; R.n = +settings.radioEvery || 2; speak(compose('hello', t), { chime: true }); } }
+  else { hush(); speak(compose('bye')); setTimeout(freeVoice, 15000); }
+}
+export const radioTest = () => speak(compose('test'), { chime: true }).then((ok) => { if (!ok) toast(tl('Голос не заговорил. Проверь, что он скачан и звук не в эксклюзивном режиме'), 5000); });
+export const sayWhat = () => { const t = curTrack(); if (t) speak(compose('what', t)); };
+/** Память под голос держим, только пока ведущий работает. */
+const freeVoice = () => { if (!settings.radio && !R.src && TTS.ready) invoke('tts_say', { text: '', lang: 'ru', voice: 'M1', free: true }).catch(() => {}); };
+
+// ---------- Модель ----------
+
+export async function ttsStatus() {
+  const s = TAURI ? await invoke('tts_status').catch(() => null) : null;
+  if (s && typeof s === 'object') { TTS.ready = !!s.ready; TTS.mb = s.mb || 0; }
+  tell();
+}
+export async function ttsLoad() {
+  if (TTS.busy) { invoke('tts_cancel').catch(() => {}); return; }
+  TTS.busy = true; TTS.done = TTS.total = 0; tell();
+  try { await invoke('tts_download'); toast(tl('Голос ведущего готов')); } catch (e) { toast(String(e), 5000); }
+  TTS.busy = false; ttsStatus();
+}
+export async function ttsDrop() { hush(); await invoke('tts_delete').catch((e) => toast(String(e), 5000)); ttsStatus(); }
+
+export function initRadio() {
+  if (TAURI && TAURI.event) TAURI.event.listen('tts-progress', (e) => { const p = e.payload || {}; TTS.done = p.done || 0; TTS.total = p.total || 0; tell(); });
+  if (window.speechSynthesis) speechSynthesis.getVoices();
+  // Когда слушали в прошлый раз, узнаём до того, как песня запишется в историю.
+  engine.addEventListener('trackchange', () => { const t = curTrack(); if (t && t.path !== R.path) { const l = meta.last[t.path]; R.last = { p: t.path, d: l ? (Date.now() / 1000 - l) / 86400 : 0 }; } onSong(); });
+  engine.addEventListener('statechange', () => { if (!engine.playing && R.path) hush(); });
+  R.hi = true;
+  setTimeout(ttsStatus, 1500);
+}

@@ -32,7 +32,7 @@ const LASTFM_KEY: Option<&str> = option_env!("GLOW_LASTFM_KEY");
 const LASTFM_SECRET: Option<&str> = option_env!("GLOW_LASTFM_SECRET");
 const DISCORD_APP_ID: &str = "1573998800916324383";
 
-fn agent() -> ureq::Agent {
+pub(crate) fn agent() -> ureq::Agent {
     // 1.34: через «Прокси для онлайн-функций», если он задан.
     static AGENT: crate::proxy::Cached = crate::proxy::Cached::new();
     AGENT.get(|b| {
@@ -364,6 +364,19 @@ fn lyrics_cache(app: &AppHandle, path: &str) -> PathBuf {
     let dir = data_dir(app).join("lyrics");
     let _ = fs::create_dir_all(&dir);
     dir.join(format!("{}.lrc", hash_bytes(path.as_bytes())))
+}
+
+/// Где лежит скачанный раньше текст песни.
+pub(crate) fn lyrics_saved(app: &AppHandle, path: &str) -> PathBuf {
+    lyrics_cache(app, path)
+}
+
+/// Файл песни переехал — скачанный текст едет за ним.
+pub(crate) fn lyrics_moved(app: &AppHandle, from: &str, to: &str) {
+    let (a, b) = (lyrics_cache(app, from), lyrics_cache(app, to));
+    for e in ["lrc", "src", "none"] {
+        let _ = fs::rename(a.with_extension(e), b.with_extension(e));
+    }
 }
 
 /// Текст для трека: из кэша, иначе из открытых источников по очереди (`sources`). «Не найдено» тоже запоминаем на неделю,

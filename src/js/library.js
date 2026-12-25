@@ -5,6 +5,7 @@ import { next, playTracks, prev, setVolume, toggleFav, toggleMute, togglePlay, u
 import { S, curTrack, engine, favs, isFav, flushNow, meta, saveSettings, setLibrary, settings } from './state.js';
 import { $, TAURI, invoke, toast, tracksWord } from './util.js';
 import { gameNotify, hotkeysForRust } from './game.js';
+import { voiceListen } from './voice.js';
 import { render } from './views.js';
 import { videoMedia } from './video.js';
 import { keepPics } from './ui.js';
@@ -56,6 +57,7 @@ export function redraw() {
 }
 
 export async function scan(quiet = false) {
+  if (S.tidying) return; // файлы как раз раскладываются по папкам: перечитаем после
   if (S.scanning) { S.rescan = true; return; }
   if (!settings.folders.length) { setLibrary([]); render(); return; }
   S.scanning = true;
@@ -107,6 +109,7 @@ export function onMedia(action) {
     case 'pause': engine.pause(); break;
     case 'show': gameNotify('track'); break;
     case 'mute': toggleMute(true); gameNotify('mute'); break;
+    case 'voice': voiceListen(); break;
     case 'next': next(); break;
     case 'prev': prev(); break;
     case 'stop': engine.stop(); break;
