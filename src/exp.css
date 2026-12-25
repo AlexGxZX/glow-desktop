@@ -415,4 +415,4 @@ body.style-vhs .playerbar .icon-btn.on { color: #ff8a4c; }
 .now.exp .now-top :is(.icon-btn, .now-src) { color: #fff; text-shadow: 0 1px 3px #000; }
 .now.exp:is(.exp-bar, :not(.exp-ready)) .now-top, .now.exp .now-top:is(:hover, :focus-within) { opacity: 1; }
 /* Гирлянда (Новый год) закрывала бы верх сцены: обложку, подписи ручки. */
-body:has(#now.exp:not(.hidden)) #ny { visibility: hidden; }
+body.is-exp #ny { visibility: hidden; }

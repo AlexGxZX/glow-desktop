@@ -29,14 +29,16 @@ use tauri_plugin_dialog::DialogExt;
 mod acoust;
 mod asr;
 mod audio;
-mod clip;
 mod cast;
+mod clip;
 mod cue;
 mod desktop;
 mod ear;
 mod game;
 mod genius;
 mod lyrdb;
+mod memory;
+mod mend;
 mod motion;
 mod mpv;
 mod mxm;
@@ -45,7 +47,6 @@ mod pad;
 mod proxy;
 mod shelf;
 mod sync;
-mod memory;
 mod thumbs;
 mod tidy;
 mod tts;
@@ -163,7 +164,14 @@ fn data_dir(app: &AppHandle) -> PathBuf {
 // ---------- Хранилище настроек в файлах ----------
 
 /// Что хранится: настройки, избранное/оценки/плейлисты/история, очередь, свои стили, черновик стиля.
-const STORE_KEYS: &[&str] = &["settings", "meta", "resume", "customStyles", "styleDraft", "hearing"];
+const STORE_KEYS: &[&str] = &[
+    "settings",
+    "meta",
+    "resume",
+    "customStyles",
+    "styleDraft",
+    "hearing",
+];
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 
 fn store_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
@@ -391,9 +399,45 @@ fn save_cache(app: &AppHandle, tracks: &[Track]) {
 /// Читать теги снисходительно: битый фрейм (например, год из двух цифр) пропускается,
 /// а не мешает открыть файл. При записи такой фрейм просто исчезает.
 fn read_tagged(p: &Path) -> lofty::error::Result<lofty::file::TaggedFile> {
-    lofty::probe::Probe::open(p)?
-        .options(ParseOptions::new().parsing_mode(ParsingMode::Relaxed))
+    let opts = || ParseOptions::new().parsing_mode(ParsingMode::Relaxed);
+    let first = lofty::probe::Probe::open(p)?.options(opts()).read();
+    if first.as_ref().is_ok_and(|t| !t.tags().is_empty()) {
+        return first;
+    }
+    // Не открылся или вышел безымянным: возможно, между тегом и звуком мусор (2.2).
+    match mend::mended_file(p) {
+        Some(b) => lofty::probe::Probe::with_file_type(
+            std::io::Cursor::new(b),
+            lofty::file::FileType::Mpeg,
+        )
+        .options(opts())
         .read()
+        .or(first),
+        None => first,
+    }
+}
+
+/// Записать теги. Lofty не узнаёт MP3 с мусором перед звуком: тогда сначала убираем мусор, потом пишем (2.2).
+fn save_tag(tag: &Tag, p: &Path) -> Result<(), String> {
+    let err = match tag.save_to_path(p, WriteOptions::default()) {
+        Ok(()) => return Ok(()),
+        Err(e) => e,
+    };
+    if matches!(err.kind(), lofty::error::ErrorKind::UnknownFormat) {
+        if let Some(b) = mend::mended_file(p) {
+            return mend::replace_with(p, &b, |tmp| {
+                tag.save_to_path(tmp, WriteOptions::default())
+                    .map_err(|e| e.to_string())
+            })
+            .map_err(|e| format!("Не удалось записать теги: {e}"));
+        }
+    }
+    Err(match mend::real_kind(p) {
+        Some(k) if ext_of(p).as_deref() == Some("mp3") => {
+            format!("Это {k}, а не MP3: у файла чужое расширение")
+        }
+        _ => format!("Не удалось записать теги: {err}"),
+    })
 }
 
 fn write_cover(covers: &Path, key: &str, data: &[u8]) -> Option<String> {
@@ -1148,10 +1192,13 @@ fn write_tags_blocking(app: &AppHandle, path: &str, e: TagEdit) -> Result<Track,
         tag.push_picture(pic);
     }
 
-    tag.save_to_path(p, WriteOptions::default())
-        .map_err(|err| format!("Не удалось записать теги: {err}"))?;
+    save_tag(tag, p)?;
+    Ok(reread(app, path).0)
+}
 
-    // Перечитываем трек и обновляем кэш медиатеки.
+/// Перечитать трек с диска и обновить кэш медиатеки. Второе — изменилось ли что-нибудь.
+fn reread(app: &AppHandle, path: &str) -> (Track, bool) {
+    let p = Path::new(path);
     let meta = fs::metadata(p).ok();
     let mtime = meta
         .as_ref()
@@ -1167,13 +1214,41 @@ fn write_tags_blocking(app: &AppHandle, path: &str, e: TagEdit) -> Result<Track,
         .map(|t| t.added)
         .unwrap_or_else(now_secs);
     let t = read_track(p, path, mtime, size, added, &cover_dir(app));
-    if let Some(slot) = cache.iter_mut().find(|x| x.path == path) {
-        *slot = t.clone();
-    } else {
-        cache.push(t.clone());
+    let json = |t: &Track| serde_json::to_string(t).unwrap_or_default();
+    let changed = match cache.iter_mut().find(|x| x.path == path) {
+        Some(slot) => {
+            let other = json(slot) != json(&t);
+            *slot = t.clone();
+            other
+        }
+        None => {
+            cache.push(t.clone());
+            true
+        }
+    };
+    if changed {
+        save_cache(app, &cache);
     }
-    save_cache(app, &cache);
-    Ok(t)
+    (t, changed)
+}
+
+/// Теги могли поменять в другой программе, не тронув дату файла: сканирование такого не видит.
+/// Спрашиваем файл, когда песня заиграла или открыли сведения о ней (2.2). None — всё по-старому.
+#[tauri::command]
+async fn reread_track(app: AppHandle, path: String) -> Option<Track> {
+    if cue::is_cue_path(&path) || !Path::new(&path).is_file() {
+        return None;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        if !load_cache(&app).iter().any(|t| t.path == path) {
+            return None;
+        }
+        let (t, changed) = reread(&app, &path);
+        changed.then_some(t)
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Записать теги и обложку в файл. Возвращает обновлённый трек.
@@ -1339,14 +1414,40 @@ async fn pick_profile(app: AppHandle) -> Option<String> {
         .map(|p| p.to_string())
 }
 
+/// Что сказать Проводнику: выделить файл, а если его уже нет, открыть ближайшую живую папку.
+#[cfg(any(target_os = "windows", test))]
+fn explorer_arg(path: &str, exists: impl Fn(&Path) -> bool) -> String {
+    let p = path.trim_start_matches(r"\\?\").replace('/', "\\");
+    if exists(Path::new(&p)) {
+        return format!("/select,\"{p}\"");
+    }
+    let mut dir = p.as_str();
+    while let Some(i) = dir.trim_end_matches('\\').rfind('\\') {
+        dir = &dir[..i];
+        // «C:» без черты — текущая папка диска, а не его корень.
+        let root = if dir.ends_with(':') {
+            format!("{dir}\\")
+        } else {
+            dir.to_string()
+        };
+        if exists(Path::new(&root)) {
+            return format!("\"{root}\"");
+        }
+    }
+    format!("\"{p}\"")
+}
+
 /// Открыть папку с файлом и выделить его.
 #[tauri::command]
 fn reveal(path: String) {
     let path = cue::file_part(&path).to_string();
     #[cfg(target_os = "windows")]
     {
+        // Проводник сам разбирает строку: в кавычках должен быть только путь. Если взять в них всё вместе
+        // с /select (так делает Command для путей с пробелами), он молча открывает «Документы».
+        use std::os::windows::process::CommandExt;
         let _ = std::process::Command::new("explorer")
-            .arg(format!("/select,{}", path))
+            .raw_arg(explorer_arg(&path, |p| p.exists()))
             .spawn();
     }
     #[cfg(target_os = "macos")]
@@ -1716,6 +1817,7 @@ pub fn run() {
             save_profile,
             pick_image,
             write_tags,
+            reread_track,
             pick_cover,
             save_cover_bytes,
             store_read_all,
@@ -1907,4 +2009,31 @@ pub fn run() {
         ])
         .run(context)
         .expect("не удалось запустить Glow");
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::explorer_arg;
+    use std::path::Path;
+
+    #[test]
+    fn explorer_gets_quoted_path_only() {
+        let here = |p: &Path| {
+            [
+                r"C:\",
+                r"C:\My Music",
+                r"C:\My Music\Ben, Nichols- The Last.mp3",
+            ]
+            .contains(&p.to_str().unwrap())
+        };
+        assert_eq!(
+            explorer_arg(r"\\?\C:\My Music/Ben, Nichols- The Last.mp3", here),
+            r#"/select,"C:\My Music\Ben, Nichols- The Last.mp3""#
+        );
+        assert_eq!(
+            explorer_arg(r"C:\My Music\gone\a.mp3", here),
+            r#""C:\My Music""#
+        );
+        assert_eq!(explorer_arg(r"C:\no\a.mp3", here), r#""C:\""#);
+    }
 }

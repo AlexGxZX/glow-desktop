@@ -325,6 +325,7 @@ export function mountList(host, all, ctx0 = {}) {
     if (ctx.idx) ctx.idx = ctx.idx.filter((_, i) => keep.has(all[i]));
     ctx.own = false;
   }
+  if (host.id === 'tl' && host.parentElement) host.parentElement.classList.add('has-tl');
   S.viewList = items;
   S.viewCtx = ctx;
   S.sel = S.selFrom = -1;

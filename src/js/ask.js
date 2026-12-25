@@ -1,7 +1,7 @@
 // Glow для ПК — ask.js (2.2): поиск своими словами. «Грустное из 90-х без рэпа», «для тренировки до 4 минут»,
 // «похоже на Кино» — фразу разбирает askParse (pure.js), настроение знает «Слух» (ear.js). Интернет не нужен.
 
-import { EAR, earMap } from './ear.js';
+import { EAR, earMap, earStart } from './ear.js';
 import { I } from './icons.js';
 import { askParse, hash01 } from './pure.js';
 import { similarTo } from './similar.js';
@@ -14,6 +14,7 @@ export const askRead = (q) => askParse(q, { genres: S.genres.map((g) => g.name),
 
 /** Песни под разобранную фразу. */
 export async function askFind(a) {
+  await earStart();
   let list = S.tracks.filter((t) => !t.missing);
   const at = new Map();
   if (a.like) {
@@ -33,6 +34,7 @@ const mood = (a) => a.rules.some((r) => r.field.startsWith('m_'));
 
 /** Экран «понял так». */
 export function renderAsk(c, q, a) {
+  S.askTried = true;
   c.innerHTML = viewHead({ title: `«${q}»`, noCover: true, actions: false }) + '<div id="tl"></div>';
   askFind(a).then((list) => {
     if (S.view.name !== 'search' || S.view.param !== q) return;

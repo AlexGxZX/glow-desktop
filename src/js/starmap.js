@@ -28,7 +28,6 @@ void main(){
   gl_Position = vec4(p / (res * .5) * vec2(1., -1.), 0., 1.);
   tw = .82 + .18 * sin(time * (.6 + s.y * 1.7) + s.y * 40.);
   float in1 = clamp(born * 1.6 - s.y * .6, 0., 1.);
-  // Туманность — те же звёзды, только каждая огромная и едва заметная.
   if (fog > 0.) { gl_PointSize = clamp(zoom * dpr * 5.5, 40., 900.); col = c * .15 * born; return; }
   float r = s.x * (1. + near * 1.5);
   big = clamp((r - 3.) / 6., 0., 1.);

@@ -210,6 +210,20 @@ export function fileInfo(t) {
     <div class="kv">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${esc(v)}</div>`).join('')}</div>
     <div class="modal-foot"><button class="btn" id="fi-reveal">${I.folder}Показать в папке</button></div>`);
   $('#fi-reveal', m.el).addEventListener('click', () => invoke('reveal', { path: t.path }));
+  freshTags(t);
+}
+
+/** Теги поменяли в другой программе, а дата файла прежняя: сканирование этого не видит. Спрашиваем сам файл (2.2). */
+export async function freshTags(t) {
+  if (!t || t.ym || t.missing || t.path.includes('|')) return;
+  const upd = await invoke('reread_track', { path: t.path }).catch(() => null);
+  if (!upd || !upd.path) return;
+  const all = S.full || S.tracks, i = all.findIndex((x) => x.path === upd.path);
+  if (i < 0) return;
+  all[i] = upd;
+  setLibrary(all);
+  updateNowPlaying();
+  if (S.vl) render($('#content').scrollTop);
 }
 
 /**

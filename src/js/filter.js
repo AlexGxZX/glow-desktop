@@ -90,7 +90,7 @@ export function filterItems(host, items, kind, redo, text) {
   bar.classList.toggle('find', !!f && (f.open || !!f.q));
   bar.classList.toggle('on', on);
   bar.classList.toggle('only', !chips);
-  $('.flt-n', bar).textContent = on ? `${out.length} из ${items.length}` : '';
+  $('.flt-n', bar).textContent = on ? `${out.length} / ${items.length}` : '';
   $('[data-fcmd="save"]', bar).style.display = on && kind === 'list' && out.length ? '' : 'none';
   $('[data-fcmd="reset"]', bar).style.display = on ? '' : 'none';
   return { items: out, on, none: on && !out.length };

@@ -200,3 +200,27 @@ test('голос: названия узнаются на слух', () => {
   const names = ['Night Drive', 'Последний трамвай', 'Still Dead', 'Кино', 'Neon Coast', 'Blue Hour'], f = names.map(soundsLike);
   for (const [s, i] of [['найт драйв', 0], ['последней трамвай', 1], ['стил дэд', 2], ['кино', 3], ['неон коуст', 4], ['трамвай', 1], ['блю аур', 5]]) { const [k, sc] = hearName(s, f); assert.equal(k, i, `${s} ${sc}`); assert.ok(sc > 0.55, `${s} ${sc}`); }
 });
+
+test('стили: нет :has() у body, html и #content — с ним прокрутка списка теряет кадры (2.2)', async () => {
+  const fs = await import('node:fs');
+  const dir = new URL('../../src/', import.meta.url);
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.css'))) {
+    const css = fs.readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const bad = /(?:^|[\s,}])(?:body|html|#content)[\w.#[\]="-]*:has\(/.exec(css);
+    assert.equal(bad, null, `${f}: ${bad && bad[0]}`);
+  }
+});
+
+test('Радио Glow: реплики заполнены целиком и не повторяются подряд (2.2)', async () => {
+  const { hostLine, LINES } = await import('../../src/js/radiotext.js');
+  for (const lang of ['ru', 'en']) {
+    const used = [];
+    for (let i = 0; i < 60; i++) {
+      const r = hostLine('now', { t: 'Неон', a: 'Кино', pt: 'Звезда', pa: 'Сплин', plays: i, lastDays: i * 9, year: 1984, now: 2026, secs: 200 + i * 9, hour: i % 24, wday: i % 7, mood: 'sad', used: used.slice(-5) }, lang);
+      assert.ok(r.text.length > 5 && !/[{}]|undefined|NaN/.test(r.text), r.text);
+      assert.ok(!used.slice(-5).includes(r.line), 'повтор');
+      used.push(r.line);
+    }
+    assert.ok(Object.keys(LINES[lang]).length > 15);
+  }
+});

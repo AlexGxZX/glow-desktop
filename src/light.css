@@ -110,5 +110,5 @@ body:is(.mini, .vid-open) #ny { display: none; }
 body.ny-on #app { grid-template-rows: calc(var(--title) + 22px) minmax(0, 1fr) var(--bar); }
 body.ny-on .titlebar { height: var(--title); align-self: start; }
 /* Над яркой стеной обложек стекло темнее и мутнее: кнопки и время должны читаться. */
-body.rglass:has(#content.wall-on) .playerbar { background-color: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(calc(var(--gblur) * .55)) var(--lens, blur(0px)) saturate(1.3) brightness(.8); }
-body.light.rglass:has(#content.wall-on) .playerbar { background-color: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(calc(var(--gblur) * .55)) var(--lens, blur(0px)) saturate(1.3) brightness(1.15); }
+body.rglass.is-wall .playerbar { background-color: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(calc(var(--gblur) * .55)) var(--lens, blur(0px)) saturate(1.3) brightness(.8); }
+body.light.rglass.is-wall .playerbar { background-color: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(calc(var(--gblur) * .55)) var(--lens, blur(0px)) saturate(1.3) brightness(1.15); }

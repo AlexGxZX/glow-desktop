@@ -10,7 +10,7 @@
 /* ---------- окно мини-плеера в режиме скина ---------- */
 #mini-skin { display: none; }
 body.mini.mini-skinned #mini-skin { display: flex; position: fixed; inset: 0; justify-content: center; align-items: flex-start; overflow: hidden; }
-html:has(body.mini.mini-skinned), body.mini.mini-skinned { background: transparent !important; transition: none; }
+html.is-clear, body.mini.mini-skinned { background: transparent !important; transition: none; }
 body.mini.mini-skinned #bg-art, body.mini.mini-skinned #bg-glow, body.mini.mini-skinned #bg-fx, body.mini.mini-skinned #fx { visibility: hidden; }
 body.mini.mini-skinned .mini-player { display: none; }
 body.mini.mini-skinned .toast { bottom: 18px; }

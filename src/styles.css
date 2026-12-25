@@ -199,10 +199,11 @@ body.glass .tl-head { background: transparent; backdrop-filter: blur(24px); }
 .row:hover .stars { opacity: 1; }
 .stars button:hover { transform: scale(1.15); }
 .eqbars { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
-.eqbars i { width: 3px; background: var(--accent-text); border-radius: 1px; animation: eqb 1s infinite ease-in-out; }
+.eqbars i { width: 3px; height: 14px; transform-origin: 50% 100%; background: var(--accent-text); border-radius: 1px; animation: eqb 1s infinite ease-in-out; }
 .eqbars i:nth-child(2) { animation-delay: -.4s; } .eqbars i:nth-child(3) { animation-delay: -.7s; }
 .eqbars.paused i { animation-play-state: paused; }
-@keyframes eqb { 0%,100% { height: 4px; } 50% { height: 14px; } }
+/* Растяжением, а не высотой: высота заставляла раскладывать страницу заново на каждом кадре (2.2). */
+@keyframes eqb { 0%,100% { transform: scaleY(.29); } 50% { transform: none; } }
 
 .ph { width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted);
   background: linear-gradient(135deg, rgb(var(--accent-rgb) / .35), var(--surface)); }
@@ -1754,7 +1755,7 @@ body.pl-on[data-pl-card="outline"] :is(.now-meta, .now-bottom .progress-row) { b
 .lab-dock-body .lab-c input[type="range"] { width: 120px; }
 .lab-dock-body .lab-c .select { max-width: 160px; }
 .lab-dock-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
-body:has(#lab-dock) .now-body, body:has(#lab-dock) .now-bottom { margin-right: 370px; }
+body.is-lab .now-body, body.is-lab .now-bottom { margin-right: 370px; }
 
 /* Шрифты стилей (1.19, те же, что в Glow для Android 2.0.1). Лицензия SIL OFL — src/fonts/OFL.txt */
 @font-face { font-family: "Glow Pixel"; src: url("fonts/pressstart2p.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -2058,7 +2059,7 @@ body.vid-pip .vid-vol, body.vid-pip #vid-mute { display: none; }
 .ym-login-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 
 /* 1.31: кадр рисует libmpv в окне под страницей — всё, что под экраном видео, прозрачное. */
-html:has(body.vid-mpv.vid-open), body.vid-mpv.vid-open { background: transparent !important; transition: none; }
+html.is-clear, body.vid-mpv.vid-open { background: transparent !important; transition: none; }
 body.vid-mpv.vid-open #bg-art, body.vid-mpv.vid-open #bg-glow, body.vid-mpv.vid-open #bg-fx,
 body.vid-mpv.vid-open #app, body.vid-mpv.vid-open #now, body.vid-mpv.vid-open #mini, body.vid-mpv.vid-open #editor { visibility: hidden; }
 body.vid-mpv .vid { background: transparent; animation: none; }
@@ -2095,7 +2096,7 @@ body.light.glass .tip, body.light.glass .help-pop, body.light.glass .tips-offer 
 
 .has-new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; pointer-events: none;
   background: var(--accent); box-shadow: 0 0 0 2px var(--bg), 0 0 calc(10px * var(--glow) + 2px) rgb(var(--accent-rgb) / .9);
-  animation: newPulse 2.4s var(--ease) infinite; }
+  animation: newPulse 2.4s var(--ease) 3; }
 @keyframes newPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
 
 .tour { position: fixed; inset: 0; z-index: 420; opacity: 0; transition: opacity .2s var(--ease); }

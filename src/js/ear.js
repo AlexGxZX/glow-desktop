@@ -112,6 +112,9 @@ export async function earStatus() {
   }
   tell();
 }
+/** Разобранное с прошлых запусков уже прочитано? Поиску словами и похожим лучше подождать мгновение, чем сказать «не нашлось». */
+let first = null;
+export const earStart = () => first || (first = earStatus());
 export async function earLoad() {
   if (EAR.busy) { invoke('ear_cancel').catch(() => {}); return; }
   EAR.busy = true; EAR.done = EAR.total = 0; tell();
@@ -133,5 +136,5 @@ export function initEar() {
   if (!TAURI) return;
   if (TAURI.event) TAURI.event.listen('ear-progress', (e) => { const p = e.payload || {}; EAR.done = p.done || 0; EAR.total = p.total || 0; tell(); });
   engine.addEventListener('trackchange', follow);
-  setTimeout(() => earStatus().then(() => { follow(); scheduleEar(40000); }), 1200);
+  setTimeout(() => earStart().then(() => { follow(); scheduleEar(40000); }), 1200);
 }

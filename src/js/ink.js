@@ -223,11 +223,17 @@ function loop(now) {
   // Музыка на паузе и мышь стоит: вода успокаивается, и считать нечего.
   if (I.idle > 7) return;
   I.raf = requestAnimationFrame(loop);
-  if (listMoving()) { I.last = 0; return; }
-  const gap = now - I.last;
+  // Список едет: краска не замирает, а рисуется вдвое реже и отдаёт прокрутке видеокарту. На слабой, где уже
+  // пришлось уменьшать картинку, по-прежнему ждёт.
+  const gap = now - I.last, ride = listMoving();
+  if (ride) {
+    if (I.lvl || settings.quality === 'low') { I.last = 0; return; }
+    if (I.last && gap < 62) return;
+    I.t += I.last ? Math.min(0.03, gap / 2000) : 0;
+  }
   if (I.last && gap < (nowShown() && settings.quality === 'high' ? 14 : 30)) return;
   // Кадры не успевают — уменьшаем разрешение, в крайнем случае краска остаётся только на экране плеера.
-  if (I.last && gap < 400) I.slow = I.slow * 0.97 + (gap > 58 ? 0.03 : 0);
+  if (I.last && gap < 400 && !ride) I.slow = I.slow * 0.97 + (gap > 58 ? 0.03 : 0);
   if (I.slow > 0.72) { I.slow = 0; if (I.lvl < 2) { I.lvl++; size(); } else if (!nowShown()) { I.weak = true; place(); return; } }
   const dt = Math.min(0.033, I.last ? gap / 1000 : 0.016);
   I.last = now; I.t += dt; I.frames++;

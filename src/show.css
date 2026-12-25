@@ -105,4 +105,4 @@ body:not(.light) #ilight { mix-blend-mode: normal; }
 
 /* В визуализаторе гирлянду прячем: картина во весь экран. */
 #ny { transition: opacity .5s; }
-body:has(#now.milk-in) #ny { opacity: 0; }
+body.is-milk #ny { opacity: 0; }

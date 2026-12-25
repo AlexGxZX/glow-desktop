@@ -122,6 +122,7 @@ export function render(scroll = 0) {
   const inp = document.activeElement, caret = inp && inp.classList.contains('flt-in') ? inp.selectionStart : -1;
   const v = S.view;
   const libEmpty = !S.tracks.length;
+  c.classList.remove('has-tl');
   c.classList.toggle('wall-on', (v.name === 'wall' || v.name === 'sky') && !libEmpty);
   if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow', 'video', 'yandex', 'connect', 'catalog', 'home3d', 'know', 'diary'].includes(v.name)) {
     c.innerHTML = S.scanning
@@ -132,6 +133,7 @@ export function render(scroll = 0) {
     const fn = VIEWS[v.name] || VIEWS.tracks;
     fn(c, v.param);
   }
+  if ([...c.children].some((x) => x.id === 'tl')) c.classList.add('has-tl');
   const inp2 = caret >= 0 && $('.flt-in', c);
   if (inp2) { inp2.focus({ preventScroll: true }); inp2.setSelectionRange(caret, caret); }
   markSidebar();

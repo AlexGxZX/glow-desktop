@@ -4,7 +4,7 @@ import { I } from './icons.js';
 import { initI18n } from './i18n.js';
 import { STYLES, applyTheme } from './theme.js';
 import { createEditor, registerCustom } from './editor.js';
-import { confirmModal, openModal, promptModal } from './dialogs.js';
+import { confirmModal, freshTags, openModal, promptModal } from './dialogs.js';
 import { indexLrcFolder, relinkDialog } from './features.js';
 import { bindUi } from './handlers.js';
 import { applyDesktop, scan, watchFolders } from './library.js';
@@ -35,6 +35,7 @@ import { initMaps } from './songmap.js';
 import { initPrint } from './print.js';
 import { initMood } from './mood.js';
 import { initEar } from './ear.js';
+import { initMirror } from './mirror.js';
 import { initModes } from './modes.js';
 import { initRadio } from './radio.js';
 import { initVoice } from './voice.js';
@@ -118,15 +119,18 @@ export function bindPointerLight() {
 /** Шапка при прокрутке: название раздела, «Слушать» и «Наверх». */
 export function bindScrollHead() {
   initGlide();
+  initMirror();
   const c = $('#content'), head = $('#scroll-head');
   const upd = () => {
-    const title = $('.view-head .display', c);
+    // Шапка меняется раз за прокрутку, а событие приходит на каждом кадре: лишний раз страницу не трогаем.
+    const title = c.scrollTop > 180 ? $('.view-head .display', c) : null;
     // В настройках вместо шапки прилипают вкладки.
-    const show = c.scrollTop > 180 && !!title && !c.querySelector('.set-tabs, .flt.on, .flt.find');
+    const show = !!title && !c.querySelector('.set-tabs, .flt.on, .flt.find');
     head.classList.toggle('show', show);
     if (show) {
-      $('#sh-title').textContent = title.textContent;
-      $('#sh-play').style.display = S.viewList.length ? '' : 'none';
+      const name = $('#sh-title'), play = $('#sh-play'), look = S.viewList.length ? '' : 'none';
+      if (name.textContent !== title.textContent) name.textContent = title.textContent;
+      if (play.style.display !== look) play.style.display = look;
     }
   };
   c.addEventListener('scroll', upd, { passive: true });
@@ -214,6 +218,8 @@ export async function init() {
   initMood();
   initRadio(); initVoice(); // ведущий и голосовые команды (2.2)
   initModes(); // работа, игра, вечеринка, сон (2.2)
+  let fresh = 0;
+  engine.addEventListener('trackchange', () => { clearTimeout(fresh); fresh = setTimeout(() => freshTags(curTrack()), 2500); });
   initEar(); // настроение по звуку и словам (2.2)
   scheduleTaste(60000);
   initDj(); // темп и тональность (1.34)

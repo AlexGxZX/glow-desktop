@@ -111,13 +111,14 @@ function loop(now) {
   if (!N.cv || !N.cv.isConnected || !N.id || document.hidden) return;
   const open = nowShown(), gap = open ? 15 : 30;
   N.raf = requestAnimationFrame(loop);
-  if (listMoving()) { N.last = 0; return; }
-  if (N.last && now - N.last < gap) return;
+  const ride = listMoving();
+  if (ride && (N.q < 1 || settings.quality === 'low')) { N.last = 0; return; }
+  if (N.last && now - N.last < (ride ? 62 : gap)) return; // список едет: рисуем реже, но не замираем
   const raw = N.last ? now - N.last : 16;
   N.last = now;
   scapeFrame(Math.min(0.05, raw / 1000), open);
   // Слабая видеокарта: слой рисуется мельче, а не дёргается.
-  if (engine.playing) { N.slow = N.slow * 0.96 + (raw > gap + 17 ? 0.04 : 0); if (N.slow > 0.45 && N.q > 0.4) { N.q *= 0.78; N.slow = 0; } }
+  if (engine.playing && !ride) { N.slow = N.slow * 0.96 + (raw > gap + 17 ? 0.04 : 0); if (N.slow > 0.45 && N.q > 0.4) { N.q *= 0.78; N.slow = 0; } }
   if (N.play < 0.004 && now > N.wake && !N.trailOn) { cancelAnimationFrame(N.raf); N.raf = 0; }
 }
 

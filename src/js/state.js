@@ -150,7 +150,7 @@ export const S = {
 };
 /** Экран плеера на виду: открыт или ещё улетает. Свет и краска до конца полёта остаются на нём. */
 export const nowShown = () => S.nowOpen || S.nowLeaving;
-// Список едет: живые фоны (краска, свет обложки, стили «Живой свет») замирают на последнем кадре и отдают видеокарту прокрутке.
+// Список едет: живые фоны (краска, свет обложки, стили «Живой свет») рисуются вдвое реже (на слабой видеокарте замирают) и отдают её прокрутке.
 let scrolledAt = -1e9;
 if (typeof document !== 'undefined') document.addEventListener('scroll', (e) => { if (e.target && e.target.id === 'content') scrolledAt = performance.now(); }, { capture: true, passive: true });
 export const listMoving = () => performance.now() - scrolledAt < 160 && !nowShown();

@@ -126,7 +126,8 @@ body.no-anim :is(.nav-rest, .nav-more > .nav svg) { transition: none; }
 .w3-gpu { font-weight: 600; text-align: right; max-width: 45%; }
 /* Меню скрыто: на широком окне настройки и списки стоят по центру, а не у левого края. */
 body.nav-hidden .settings { margin-inline: auto; }
-body.nav-hidden #content:has(> #tl) > * { max-width: 1320px; margin-inline: auto; }
+/* Не :has(> #tl): с ним каждая новая строка списка заставляла пересчитывать стили всей страницы (2.2). */
+body.nav-hidden #content.has-tl > * { max-width: 1320px; margin-inline: auto; }
 /* Sunset: к низу меню небо горит, под подписями его чуть гасим. */
 body.style-sunset .sidebar { background-image: linear-gradient(rgb(52 16 34 / .12), rgb(52 16 34 / .46)); }
 body.style-sunset .sidebar .overline { color: #ffece0; }

@@ -1977,7 +1977,7 @@ await scenario('текст с настроением и какой трек иг
   await holdAt(pg, 83, () => !document.querySelector('.k-now').classList.contains('show'), null, 'выключили, а трек в углу остался');
 }, { init: MUSIC });
 
-await scenario('вырезанная обложка без квадрата, кнопка Material You без тени, прокрутка останавливает фон, свечение кинотекста (2.0)', async (pg) => {
+await scenario('вырезанная обложка без квадрата, кнопка Material You без тени, прокрутка бережёт фон, свечение кинотекста (2.0)', async (pg) => {
   const style = (id) => pg.evaluate(async (v) => { (await import('./js/state.js')).settings.style = v; (await import('./js/settings.js')).afterSetting('style'); }, id);
   await pg.dblclick('.row[data-i="1"]');
   await style('amethyst');
@@ -2008,14 +2008,19 @@ await scenario('вырезанная обложка без квадрата, к�
   const face = await pg.evaluate(() => { const c = getComputedStyle(document.querySelector('#n-play'), '::before'); return [parseFloat(c.width), parseFloat(c.height)]; });
   check(Math.abs(face[0] - face[1]) < 1, `фигура кнопки вытянута: ${face}`);
   await pg.evaluate(async () => (await import('./js/player.js')).closeNow());
-  // Пока список едет, живой фон стоит; остановился — фон снова идёт.
+  // Пока список едет, живой фон рисуется реже, а при качестве «Низкое» стоит; остановился — фон снова идёт (2.2).
   await style('halo');
   await sleep(1200);
   const t = () => pg.evaluate(async () => (await import('./js/scapes.js')).scapeState().t);
   await pg.evaluate(() => { let n = 0; window.__mv = setInterval(() => { document.querySelector('#content').scrollTop = 100 + (n++ % 2) * 60; }, 40); });
   await sleep(700);
+  const live = await pg.evaluate(async () => { const N = (await import('./js/scapes.js')).scapeState(); N.q = 1; N.slow = 0; return N.t; });
+  await sleep(900);
+  check(await t() > live, 'фон замер во время прокрутки');
+  await pg.evaluate(async () => { (await import('./js/state.js')).settings.quality = 'low'; });
+  await sleep(200);
   const a = await t(); await sleep(700);
-  check(await t() === a, 'фон рисуется во время прокрутки');
+  check(await t() === a, 'на низком качестве фон рисуется во время прокрутки');
   await pg.evaluate(() => clearInterval(window.__mv));
   await pg.waitForFunction(async (v) => (await import('./js/scapes.js')).scapeState().t > v, a, { timeout: 8000 });
   // Свечение слов — готовая картинка, а не тень текста.
@@ -3088,6 +3093,135 @@ await scenario('клип: окно, просмотр, съёмка в MP4 (2.1)'
   await sleep(300);
   check(await inApp(pg, async () => (await import('./js/state.js')).engine.playing), 'после закрытия песня не продолжилась');
 });
+
+// ================= 2.2 =================
+
+const EAR22 = `const P=(a,k)=>{const al=['Afterglow','Midnight Static','Город спит','Prism','Slow Waves','Тёплые лампы'][a];return 'C:\\\\Music\\\\'+al+'\\\\'+(k+1)+'.wav#'+(a*9+k+1)};const A={};for(let a=0;a<6;a++)for(let k=0;k<9;k++)A[P(a,k)]=Array.from({length:22},(_,j)=>(a*53+j*41+k*5)%255);sessionStorage.setItem('ear','1');sessionStorage.setItem('earAll',JSON.stringify(A));`;
+const SKY22 = "sessionStorage.setItem('bigLib','2400');sessionStorage.setItem('tasteMap','1');sessionStorage.setItem('ear','1');const A={};for(let i=0;i<2400;i++)A[`D:\\\\Big\\\\${Math.floor((i*7919%997)/997*90)}\\\\${i}.flac`]=Array.from({length:22},(_,k)=>(i*(k+3)*37)%255);sessionStorage.setItem('earAll',JSON.stringify(A));";
+const HIST22 = `
+const P=(a,k)=>{const al=['Afterglow','Midnight Static','Город спит','Prism','Slow Waves','Тёплые лампы'][a];return 'C:\\\\Music\\\\'+al+'\\\\'+(k+1)+'.wav#'+(a*9+k+1)};const h=[],plays={},now=Date.now()/1000;
+for(let d=400;d>=0;d--){const n=(d*7919)%9;for(let i=0;i<n;i++){const p=P((d*3+i)%6,(d+i*i)%9);h.push({p,t:Math.floor(now-d*86400-i*300)});plays[p]=(plays[p]||0)+1}}
+h.sort((a,b)=>a.t-b.t);sessionStorage.setItem('mockFiles',JSON.stringify({settings:JSON.stringify({magView:true}),meta:JSON.stringify({history:h,plays,last:{},ratings:{},playlists:[],favorites:[]})}));
+const A={};for(let a=0;a<6;a++)for(let k=0;k<9;k++)A[P(a,k)]=Array.from({length:22},(_,j)=>(a*53+j*41+k*5)%255);sessionStorage.setItem('ear','1');sessionStorage.setItem('earAll',JSON.stringify(A));`;
+// Условие внутри приложения: ждём, пока асинхронная проверка вернёт правду.
+const inTime = async (pg, fn, msg, ms = 20000) => { const t0 = Date.now(); while (!(await inApp(pg, fn))) { check(Date.now() - t0 < ms, msg); await sleep(150); } };
+const gone = (pg, sel) => pg.waitForFunction((s) => !document.querySelector(s), sel);
+
+await scenario('фильтр Ctrl+F, панель выделения, правая панель, быстрый взгляд (2.2)', async (pg) => {
+  await pg.keyboard.press('Control+f');
+  await pg.keyboard.type('неон');
+  await pg.waitForFunction(() => / \/ /.test(document.querySelector('.flt-n').textContent));
+  const n = (await pg.textContent('.flt-n')).split(' / ').map(Number);
+  check(n[0] > 0 && n[0] < n[1], `фильтр не сузил список: ${n}`);
+  await pg.keyboard.press('Escape');
+  await pg.waitForFunction(() => !document.querySelector('.flt-n') || !document.querySelector('.flt-n').textContent);
+  await pg.click('.row[data-i="1"]');
+  await pg.click('.row[data-i="4"]', { modifiers: ['Shift'] });
+  await pg.waitForFunction(() => /4/.test((document.querySelector('#pickbar') || {}).textContent || ''));
+  await pg.screenshot({ path: path.join(shots, 'pickbar.png') });
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.evaluate(() => document.activeElement.blur());
+  await pg.keyboard.press('q');
+  for (const t of ['info', 'text', 'queue']) { await pg.click(`[data-ptab="${t}"]`); await pg.waitForSelector(`[data-ptab="${t}"].on`); }
+  await pg.keyboard.press('q');
+  await pg.click('#sidebar [data-view="albums"]');
+  await sleep(400);
+  await pg.keyboard.press('ArrowDown');
+  await pg.keyboard.press('ArrowRight');
+  await pg.keyboard.press('Space');
+  await pg.waitForSelector('#peek');
+  check(await inApp(pg, async () => (await import('./js/state.js')).engine.playing), 'пробел на альбоме поставил паузу');
+  await sleep(400);
+  await pg.screenshot({ path: path.join(shots, 'peek.png') });
+  await pg.keyboard.press('Space');
+  await gone(pg, '#peek');
+});
+
+await scenario('карта музыки: звёзды, путь становится плейлистом (2.2)', async (pg) => {
+  await pg.click('#sidebar [data-view="sky"]');
+  await inTime(pg, async () => { const M = (await import('./js/starmap.js')).skyState(); return !!(M && M.pts && M.pts.length > 2000); }, 'звёзды не появились');
+  await sleep(1500);
+  await pg.click('[data-sky="draw"]');
+  await pg.mouse.move(400, 300);
+  await pg.mouse.down();
+  for (let i = 0; i < 20; i++) await pg.mouse.move(400 + i * 25, 300 + Math.sin(i / 3) * 90);
+  await pg.mouse.up();
+  await sleep(700);
+  await pg.screenshot({ path: path.join(shots, 'sky.png') });
+  await inTime(pg, async () => { const M = (await import('./js/starmap.js')).skyState(); return M.path && M.path.length > 3; }, 'не дождались');
+}, { init: SKY22 });
+
+await scenario('журналы и дневник: альбом, исполнитель, заметка (2.2)', async (pg) => {
+  const go22 = (a, i) => inApp(pg, async ([a, i]) => { const { S } = await import('./js/state.js'); (await import('./js/views.js')).go(a, a === 'album' ? S.albums[i].key : a === 'artist' ? S.artists[i].name : undefined); }, [a, i]);
+  await go22('album', 0);
+  await pg.waitForSelector('.mag');
+  await go22('artist', 1);
+  await pg.waitForSelector('.mag');
+  await go22('diary');
+  await pg.click('.dy-card');
+  await pg.fill('#dy-note', 'Хороший день');
+  await pg.evaluate(() => document.activeElement.blur());
+  await sleep(300);
+  check(await pg.evaluate(() => Object.values(JSON.parse(localStorage.getItem('glow.diary'))).some((x) => x.note === 'Хороший день')), 'заметка не сохранилась');
+  await pg.screenshot({ path: path.join(shots, 'diary.png') });
+}, { init: HIST22 });
+
+await scenario('поиск словами и режимы: понял запрос, режим вернул настройки (2.2)', async (pg) => {
+  await pg.fill('#search', 'спокойное без вокала до 5 минут');
+  await pg.waitForFunction(() => document.querySelectorAll('#content .row').length > 0 && /Понял так/.test(document.querySelector('#content').textContent));
+  await pg.screenshot({ path: path.join(shots, 'ask.png') });
+  await pg.fill('#search', '');
+  const st = () => inApp(pg, async () => { const { settings } = await import('./js/state.js'); return JSON.stringify([settings.nightMode, settings.volume, settings.ink, settings.style]); });
+  const was = await st();
+  await pg.click('#btn-doing');
+  await pg.click('[data-m="sleep"]');
+  await inTime(pg, async () => (await import('./js/state.js')).settings.doing === 'sleep', 'не дождались');
+  await sleep(800);
+  check(await st() !== was, 'режим ничего не поменял');
+  await inApp(pg, async () => { (await import('./js/modes.js')).doingOff(); });
+  await sleep(300);
+  check(await st() === was, `настройки не вернулись: ${was} → ${await st()}`);
+}, { init: EAR22 });
+
+await scenario('порядок в файлах: узнать, проверить, разложить и вернуть (2.2)', async (pg) => {
+  await inApp(pg, async () => { const { S } = await import('./js/state.js'); S.tracks[1].artist = ''; S.tracks[4].title = 'Track 07'; (await import('./js/views.js')).go('tidy'); });
+  await pg.click('[data-td="n-go"]');
+  await pg.click('[data-td="n-save"]');
+  await pg.click('[data-k="quality"]');
+  await pg.click('[data-td="q-go"]');
+  await sleep(1500);
+  await pg.click('[data-k="folders"]');
+  const paths = () => inApp(pg, async () => (await import('./js/state.js')).S.tracks.map((t) => t.path).sort().join());
+  const was = await paths();
+  await pg.click('[data-td="o-go"]');
+  await sleep(300);
+  check(await paths() === was, 'файлы переехали без вопроса');
+  await pg.click('#cm-ok');
+  await pg.waitForSelector('[data-td="o-undo"]');
+  check(await paths() !== was, 'файлы не переехали');
+  await pg.screenshot({ path: path.join(shots, 'tidy.png') });
+  await pg.click('[data-td="o-undo"]');
+  await sleep(1200);
+  check(await paths() === was, 'файлы не вернулись');
+});
+
+await scenario('голос и радио: команды, чужая речь, ведущий замолкает (2.2)', async (pg) => {
+  check(!(await pg.isVisible('#btn-voice')), 'кнопка голоса видна без включения');
+  await inApp(pg, async () => { const { settings } = await import('./js/state.js'); settings.voice = true; (await import('./js/settings.js')).afterSetting('voice'); });
+  const em = (p) => pg.evaluate((p) => (window.__glowListeners.voice || []).forEach((f) => f({ payload: p })), p);
+  const say = async (t) => { await sleep(500); await pg.click('#btn-voice'); await sleep(300); await em({ stage: 'text', text: t }); await sleep(400); };
+  await say('Громкость тридцать.');
+  check(await inApp(pg, async () => Math.round((await import('./js/state.js')).settings.volume * 100)) === 30, 'громкость не поменялась');
+  await say('Включи группу Мира Вейл');
+  await inTime(pg, async () => { const t = (await import('./js/state.js')).curTrack(); return t && t.artist === 'Mira Vale'; }, 'не дождались');
+  await say('абракадабра шурум бурум');
+  check(/Не понял/.test(await pg.textContent('#voice')), 'непонятное не признано непонятным');
+  await inApp(pg, async () => { (await import('./js/radio.js')).radioOn(true); });
+  await pg.waitForSelector('#onair', { timeout: 15000 });
+  await sleep(400);
+  await pg.screenshot({ path: path.join(shots, 'radio.png') });
+  check(await pg.evaluate(() => (window.__said || []).length > 0), 'ведущий ничего не сказал');
+}, { init: "sessionStorage.setItem('tts','1');sessionStorage.setItem('ttsLen','7');window.__asr=['lite'];" });
 
 await browser.close();
 server.close();
