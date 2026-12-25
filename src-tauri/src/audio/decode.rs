@@ -188,11 +188,31 @@ pub struct SymSource {
     total: Option<u64>,
     codec: String,
     buf: Option<SampleBuffer<f32>>,
-    /// Сколько кадров выбросить после перехода (точная перемотка).
-    skip: u64,
+    /// Кадр, с которого должен начаться звук после перехода (точная перемотка).
+    target: Option<u64>,
 }
 
+/// Разгон перед местом перехода: MP3, AAC и Vorbis восстанавливают кадр по предыдущим, и без них первые доли
+/// секунды звучат иначе, чем при обычной игре. Разгон декодируем и выбрасываем.
+const WARM: u64 = 9216;
+
 impl SymSource {
+    /// Метка времени дорожки в кадрах.
+    fn frame_of(&self, ts: u64) -> u64 {
+        let tb = self
+            .format
+            .tracks()
+            .iter()
+            .find(|t| t.id == self.track_id)
+            .and_then(|t| t.codec_params.time_base);
+        match tb {
+            Some(tb) if tb.numer != 1 || tb.denom != self.rate => {
+                (ts as f64 * tb.numer as f64 / tb.denom as f64 * self.rate as f64).round() as u64
+            }
+            _ => ts,
+        }
+    }
+
     fn open(path: &Path, ext: &str, want: Option<u32>) -> Result<Self, String> {
         let file = File::open(path).map_err(|e| e.to_string())?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
@@ -240,7 +260,7 @@ impl SymSource {
             format,
             dec,
             buf: None,
-            skip: 0,
+            target: None,
         })
     }
 }
@@ -297,12 +317,17 @@ impl Source for SymSource {
             let ch = spec.channels.count().max(1);
             self.ch = ch;
             let mut s = buf.samples().to_vec();
-            if self.skip > 0 {
-                let drop = (self.skip as usize).min(frames);
-                self.skip -= drop as u64;
-                s.drain(..drop * ch);
-                if s.is_empty() {
+            if let Some(to) = self.target {
+                // Место куска берём из файла, а не считаем от начала: битый или пустой кадр не сдвинет звук.
+                let at = self.frame_of(packet.ts());
+                if at + frames as u64 <= to {
                     continue;
+                }
+                self.target = None;
+                if at < to {
+                    s.drain(..(to - at) as usize * ch);
+                } else if at - to <= self.rate as u64 {
+                    s.splice(0..0, std::iter::repeat_n(0.0, (at - to) as usize * ch));
                 }
             }
             return Ok(Some(s));
@@ -310,32 +335,18 @@ impl Source for SymSource {
     }
 
     fn seek(&mut self, frame: u64) -> Result<(), String> {
-        let secs = frame as f64 / self.rate as f64;
+        // Полкадра сверху: 3,3 с × 44 100 в дробных числах чуть меньше целого, и переход попадал на кадр раньше.
+        let from = frame.saturating_sub(WARM) as f64 + 0.5;
         let to = SeekTo::Time {
-            time: Time::from(secs),
+            time: Time::from(from / self.rate as f64),
             track_id: Some(self.track_id),
         };
-        match self.format.seek(SeekMode::Accurate, to) {
-            Ok(s) => {
-                self.dec.reset();
-                // Метки времени дорожки обычно в кадрах; если нет — считаем через time_base.
-                let delta = s.required_ts.saturating_sub(s.actual_ts);
-                let tb = self
-                    .format
-                    .tracks()
-                    .iter()
-                    .find(|t| t.id == self.track_id)
-                    .and_then(|t| t.codec_params.time_base);
-                self.skip = match tb {
-                    Some(tb) => (delta as f64 * tb.numer as f64 / tb.denom as f64
-                        * self.rate as f64)
-                        .round() as u64,
-                    None => delta,
-                };
-                Ok(())
-            }
-            Err(e) => Err(e.to_string()),
-        }
+        self.format
+            .seek(SeekMode::Accurate, to)
+            .map_err(|e| e.to_string())?;
+        self.dec.reset();
+        self.target = Some(frame);
+        Ok(())
     }
 }
 

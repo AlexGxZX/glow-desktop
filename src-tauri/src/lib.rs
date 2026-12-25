@@ -38,6 +38,7 @@ mod game;
 mod genius;
 mod lyrdb;
 mod memory;
+mod revive;
 mod mend;
 mod motion;
 mod mpv;
@@ -308,6 +309,7 @@ async fn store_digest(app: AppHandle) -> Result<Option<HashMap<String, [f64; 2]>
 
 /// Перед выходом: журнал — в снимок, чтобы и прежние версии Glow видели всё.
 pub(crate) fn store_close(app: &AppHandle) {
+    revive::leaving();
     let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if let Err(e) = store::compact(&data_dir(app)) {
         eprintln!("meta: {e}");
@@ -1836,6 +1838,7 @@ pub fn run() {
             desktop::setup(app.handle());
             audio::init(app.handle());
             game::init(app.handle());
+            revive::init(app.handle());
             memory::init(app.handle());
             pad::start(app.handle());
             yandex::init(app.handle());
@@ -1918,6 +1921,8 @@ pub fn run() {
             desktop::watch_folders,
             desktop::set_ui_lang,
             desktop::window_ready,
+            revive::win_alive,
+            revive::revive_take,
             check_update,
             install_update,
             net::online_lyrics,

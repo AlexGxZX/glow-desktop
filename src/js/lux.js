@@ -98,7 +98,7 @@ function loop(now) {
   L.raf = 0;
   if (!L.on || document.hidden || !L.cv) return;
   L.raf = requestAnimationFrame(loop);
-  if (listMoving() && (settings.quality === 'low' || now - L.last < 62)) return; // список едет: свет обновляется реже, но не замирает
+  if (listMoving() && settings.quality === 'low') return;
   if (now - L.last < 30 && !S.nowLeaving) return; // за улетающей обложкой свет идёт каждый кадр
   const dt = Math.min(0.06, (now - L.last) / 1000);
   L.last = now;

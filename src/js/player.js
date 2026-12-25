@@ -98,7 +98,7 @@ export function cycleRepeat() {
   toast({ off: 'Повтор выключен', all: 'Повтор очереди', one: 'Повтор трека' }[S.repeat], 1400);
 }
 
-export function startCurrent(autoplay, startAt = 0) {
+export function startCurrent(autoplay, startAt = 0, quiet = false) {
   const t = curTrack();
   if (!t) return;
   if (t.missing) { toast(`Файл не найден: ${t.title}`); return; }
@@ -106,7 +106,7 @@ export function startCurrent(autoplay, startAt = 0) {
   engine.setLoop(S.repeat === 'one');
   engine.load(t, { autoplay, startAt });
   onTrackChanged();
-  if (autoplay) gameNotify('track');
+  if (autoplay && !quiet) gameNotify('track');
 }
 
 export function nextIndex() {
@@ -142,6 +142,8 @@ function themeSoon() {
 }
 
 export function onTrackChanged() {
+  // Ведущий, «Слух» и свежие теги ждут этого события (2.2.3: раньше его никто не отправлял).
+  engine.dispatchEvent(new Event('trackchange'));
   genreTrack();
   ymTrackChanged(curTrack(), S.listened);
   S.listened = 0; S.counted = false; S.lastTime = 0;
@@ -282,9 +284,10 @@ export function saveResume() {
   });
 }
 
-export function restoreResume() {
+/** rv — что играло, если Glow сам открылся заново после сбоя окна (revive.rs). */
+export function restoreResume(rv = null) {
   const r = LS.get('resume', null);
-  if (!settings.resume || !r || !r.queue || !r.queue.length) return;
+  if ((!settings.resume && !rv) || !r || !r.queue || !r.queue.length) return;
   const curPath = r.queue[r.qi];
   S.queue = r.queue.filter((p) => S.byPath.has(p));
   if (!S.queue.length) return;
@@ -293,7 +296,8 @@ export function restoreResume() {
   S.repeat = r.repeat || 'off';
   S.orig = r.orig ? r.orig.filter((p) => S.byPath.has(p)) : null;
   const pos = S.queue[S.qi] === curPath ? r.pos || 0 : 0;
-  startCurrent(false, pos);
+  const at = rv && rv.path ? S.queue.indexOf(rv.path) : -1;
+  if (at >= 0) { if (S.queue[S.qi] !== rv.path) S.qi = at; startCurrent(!!rv.playing, rv.t || 0, true); } else startCurrent(false, pos);
   updateButtons();
 }
 

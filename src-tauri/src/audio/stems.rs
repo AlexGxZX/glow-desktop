@@ -776,14 +776,23 @@ fn pick() -> Option<(String, bool)> {
 /// Очередь к видеокарте: пока нейросеть считает, наш процесс уступает (1.40.2). Окно Glow рисует
 /// отдельный процесс WebView2, его кадры проходят первыми и не ждут модель. Видео через libmpv
 /// живёт в нашем процессе, поэтому без работы приоритет сразу обычный.
+/// 2.2.3: когда голоса впереди хватает или считается следующая песня, уступаем полностью. Иначе видеокарта занята
+/// нейросетью на 100 %, и всё окно идёт рывками.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Yield {
+    No = 2,
+    Some = 1,
+    Full = 0,
+}
+
 #[cfg(windows)]
-fn gpu_yield(on: bool) {
+fn gpu_yield(way: Yield) {
     use windows::core::{s, w};
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use windows::Win32::System::Threading::GetCurrentProcess;
-    static NOW: AtomicBool = AtomicBool::new(false);
-    if NOW.swap(on, Ordering::Relaxed) == on {
+    static NOW: AtomicU32 = AtomicU32::new(Yield::No as u32);
+    if NOW.swap(way as u32, Ordering::Relaxed) == way as u32 {
         return;
     }
     // D3DKMT_SCHEDULINGPRIORITYCLASS: 0 — IDLE, 1 — BELOW_NORMAL, 2 — NORMAL.
@@ -792,7 +801,7 @@ fn gpu_yield(on: bool) {
         let Ok(m) = LoadLibraryW(w!("gdi32.dll")) else { return };
         if let Some(f) = GetProcAddress(m, s!("D3DKMTSetProcessSchedulingPriorityClass")) {
             let f: SetClass = std::mem::transmute(f);
-            let st = f(GetCurrentProcess(), if on { 1 } else { 2 });
+            let st = f(GetCurrentProcess(), way as i32);
             if st < 0 {
                 eprintln!("glow karaoke: gpu priority {st:#x}");
             }
@@ -800,7 +809,7 @@ fn gpu_yield(on: bool) {
     }
 }
 #[cfg(not(windows))]
-fn gpu_yield(_on: bool) {}
+fn gpu_yield(_way: Yield) {}
 
 /// Сколько секунд голоса готово подряд после места воспроизведения.
 fn ready_ahead(stem: &Stem, pos: f64) -> f64 {
@@ -814,20 +823,34 @@ fn ready_ahead(stem: &Stem, pos: f64) -> f64 {
     ((from + n) as f64 * step - pos).max(0.0)
 }
 
-/// Передышка видеокарты после куска, с. Пока запас маленький — считаем без остановки; дальше
-/// карта отдыхает столько же, сколько работала. Медленной карте отдыхать некогда.
+/// Передышка видеокарты после куска, с. Пока запас маленький — считаем без остановки; дальше карта отдыхает
+/// вдвое дольше, чем работала: в эти промежутки окно успевает рисовать. Медленная отдыхает, только накопив
+/// 40 с запаса.
 fn rest_for(secs: f64, ahead: f64) -> f64 {
     let step = STEP as f64 / RATE as f64;
-    if ahead < 24.0 || secs * 2.0 > step * 0.6 {
+    if ahead < 24.0 {
         0.0
+    } else if secs * 3.0 <= step * 0.7 {
+        secs * 2.0
+    } else if secs * 2.0 <= step * 0.7 || ahead > 40.0 {
+        secs.min(4.0)
     } else {
-        secs.min(1.5)
+        0.0
+    }
+}
+
+/// Насколько уступать: `ahead` — запас голоса играющей песни, с; None — считается не она.
+fn yield_for(gpu: bool, ahead: Option<f64>) -> Yield {
+    match ahead {
+        _ if !gpu => Yield::No,
+        Some(a) if a < 12.0 => Yield::Some,
+        _ => Yield::Full,
     }
 }
 
 fn worker(dir: PathBuf, cache: PathBuf) {
     worker_loop(dir, cache);
-    gpu_yield(false);
+    gpu_yield(Yield::No);
 }
 
 fn worker_loop(dir: PathBuf, cache: PathBuf) {
@@ -840,7 +863,7 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
     loop {
         let Some((path, current)) = pick() else {
             job = None;
-            gpu_yield(false);
+            gpu_yield(Yield::No);
             let q = lock(&QUEUE);
             let (mut q, _) = WAKE
                 .wait_timeout(q, Duration::from_secs(5))
@@ -978,7 +1001,10 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
             continue;
         };
         let spec = stft.forward(&cut(&j.audio, c));
-        gpu_yield(m.gpu);
+        gpu_yield(yield_for(
+            m.gpu,
+            current.then(|| ready_ahead(&j.stem, f64::from_bits(POS.load(Ordering::Relaxed)))),
+        ));
         match m.mask(spec.clone()) {
             Ok(mask) => {
                 let v = stft.masked(&spec, &mask);
@@ -1361,7 +1387,7 @@ pub fn karaoke_want(app: AppHandle, paths: Vec<String>, pos: f64, later: Vec<Str
             .spawn(move || {
                 let r = std::panic::catch_unwind(|| worker(d, c));
                 if r.is_err() {
-                    gpu_yield(false);
+                    gpu_yield(Yield::No);
                     lock(&QUEUE).running = false;
                 }
             });
@@ -1577,10 +1603,19 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn card_yields_when_there_is_a_reserve() {
+        assert_eq!(yield_for(true, Some(3.0)), Yield::Some);
+        assert_eq!(yield_for(true, Some(40.0)), Yield::Full);
+        assert_eq!(yield_for(true, None), Yield::Full);
+        assert_eq!(yield_for(false, None), Yield::No);
+    }
+
+    #[test]
     fn card_rests_only_with_a_reserve() {
         assert_eq!(rest_for(0.5, 8.0), 0.0); // запас мал — считаем
-        assert_eq!(rest_for(0.5, 60.0), 0.5);
-        assert_eq!(rest_for(2.0, 60.0), 0.0); // медленная карта не отстаёт от музыки
+        assert_eq!(rest_for(0.5, 60.0), 1.0);
+        assert_eq!(rest_for(STEP as f64 / RATE as f64, 30.0), 0.0); // медленная карта не отстаёт от музыки
+        assert!(rest_for(STEP as f64 / RATE as f64, 60.0) > 0.0);
         let s = Stem::new(STEP * 10);
         for i in 0..5 {
             s.regions.write().unwrap()[i] = Some(Arc::new(Vec::new()));

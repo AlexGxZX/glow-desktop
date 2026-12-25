@@ -186,17 +186,17 @@ body.glass .tl-head { background: transparent; backdrop-filter: blur(24px); }
 .r-album { font-size: 13px; }
 .row.playing .r-title { color: var(--accent-text); }
 .r-dur { text-align: right; }
-.r-fav { color: var(--muted); opacity: 0; display: grid; place-items: center; }
+.r-fav { color: var(--muted); display: grid; place-items: center; }
+/* Сердце и пустые звёзды видны только под курсором. Без курсора их нет совсем, а не просто прозрачные: каждая
+   прозрачная группа — ещё один слой, и при прокрутке их набиралось по два на строку (2.2.3). */
+.row:not(:hover) .r-fav:not(.on) svg, .row:not(:hover) .stars:not(.has) { display: none; }
+@starting-style { .row:hover .r-fav svg, .row:hover .stars { opacity: 0; } }
 .r-fav svg { width: 18px; height: 18px; }
-.r-fav.on { opacity: 1; color: var(--accent-text); }
-.row:hover .r-fav { opacity: 1; }
+.r-fav.on { color: var(--accent-text); }
 .stars { display: inline-flex; gap: 1px; color: var(--line); }
 .stars button { color: inherit; padding: 1px; }
 .stars svg { width: 14px; height: 14px; }
 .stars .on { color: var(--accent-text); }
-.row .stars { opacity: .9; }
-.row .stars:not(.has) { opacity: 0; }
-.row:hover .stars { opacity: 1; }
 .stars button:hover { transform: scale(1.15); }
 .eqbars { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
 .eqbars i { width: 3px; height: 14px; transform-origin: 50% 100%; background: var(--accent-text); border-radius: 1px; animation: eqb 1s infinite ease-in-out; }

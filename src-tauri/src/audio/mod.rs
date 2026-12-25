@@ -376,6 +376,7 @@ fn tests_wait(rx: &Receiver<Chunk>) -> Result<Chunk, mpsc::TryRecvError> {
 
 struct Voice {
     id: u64,
+    path: String,
     rx: Receiver<Chunk>,
     ctl: Arc<Ctl>,
     buf: Vec<f32>,
@@ -420,6 +421,7 @@ impl Voice {
         cue: Option<dj::Cue>,
     ) -> Result<(Voice, Info), String> {
         let (tx, rx) = mpsc::sync_channel::<Chunk>(64);
+        let name = path.clone();
         let ctl = Arc::new(Ctl::default());
         if start > 0.0 {
             *ctl.seek.lock().unwrap() = Some((start, 0));
@@ -437,6 +439,7 @@ impl Voice {
         Ok((
             Voice {
                 id,
+                path: name,
                 rx,
                 ctl,
                 buf: Vec::new(),
@@ -1392,6 +1395,17 @@ pub async fn audio_open(device: String, exclusive: Option<bool>) -> Result<Devic
         .map_err(|e| e.to_string())?
 }
 
+/// Что играет ядро прямо сейчас: путь, секунда, играет ли (2.2.3). None — играет браузер или ничего.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn now_playing() -> Option<(String, f64, bool)> {
+    if !OWNER.load(Ordering::Relaxed) {
+        return None;
+    }
+    let m = ENGINE.get()?.mixer.lock().ok()?;
+    let c = m.cur.as_ref()?;
+    Some((c.path.clone(), c.pos(m.rate), m.playing()))
+}
+
 fn rate_now() -> u32 {
     mixer().rate
 }
@@ -1891,6 +1905,34 @@ mod karaoke_tests {
         out
     }
 
+    /// GLOW_KAR — папка с песнями разных форматов: после перемотки голос не должен съезжать с музыки.
+    #[test]
+    #[ignore]
+    fn real_seek_keeps_voice_in_place() {
+        let _solo = SOLO.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::var("GLOW_KAR").unwrap();
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).collect();
+        files.sort();
+        for p in files {
+            let path = p.to_string_lossy().into_owned();
+            stems::tests::set(None, 1.0, 1.0);
+            stems::tests::fake(&path);
+            let mut line = String::new();
+            for start in [0.0, 0.05, 1.0, 3.3, 12.345, 33.7] {
+                stems::tests::set(Some(false), 1.0, 1.0);
+                let plain = play(&path, 44_100, start, 3.0);
+                stems::tests::set(Some(true), 1.0, 0.0);
+                let v = play(&path, 44_100, start, 3.0);
+                let rms = |v: &[f32]| (v.iter().map(|x| x * x).sum::<f32>() / v.len().max(1) as f32).sqrt();
+                let cut = 44_100.min(v.len());
+                let db = |a: f32, b: f32| 20.0 * (a.max(1e-7) / b.max(1e-7)).log10();
+                line += &format!(" | {start}: {:.0} dB, позже {:.0}", db(rms(&v[..cut]), rms(&plain[..cut.min(plain.len())])), db(rms(&v[cut..]), rms(&plain[cut.min(plain.len())..])));
+            }
+            println!("{:<12}{line}", p.file_name().unwrap().to_string_lossy());
+        }
+        stems::tests::set(Some(false), 1.0, 1.0);
+    }
+
     /// «Голос» равен всему треку: музыка = трек − голос = тишина. Любой сдвиг хоть на сэмпл
     /// (частота, перемотка, обрезка тишины) дал бы звук.
     #[test]
@@ -1910,7 +1952,7 @@ mod karaoke_tests {
             stems::tests::set(Some(true), 1.0, 1.0);
             assert!(play(&path, 48_000, 0.0, 4.0) == plain, "{rate}: 100 %");
             stems::tests::set(Some(true), 1.0, 0.0);
-            for (dev, start) in [(48_000, 0.0), (44_100, 0.0), (48_000, 5.123), (rate, 2.0)] {
+            for (dev, start) in [(48_000, 0.0), (44_100, 0.0), (48_000, 5.123), (rate, 2.0), (rate, 3.3), (44_100, 4.7)] {
                 let v = play(&path, dev, start, 3.0);
                 assert!(v.len() > 48_000);
                 assert!(peak(&v) < 1e-3, "{rate}->{dev} с {start}: {}", peak(&v));

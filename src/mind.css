@@ -123,7 +123,7 @@ body:not(.light) .k-now > div { text-shadow: 0 1px 8px rgb(0 0 0 / .55); }
 @keyframes queue-out { to { opacity: 0; translate: 36px 0; } }
 .submenu:hover > .menu { animation: pop .12s var(--ease); }
 .row, .q-item, .mi { transition: background-color .12s; }
-.r-fav, .row .stars { transition: opacity .14s; }
+.r-fav svg, .row .stars { transition: opacity .14s; }
 .slider.soft:not(.drag) .sl-fill { transition: width .16s ease-out; }
 .slider.soft:not(.drag) .sl-thumb { transition: left .16s ease-out, opacity .15s, transform .15s; }
 

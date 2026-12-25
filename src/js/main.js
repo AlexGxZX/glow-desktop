@@ -225,7 +225,9 @@ export async function init() {
   initDj(); // темп и тональность (1.34)
   setLibrary(lib || []);
   render();
-  restoreResume();
+  const rv = await invoke('revive_take').catch(() => null);
+  restoreResume(rv && rv.at ? rv : null);
+  if (rv && rv.at) setTimeout(() => toast('Окно Glow перестало работать и открылось заново', 5000), 1500);
   updateNowPlaying();
   refreshTheme().finally(() => endSplash());
   indexLrcFolder();

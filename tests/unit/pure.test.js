@@ -239,3 +239,20 @@ test('Радио Glow: реплики заполнены целиком и не 
     assert.ok(Object.keys(LINES[lang]).length > 15);
   }
 });
+
+test('движок: на что подписываются, то кто-то и отправляет (2.2.3)', async () => {
+  const fs = await import('node:fs'), dir = new URL('../../src/js/', import.meta.url);
+  const all = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(new URL(f, dir), 'utf8')).join('\n');
+  const heard = new Set([...all.matchAll(/\bengine\.addEventListener\('([\w-]+)'/g)].map((m) => m[1]));
+  const lost = [...heard].filter((n) => !new RegExp(`(new (Custom)?Event\\('${n}'|_emit\\('${n}')`).test(all));
+  assert.deepEqual(lost, []);
+  assert.ok(heard.has('trackchange'));
+});
+
+test('караоке: следующая песня считается не сразу, но с запасом (2.2.3)', async () => {
+  const { stemsSoon } = await import('../../src/js/pure.js');
+  assert.equal(stemsSoon(200, 240, 6), false); // быстрая карта, впереди почти вся песня
+  assert.equal(stemsSoon(140, 240, 6), true);
+  assert.equal(stemsSoon(200, 240, 1), true); // медленной нужна вся песня
+  assert.equal(stemsSoon(10, 0, 0), true);
+});

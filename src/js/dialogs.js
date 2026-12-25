@@ -14,7 +14,7 @@ import { openClipMaker } from './clip.js';
 import { clipFor, openClip } from './video.js';
 import { dropMotion, motionOf, pickMotion } from './motion.js';
 import { pickOnlineCover } from './online.js';
-import { prepareKaraoke } from './karaoke.js';
+import { karaokeBusy, karaokeStop, prepareKaraoke } from './karaoke.js';
 import { ymFind, ymSignedIn, ymTrackMenuCmd, ymTrackMenuItems } from './yandex.js';
 import { bye, fadeHide, show } from './glide.js';
 import { removeFromPlaylist } from './sidebar.js';
@@ -81,6 +81,7 @@ export function trackMenu(e, t, ctx = {}) {
     <button class="mi" data-m="fav">${fav ? I.heartFill : I.heart}${t.ym ? (fav ? 'Убрать лайк в Яндексе' : 'Лайк в Яндексе') : fav ? 'Убрать из избранного' : 'В избранное'}</button>
     <div class="mi-stars">Оценка ${starsHtml(meta.ratings[t.path] || 0)}</div>
     <div class="mi-sep"></div>
+    ${karaokeBusy() ? `<button class="mi" data-m="kar-off">${I.mic}Выключить караоке</button>` : ''}
     ${t.ym ? ymTrackMenuItems(t) : `${t._album ? `<button class="mi" data-m="album">${I.album}Перейти к альбому</button>` : ''}
     <button class="mi" data-m="artist">${I.artist}Перейти к исполнителю</button>
     ${settings.ymOn && ymSignedIn() ? `<button class="mi" data-m="ym-find">${I.ymwave}Найти в Яндекс Музыке</button>` : ''}`}
@@ -116,6 +117,7 @@ export function trackMenu(e, t, ctx = {}) {
     else if (cmd === 'shoot') openClipMaker(t);
     else if (cmd === 'capsule') sealDialog(t);
     else if (cmd === 'kar-prep') prepareKaraoke([t]);
+    else if (cmd === 'kar-off') karaokeStop();
     else if (cmd.startsWith('mo-')) motionCmd(cmd, t);
     else if (cmd === 'tags') tagEditor([t]);
     else if (cmd === 'info') fileInfo(t);

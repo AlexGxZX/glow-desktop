@@ -1638,6 +1638,17 @@ await scenario('караоке: модель, голос, только голо�
   await pg.click('[data-m="kar-prep"]');
   await sleep(150);
   check(await pg.evaluate(() => window.__glowWant.at(-1).later.length === 1), 'подготовка заранее не ушла в ядро');
+  // Выключить можно из меню любой песни и правой кнопкой по микрофону (2.2.3).
+  await pg.click('.row[data-i="3"]', { button: 'right' });
+  await pg.click('[data-m="kar-off"]');
+  await pg.click('#b-karaoke', { button: 'right' });
+  check(await pg.evaluate(() => window.__glowKar.on === true), 'правая кнопка по микрофону не включила караоке');
+  await pg.click('.row[data-i="4"]', { button: 'right' });
+  await pg.click('[data-m="kar-off"]');
+  check(await pg.evaluate(() => window.__glowKar.on === false), 'караоке не выключилось из меню песни');
+  await pg.click('.row[data-i="4"]', { button: 'right' });
+  check(!(await pg.$('[data-m="kar-off"]')), 'выключатель остался в меню, хотя караоке выключено');
+  await pg.keyboard.press('Escape');
   await pg.click('#sidebar .nav[data-view="settings"]');
   await pg.click('[data-settab="player"]');
   await pg.click('[data-setpage="karaoke"]');
@@ -2058,7 +2069,7 @@ await scenario('вырезанная обложка без квадрата, к�
   const face = await pg.evaluate(() => { const c = getComputedStyle(document.querySelector('#n-play'), '::before'); return [parseFloat(c.width), parseFloat(c.height)]; });
   check(Math.abs(face[0] - face[1]) < 1, `фигура кнопки вытянута: ${face}`);
   await pg.evaluate(async () => (await import('./js/player.js')).closeNow());
-  // Пока список едет, живой фон рисуется реже, а при качестве «Низкое» стоит; остановился — фон снова идёт (2.2).
+  // Пока список едет, живой фон идёт как шёл (2.2.3), а при качестве «Низкое» стоит; остановился — фон снова идёт (2.2).
   await style('halo');
   await sleep(1200);
   const t = () => pg.evaluate(async () => (await import('./js/scapes.js')).scapeState().t);
@@ -3276,7 +3287,24 @@ await scenario('голос и радио: команды, чужая речь, �
   const dk = await pg.evaluate(() => window.__duck);
   check(dk && dk[0][0] >= 600 && dk[0][1] <= -15 && dk.at(-1)[1] === 0, `кривая приглушения: ${JSON.stringify(dk)}`);
   check(await inApp(pg, async () => Math.round((await import('./js/state.js')).settings.volume * 100)) === 30, 'радио сдвинуло громкость');
+  // 2.2.3: «Перед каждой песней» — ведущий говорит и на второй, и на третьей.
+  await inApp(pg, async () => { const { S, settings } = await import('./js/state.js'); settings.radioEvery = '1'; for (const p of S.queue) S.byPath.get(p).duration = 200; });
+  const more = async (msg) => { await inTime(pg, () => window.__said.length > window.__was, msg); };
+  for (let i = 0; i < 2; i++) {
+    await inApp(pg, async () => { window.__was = window.__said.length; (await import('./js/state.js')).S.repeat = 'all'; (await import('./js/player.js')).next(); });
+    await more('ведущий промолчал перед следующей песней');
+  }
+  // На паузе объявление ждёт, пока песню не включат.
+  await inApp(pg, async () => { const { S } = await import('./js/state.js'), P = await import('./js/player.js'); window.__was = window.__said.length; S.qi = (S.qi + 1) % S.queue.length; P.startCurrent(false); });
+  await sleep(1500);
+  check(await pg.evaluate(() => window.__said.length === window.__was), 'ведущий заговорил на паузе');
+  await inApp(pg, async () => (await import('./js/state.js')).engine.play());
+  await more('после паузы ведущий не объявил песню');
 }, { init: "sessionStorage.setItem('tts','1');sessionStorage.setItem('ttsLen','7');window.__asr=['lite'];" });
+
+await scenario('окно открылось заново после сбоя: тот же трек, та же секунда (2.2.3)', async (pg) => {
+  await inTime(pg, async () => { const { curTrack, engine } = await import('./js/state.js'); return engine.playing && curTrack()?.path === 'C:\\Music\\Afterglow\\3.wav#3' && engine.time >= 4; }, 'трек не продолжился с того же места');
+}, { init: "sessionStorage.setItem('revive','1');localStorage.setItem('glow.resume', JSON.stringify({ queue: [1, 2, 3].map((k) => `C:\\\\Music\\\\Afterglow\\\\${k}.wav#${k}`), qi: 0, pos: 1 }));" });
 
 await browser.close();
 server.close();

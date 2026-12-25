@@ -2992,5 +2992,6 @@ export const EN = {
  "Новое: поиск своими словами. Напиши «грустное из 90-х без рэпа» или строчку из песни.": "New: search in your own words. Type “sad from the 90s without rap” or a line from a song.",
  "Новое: в правой панели теперь не только очередь, но и текст, и сведения о песне.": "New: the right panel now shows lyrics and song details, not only the queue.",
  "Новое: голосовое управление и Радио Glow, оба без интернета. Настройки → Доп. контент.": "New: voice control and Glow Radio, both offline. Settings → Extra content.",
+ "Окно Glow перестало работать и открылось заново": "The Glow window stopped working and was reopened",
  "Новое: порядок в файлах. Узнает песни без названий, найдёт битые файлы и разложит музыку по папкам.": "New: tidy files. Identifies nameless songs, finds damaged files and sorts music into folders.",
 };

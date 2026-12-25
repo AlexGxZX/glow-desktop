@@ -99,6 +99,11 @@ pub(crate) fn emit_media(app: &AppHandle, action: &str) {
 #[tauri::command]
 pub fn window_ready(app: AppHandle) {
     if !SHOWN.load(Ordering::Relaxed) {
+        // 2.2.3: после перезапуска из-за сбоя окно остаётся там, где было: в трее или свёрнутым.
+        if crate::revive::stay_away(&app) {
+            SHOWN.store(true, Ordering::Relaxed);
+            return;
+        }
         show_main(&app);
     }
 }
@@ -108,6 +113,7 @@ pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
+        crate::revive::maximize_once(&w);
         let _ = w.set_focus();
     }
 }

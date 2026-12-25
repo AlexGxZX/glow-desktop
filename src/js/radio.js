@@ -10,7 +10,7 @@ import { S, curTrack, engine, meta, saveSettings, settings } from './state.js';
 import { $, LANG, TAURI, clamp, invoke, toast } from './util.js';
 
 export const TTS = { ready: false, mb: 0, busy: false, done: 0, total: 0 };
-const R = { ctx: null, src: null, an: null, on: false, seq: 0, used: [], prev: null, n: 0, path: '', raf: 0, hi: false, utt: null };
+const R = { ctx: null, src: null, an: null, on: false, seq: 0, used: [], prev: null, n: 0, path: '', raf: 0, hi: false, utt: null, due: null };
 const subs = new Set();
 export const onTts = (f) => { subs.add(f); };
 const tell = () => { for (const f of subs) f(); };
@@ -139,19 +139,33 @@ function compose(kind, t) {
   return r.text;
 }
 
+/** Объявить песню, как только она заиграет. На паузе объявление ждёт: после запуска Glow песня стоит, пока её не включат. */
+function announce() {
+  const due = R.due;
+  if (!due) return;
+  setTimeout(() => {
+    if (R.due !== due || !engine.playing || R.path !== due.t.path) return;
+    R.due = null;
+    if (!settings.radio) return;
+    const kind = R.hi ? 'hello' : 'now';
+    R.hi = false;
+    R.prev = due.prev; const text = compose(kind, due.t); R.prev = due.t;
+    speak(text, { chime: kind === 'hello' || Math.random() < 0.35 });
+  }, 900);
+}
+
 function onSong() {
   const t = curTrack();
   if (!t || t.path === R.path) return;
-  R.path = t.path;
+  R.path = t.path; R.due = null;
   hush();
   const prev = R.prev;
   if (settings.radio && !S.mini) {
     R.n--;
     // Между делом ведущий молчит: на альбоме подряд, на коротких вставках и под видео он лишний.
     if ((R.n <= 0 || R.hi) && t.duration > 45 && !document.body.classList.contains('vid-open') && !engine.casting) {
-      const kind = R.hi ? 'hello' : 'now';
-      setTimeout(() => { if (settings.radio && R.path === t.path && engine.playing) { R.prev = prev; const text = compose(kind, t); R.prev = t; speak(text, { chime: kind === 'hello' || Math.random() < 0.35 }); } }, 900);
-      R.hi = false; R.n = +settings.radioEvery || 2;
+      R.due = { t, prev }; R.n = +settings.radioEvery || 2;
+      announce();
     }
   }
   R.prev = t;
@@ -160,7 +174,7 @@ function onSong() {
 export function radioOn(on = !settings.radio) {
   if (on && !voiceKind()) { toast(tl('Скачай голос ведущего: Настройки, Доп. контент, Радио Glow'), 5000); return; }
   if (on && settings.audioExclusive) { toast(tl('В эксклюзивном режиме звука ведущему негде говорить. Выключи его в настройках звука'), 5000); return; }
-  settings.radio = on; saveSettings(); tell();
+  settings.radio = on; R.due = null; saveSettings(); tell();
   if (on) { R.hi = true; R.n = 0; const t = curTrack(); toast(tl('Радио Glow в эфире')); if (t && engine.playing) { R.hi = false; R.n = +settings.radioEvery || 2; speak(compose('hello', t), { chime: true }); } }
   else { hush(); speak(compose('bye')); setTimeout(freeVoice, 15000); }
 }
@@ -189,7 +203,7 @@ export function initRadio() {
   if (window.speechSynthesis) speechSynthesis.getVoices();
   // Когда слушали в прошлый раз, узнаём до того, как песня запишется в историю.
   engine.addEventListener('trackchange', () => { const t = curTrack(); if (t && t.path !== R.path) { const l = meta.last[t.path]; R.last = { p: t.path, d: l ? (Date.now() / 1000 - l) / 86400 : 0 }; } onSong(); });
-  engine.addEventListener('statechange', () => { if (!engine.playing && R.path) hush(); });
+  engine.addEventListener('statechange', () => { if (engine.playing) announce(); else if (R.path) hush(); });
   R.hi = true;
   setTimeout(ttsStatus, 1500);
 }

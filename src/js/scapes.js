@@ -112,8 +112,8 @@ function loop(now) {
   const open = nowShown(), gap = open ? 15 : 30;
   N.raf = requestAnimationFrame(loop);
   const ride = listMoving();
-  if (ride && (N.q < 1 || settings.quality === 'low')) { N.last = 0; return; }
-  if (N.last && now - N.last < (ride ? 62 : gap)) return; // список едет: рисуем реже, но не замираем
+  if (ride && settings.quality === 'low') { N.last = 0; return; } // на остальных фон идёт, как шёл: замедление видно глазом
+  if (N.last && now - N.last < gap) return;
   const raw = N.last ? now - N.last : 16;
   N.last = now;
   scapeFrame(Math.min(0.05, raw / 1000), open);

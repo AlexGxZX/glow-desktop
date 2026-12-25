@@ -8,6 +8,7 @@ import { kinoOn, toggleKino } from './kinetic.js';
 import { makeSlider, nextIndex, openNow, toggleQueue } from './player.js';
 import { toastGo } from './setpages.js';
 import { S, curTrack, engine, saveSettings, settings, track } from './state.js';
+import { stemsSoon } from './pure.js';
 import { row, sel } from './settings.js';
 import { $, $$, TAURI, invoke, toast, tracksWord } from './util.js';
 import { bye } from './glide.js';
@@ -21,7 +22,8 @@ const K = {
   dl: null, // загрузка: { done, total, check }
   prog: new Map(), // путь → последнее событие karaoke-progress
   later: new Set(), // «Подготовить для караоке»
-  key: '', sent: 0, last: 0,
+  key: '', next: '', sent: 0, last: 0,
+  speed: 0, // во сколько раз счёт быстрее музыки: последнее, что сообщило ядро
 };
 let panel = null, anchor = null;
 
@@ -56,6 +58,14 @@ export function setKaraoke(on, say = false) {
   draw();
 }
 
+/** Нейросеть сейчас нужна: караоке включено или что-то готовится заранее. */
+export const karaokeBusy = () => K.on || K.later.size > 0;
+/** Выключить всё сразу, откуда угодно: из меню песни или правой кнопкой по микрофону (2.2.3). */
+export function karaokeStop() {
+  if (K.later.size) { invoke('karaoke_later_stop').catch(() => {}); K.later.clear(); }
+  if (K.on) setKaraoke(false, true); else { toast('Караоке выключено', 1400); draw(); }
+}
+
 function setVoice(v, solo = false) {
   const wasSolo = settings.karSolo;
   settings.karVoice = solo ? settings.karVoice : Math.round(v * 100) / 100;
@@ -75,7 +85,9 @@ export function karaokeSolo() { setVoice(1, true); }
 function want(force = false, later = []) {
   if (!K.on && !later.length) return;
   const cur = K.on ? engine.track : null, i = nextIndex();
-  const nx = cur && i >= 0 ? track(i) : null;
+  let nx = cur && i >= 0 ? track(i) : null;
+  // Следующая песня — ближе к концу этой и не на паузе. Раз начали, не бросаем: ядро доведёт её до конца.
+  if (nx && K.next !== nx.path) { if (engine.playing && stemsSoon((engine.duration || cur.duration || 0) - engine.time, nx.duration, K.speed)) K.next = nx.path; else nx = null; }
   const paths = [cur, nx].filter((t) => t && !t.missing && !(K.prog.get(t.path) || {}).error).map((t) => t.path);
   const key = paths.join('\n');
   if (!force && key === K.key && !later.length) return;
@@ -300,6 +312,7 @@ export function applyKaraoke() {
 
 export function initKaraoke() {
   for (const id of ['#b-karaoke', '#now-karaoke']) $(id).onclick = (e) => openKaraoke(e.currentTarget);
+  for (const id of ['#b-karaoke', '#now-karaoke']) $(id).oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); if (karaokeBusy()) karaokeStop(); else setKaraoke(true, true); };
   document.addEventListener('pointerdown', (e) => { if (panel && !e.target.closest('#kar, #b-karaoke, #now-karaoke')) closeKaraoke(); }, true);
   window.addEventListener('resize', closeKaraoke);
   applyKaraoke();
@@ -311,6 +324,7 @@ export function initKaraoke() {
     if (!p || !p.path) return;
     const was = K.prog.get(p.path);
     K.prog.set(p.path, p);
+    if (p.speed) K.speed = p.speed;
     // Сменилось то, что считает, — узнаём, не отказала ли видеокарта.
     if (p.total && (!was || was.gpu !== p.gpu)) status();
     if (p.error || (p.total && p.done >= p.total)) K.later.delete(p.path);

@@ -44,12 +44,15 @@ mod imp {
         level(&app, "overlay", true);
         let mut gone: Option<Instant> = None;
         let mut low = false;
+        crate::revive::imp::listen(&app);
+        let mut check = (crate::revive::Watch::default(), 0);
         loop {
             std::thread::sleep(TICK);
             let Some(w) = app.get_webview_window("main") else {
                 return;
             };
             let seen = w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false);
+            crate::revive::imp::check(&app, &w, seen, &mut check);
             if seen {
                 gone = None;
                 if low {

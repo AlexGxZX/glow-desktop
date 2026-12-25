@@ -51,6 +51,7 @@
       invoke: async (cmd, args) => {
         window.__glowCalls.push(cmd);
         if (cmd === 'load_library' && sessionStorage.getItem('empty')) return [];
+        if (cmd === 'revive_take' && sessionStorage.getItem('revive')) return { at: 1, path: 'C:\\Music\\Afterglow\\3.wav#3', t: 4, playing: true };
         if (cmd === 'load_library' || cmd === 'scan_library') return tracks;
         if (cmd === 'store_read_all') return { _journal: '1', ...JSON.parse(sessionStorage.getItem('mockFiles') || '{}') };
         // 2.2.1: данные пишутся правками; здесь то же, что делает store.rs.
