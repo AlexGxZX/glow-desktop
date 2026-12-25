@@ -292,7 +292,8 @@ body.glass .playerbar { backdrop-filter: blur(30px) saturate(1.6); }
 .pb-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pb-info { min-width: 0; }
 .pb-title, .pb-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pb-artist { color: var(--muted); font-size: 13px; cursor: pointer; }
+/* 2.1.1: под именем ещё лежит свет обложки, поэтому оно ярче обычного второго текста. */
+.pb-artist { color: color-mix(in srgb, var(--muted) 45%, var(--text)); font-size: 13px; cursor: pointer; }
 .pb-artist:hover { color: var(--text); text-decoration: underline; }
 .pb-center { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .controls { display: flex; align-items: center; gap: 10px; }

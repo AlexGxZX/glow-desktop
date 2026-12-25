@@ -4,13 +4,13 @@ import { openPicture } from './picdialog.js';
 import { previewRare } from './rare.js';
 import { I } from './icons.js';
 import { STYLES } from './theme.js';
-import { colsMenu, confirmModal, hideMenu, lyricsEditor, motionCmd, motionMenu, promptModal, showMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
+import { colsMenu, confirmModal, hideMenu, lyricsEditor, motionCmd, motionMenu, promptModal, showMenu, manyMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
 import { openEq } from './eqdialog.js';
 import { exportSync, importSync, indexLrcFolder, relinkDialog, rgScanAll } from './features.js';
 import { addFolder, scan, watchFolders } from './library.js';
 import { setMini } from './main.js';
 import { toggleTranslate } from './player.js';
-import { addToQueue, clearQueue, closeNow, cycleRepeat, loadLyrics, makeSlider, onWheelStep, stepVolume, moveInQueue, next, openNow, playNext, playTracks, prev, removeFromQueue, renderNowRight, setRating, setSleep, setVolume, startCurrent, toggleFav, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
+import { addToQueue, clearQueue, closeNow, cycleRepeat, loadLyrics, makeSlider, onWheelStep, stepVolume, moveInQueue, next, openNow, playNext, playTracks, prev, removeFromQueue, renderNowRight, setRating, setSleep, setVolume, startCurrent, toggleFav, toggleMute, togglePlay, toggleQueue, toggleShuffle, updateButtons } from './player.js';
 import { capsulesDialog } from './capsule.js';
 import { startVinyl } from './vinyl.js';
 import { afterSetting, importStyle, useStyle, range, sel, setAppIcon, userStyleMenu } from './settings.js';
@@ -25,7 +25,7 @@ import { connectLastfm, connectListenBrainz, disconnectLastfm, disconnectListenB
 import { DEFAULTS, S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, settings, track, vis } from './state.js';
 import { folderMenu } from './ui.js';
 import { $, $$, ROW, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast } from './util.js';
-import { go, goBack, render } from './views.js';
+import { go, goBack, leaveInside, render, showPlaying } from './views.js';
 import { setSettingsMode, settingsBack, toastGo } from './setpages.js';
 import { yandexCmd, ymLogin, ymLogout } from './yandex.js';
 import { discoverMore } from './discover.js';
@@ -49,7 +49,7 @@ import { initDrag } from './drag.js';
 import { undoLast } from './undo.js';
 import { setGlowMode } from './start.js';
 import { glideBy, glideGoal, glideTo } from './glide.js';
-import { deletePlaylist } from './sidebar.js';
+import { deletePlaylist, removeFromPlaylist } from './sidebar.js';
 
 /** Мини-плеер из быстрого поиска (1.38). */
 export const openMiniPlayer = () => setMini(true);
@@ -74,21 +74,21 @@ export function bindUi() {
   // Сайдбар
   bindSidebar();
   $('#btn-nav').onclick = toggleNav;
+  $('#btn-back').onclick = goBack;
 
   // Поиск
   $('#btn-pal').onclick = togglePalette;
-  let st;
   $('#search').addEventListener('input', (e) => {
-    clearTimeout(st);
+    clearTimeout(S.searchT);
     const q = e.target.value.trim();
-    st = setTimeout(() => {
+    S.searchT = setTimeout(() => {
       if (q) go('search', q, { replace: S.view.name === 'search' });
       else if (S.view.name === 'search') goBack();
     }, 160);
   });
   $('#search').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); if (S.view.name === 'search') goBack(); }
-    if (e.key === 'Enter' && S.viewList.length) playTracks(S.viewList, 0);
+    if (e.key === 'Escape') { clearTimeout(S.searchT); e.target.value = ''; e.target.blur(); e.stopPropagation(); if (S.view.name === 'search') goBack(); }
+    if (e.key === 'Enter' && S.view.name === 'search' && S.viewList.length) playTracks(S.viewList, 0);
   });
 
   // Контент
@@ -99,7 +99,7 @@ export function bindUi() {
   // Щёлкнули мимо списка — стрелки снова меняют громкость.
   content.addEventListener('dblclick', (e) => {
     const r = e.target.closest('.row');
-    if (r && !e.target.closest('[data-act]')) playTracks(S.viewList, +r.dataset.i);
+    if (r && !e.ctrlKey && !e.shiftKey && !e.target.closest('[data-act]')) playTracks(S.viewList, +r.dataset.i);
   });
   content.addEventListener('contextmenu', (e) => {
     if (e.target.closest('.tl-head')) { e.preventDefault(); colsMenu(e.clientX, e.clientY); return; }
@@ -107,8 +107,10 @@ export function bindUi() {
     if (r) {
       const i = +r.dataset.i;
       const t = S.viewList[i];
+      // Правый щелчок по выделенным — меню для всех сразу, по остальным — для одной строки.
+      if (S.pick.size > 1 && S.pick.has(i)) { manyMenu(e, picked(), { playlistId: S.viewCtx.playlistId, idx: pickedPlaces() }); return; }
       selectRow(i);
-      trackMenu(e, t, { viewItem: t, playlistId: S.viewCtx.playlistId, index: i });
+      trackMenu(e, t, { viewItem: t, playlistId: S.viewCtx.playlistId, index: S.viewCtx.idx ? S.viewCtx.idx[i] : i });
       return;
     }
     const ag = e.target.closest('[data-go="artist"], [data-go="genre"]');
@@ -163,6 +165,8 @@ export function bindUi() {
   content.addEventListener('change', (e) => {
     const gs = e.target.closest('[data-genre]');
     if (gs) { settings.genreMap = { ...settings.genreMap, [gs.dataset.genre]: gs.value }; afterSetting('genreMap'); return; }
+    const so = e.target.closest('[data-sorts]');
+    if (so) { settings.sorts = { ...settings.sorts, [so.dataset.sorts]: so.value }; saveSettings(); render(0); return; }
     const s = e.target.closest('[data-set]');
     if (s) { settings[s.dataset.set] = s.value; afterSetting(s.dataset.set); }
     if (e.target.id === 'md3hex') {
@@ -195,13 +199,14 @@ export function bindUi() {
   $('#c-repeat').onclick = $('#n-repeat').onclick = cycleRepeat;
   $('#pb-fav').onclick = $('#now-fav').onclick = () => toggleFav(curTrack() && curTrack().path);
   $('#pb-cover').onclick = () => { if (curTrack()) openNow(); };
+  $('#pb-title').onclick = showPlaying;
   $('#pb-artist').onclick = () => { const t = curTrack(); if (t && !t.missing) go('artist', t.artist || UNKNOWN_ARTIST); };
   $('#b-queue').onclick = () => toggleQueue();
   $('#queue-close').onclick = () => toggleQueue(false);
   $('#queue-clear').onclick = clearQueue;
   $('#b-eq').onclick = openEq;
   $('#b-lyrics').onclick = () => { if (curTrack()) openNow('lyrics'); };
-  $('#b-mute').onclick = () => { settings.muted = !settings.muted; engine.setMuted(settings.muted); saveSettings(); updateButtons(); };
+  $('#b-mute').onclick = () => toggleMute();
   $('#n-mute').onclick = () => $('#b-mute').click();
   $('#b-timer').onclick = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -301,31 +306,55 @@ export async function playlistCmd(cmd, id) {
   }
 }
 
-export function selectRow(i) {
-  S.sel = i;
-  for (const r of $$('.row.sel', $('#content'))) r.classList.remove('sel');
-  const r = $(`.row[data-i="${i}"]`, $('#content'));
-  if (r) r.classList.add('sel');
+/**
+ * Выделение строк (2.1.1). Обычный щелчок — одна строка; add (Ctrl) — добавить или убрать; range (Shift) — всё от
+ * прошлой отмеченной. S.sel — строка под стрелками, S.pick — все выделенные.
+ */
+export function selectRow(i, { add = false, range = false } = {}) {
+  if (range && S.selFrom >= 0 && i >= 0) {
+    S.pick = new Set();
+    for (let k = Math.min(S.selFrom, i); k <= Math.max(S.selFrom, i); k++) S.pick.add(k);
+    S.sel = i;
+  } else if (add && i >= 0) {
+    if (!S.pick.delete(i)) S.pick.add(i);
+    S.sel = S.pick.has(i) ? i : [...S.pick].pop() ?? -1;
+    S.selFrom = i;
+  } else { S.sel = S.selFrom = i; S.pick = new Set(i >= 0 ? [i] : []); }
+  for (const r of $$('.vlist > .row', $('#content'))) r.classList.toggle('sel', S.pick.has(+r.dataset.i));
+}
+/** Выделенные треки по порядку на экране; без выделения — пусто. */
+const pickedRows = () => [...S.pick].filter((i) => S.viewList[i]).sort((a, b) => a - b);
+export const picked = () => pickedRows().map((i) => S.viewList[i]);
+/** Их номера в самом плейлисте. */
+export const pickedPlaces = () => pickedRows().map((i) => (S.viewCtx.idx ? S.viewCtx.idx[i] : i));
+
+/** Delete: убрать выделенное из плейлиста, следующая строка остаётся под рукой. */
+function deletePicked() {
+  if (S.viewCtx.playlistId === undefined || !S.pick.size) return false;
+  const at = removeFromPlaylist(S.viewCtx.playlistId, pickedPlaces());
+  if (at >= 0 && S.viewList.length) selectRow(Math.min(at, S.viewList.length - 1));
+  return true;
 }
 
 /**
  * ↑↓ (1.40.1): громкость — на экране плеера, в мини-плеере и с Ctrl. В списке стрелки ходят по трекам,
  * на остальных страницах прокручивают: раньше они там молча убавляли звук.
  */
-function arrows(up, ctrl) {
+function arrows(up, ctrl, shift) {
   if (ctrl || S.nowOpen || S.mini) stepVolume(up * 0.05);
-  else if (!walkList(-up)) glideBy($('#content'), -up * 90);
+  else if (!walkList(-up, false, shift)) glideBy($('#content'), -up * 90);
 }
 
 /** Стрелки в списке (1.40): выбранная строка едет, список прокручивается за ней. false — списка нет. */
-export function walkList(step, edge = false) {
-  const n = S.viewList.length, vl = S.vl;
+export function walkList(step, edge = false, range = false) {
+  const vl = S.vl, n = Math.min(S.viewList.length, vl ? vl.count ?? Infinity : 0);
   if (S.nowOpen || !n || !vl || !vl.box.isConnected || !vl.box.matches('.vlist')) return false;
   const c = $('#content'), b = c.getBoundingClientRect(), top = vl.box.getBoundingClientRect().top - b.top;
   // Ничего не выбрано — начинаем с первой строки, которая видна на экране.
   const first = Math.max(0, Math.ceil(((($('.tl-head', c) || {}).offsetHeight || 0) - top) / ROW));
   const i = edge ? (step < 0 ? 0 : n - 1) : clamp(S.sel < 0 ? first : S.sel + step, 0, n - 1);
-  selectRow(i);
+  if (range && S.selFrom < 0) S.selFrom = i;
+  selectRow(i, { range });
   // Сверху строку закрывает шапка списка, снизу у стеклянной панели — сама панель.
   const head = $('.tl-head', c), up = (head ? head.offsetHeight : 0) + 6, bar = $('#playerbar').getBoundingClientRect().top;
   const low = Math.min(c.clientHeight, bar - b.top) - 8, left = c.scrollTop;
@@ -341,6 +370,7 @@ export async function onContentClick(e) {
   if (rowEl) {
     const i = +rowEl.dataset.i;
     const tr = S.viewList[i];
+    if (e.shiftKey || e.ctrlKey) { selectRow(i, { range: e.shiftKey, add: e.ctrlKey && !e.shiftKey }); return; }
     const star = t.closest('[data-star]');
     if (star) { setRating(tr.path, +star.dataset.star); return; }
     if (t.closest('[data-act="fav"]')) { toggleFav(tr.path); return; }
@@ -370,6 +400,7 @@ export async function onContentClick(e) {
       case 'shuffle-all': if (S.viewList.length) playTracks(S.viewList, Math.floor(Math.random() * S.viewList.length), { shuffle: true }); break;
       case 'vinyl': { const a = S.albumByKey.get(key); if (a) startVinyl(a); break; }
       case 'capsules': capsulesDialog(); break;
+      case 'search-all': S.searchAll = key; render($('#content').scrollTop); break;
       case 'play-album': { const a = S.albumByKey.get(key); if (a) playTracks(a.tracks, 0); break; }
       case 'smart-edit': smartEditor(key); break;
       case 'discover-more': discoverMore(); break;
@@ -541,20 +572,28 @@ export function onKey(e) {
     if (S.mini) return;
     if (typing) e.target.blur();
     else if (S.sel >= 0) selectRow(-1);
-    else settingsBack();
+    else if (!settingsBack()) leaveInside();
     return;
   }
   if (typing || topModal()) return;
+  if (e.altKey && (e.code === 'ArrowLeft' || e.code === 'Backspace')) { e.preventDefault(); if (S.nowOpen) closeNow(); else goBack(); return; }
   const k = e.key.toLowerCase();
   if (e.ctrlKey && (k === 'f' || k === 'а')) { e.preventDefault(); $('#search').focus(); $('#search').select(); return; }
   if (e.ctrlKey && !e.shiftKey && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; }
   if (e.ctrlKey && (k === 'b' || k === 'и')) { e.preventDefault(); toggleNav(); return; }
+  // Выделить весь список.
+  if (e.ctrlKey && e.code === 'KeyA') {
+    const n = S.vl && !S.nowOpen && S.vl.box.matches('.vlist') ? Math.min(S.viewList.length, S.vl.count) : 0;
+    e.preventDefault();
+    if (n) { S.selFrom = 0; selectRow(n - 1, { range: true }); }
+    return;
+  }
   switch (e.code) {
     case 'Space': e.preventDefault(); togglePlay(); break;
     case 'ArrowRight': e.preventDefault(); e.ctrlKey ? next() : engine.seek(engine.time + 5); break;
     case 'ArrowLeft': e.preventDefault(); e.ctrlKey ? prev() : engine.seek(engine.time - 5); break;
-    case 'ArrowUp': case 'ArrowDown': { e.preventDefault(); arrows(e.code === 'ArrowUp' ? 1 : -1, e.ctrlKey); break; }
-    case 'KeyM': settings.muted = !settings.muted; engine.setMuted(settings.muted); saveSettings(); updateButtons(); break;
+    case 'ArrowUp': case 'ArrowDown': { e.preventDefault(); arrows(e.code === 'ArrowUp' ? 1 : -1, e.ctrlKey, e.shiftKey); break; }
+    case 'KeyM': toggleMute(true); break;
     case 'KeyL': toggleFav(curTrack() && curTrack().path); break;
     case 'KeyS': toggleShuffle(); break;
     case 'KeyR': cycleRepeat(); break;
@@ -568,15 +607,14 @@ export function onKey(e) {
     case 'KeyP': if (milkOn()) lockMilk(); break;
     case 'KeyK': setKaraoke(!karaokeOn(), true); break;
     case 'KeyV': if (curTrack()) openClip(curTrack()); break;
-    case 'PageUp': case 'PageDown': if (walkList((e.code === 'PageUp' ? -1 : 1) * 8)) e.preventDefault(); break;
-    case 'Home': case 'End': if (walkList(e.code === 'Home' ? -1 : 1, true)) e.preventDefault(); break;
-    case 'Enter': if (S.sel >= 0 && S.viewList[S.sel]) playTracks(S.viewList, S.sel); break;
+    case 'PageUp': case 'PageDown': if (walkList((e.code === 'PageUp' ? -1 : 1) * 8, false, e.shiftKey)) e.preventDefault(); break;
+    case 'Home': case 'End': if (walkList(e.code === 'Home' ? -1 : 1, true, e.shiftKey)) e.preventDefault(); break;
+    case 'Enter': if (S.nowOpen) break; if (S.pick.size > 1) playTracks(picked(), 0); else if (S.sel >= 0 && S.viewList[S.sel]) playTracks(S.viewList, S.sel); break;
+    case 'Delete': if (!S.nowOpen && deletePicked()) e.preventDefault(); break;
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5':
       if (curTrack()) { setRating(curTrack().path, +e.code.slice(5)); toast(`Оценка: ${'★'.repeat(meta.ratings[curTrack().path] || 0) || 'снята'}`, 1200); }
       break;
-    case 'Backspace': if (e.altKey) goBack(); break;
     default: break;
   }
-  if (e.altKey && e.code === 'ArrowLeft') goBack();
 }
 

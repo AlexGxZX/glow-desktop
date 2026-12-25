@@ -3,11 +3,12 @@
 // в настройке меню так же двигаются пункты и группы.
 
 import { S, isFav, settings } from './state.js';
-import { $, $$, UNKNOWN_ARTIST, esc, tracksWord } from './util.js';
+import { $, $$, ROW, UNKNOWN_ARTIST, esc, tracksWord } from './util.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { coverHtml } from './ui.js';
-import { addToPlaylist, newPlaylist, saveSidebar } from './sidebar.js';
+import { picked, pickedPlaces, selectRow } from './handlers.js';
+import { addToPlaylist, moveInPlaylist, newPlaylist, saveSidebar } from './sidebar.js';
 import { insertInQueue, toggleFav, toggleQueue } from './player.js';
 
 const soft = () => settings.animations !== false && !document.hidden;
@@ -15,7 +16,10 @@ const EDGE = 40;
 
 /** Прокрутка у края блока под указателем. */
 function edgeScroll(box, y) {
-  const b = box.getBoundingClientRect(), up = b.top + EDGE - y, down = y - (b.bottom - EDGE);
+  // У списка треков сверху шапка, а снизу под стеклом может лежать панель плеера.
+  const b = box.getBoundingClientRect(), main = box.id === 'content', head = main && $('.tl-head', box);
+  const low = main ? Math.min(b.bottom, $('#playerbar').getBoundingClientRect().top) : b.bottom;
+  const up = b.top + EDGE + (head ? head.offsetHeight / 2 : 0) - y, down = y - (low - EDGE);
   const v = up > 0 ? -Math.min(12, up / 4) : down > 0 ? Math.min(12, down / 4) : 0;
   if (v) box.scrollTop += v;
 }
@@ -31,7 +35,7 @@ function bindDrag(root, { pick, ghost, over, drop, end }) {
   const tick = () => {
     raf = 0;
     if (!d || !d.g) return;
-    const el = under(), box = el && el.closest('#sidebar, #queue-list');
+    const el = under(), box = el && el.closest(d.what.order ? '#sidebar, #queue-list, #content' : '#sidebar, #queue-list');
     if (box) edgeScroll(box, d.py);
     over(d.what, el, d.py, d.g);
     raf = requestAnimationFrame(tick);
@@ -97,8 +101,15 @@ function mark(el) {
 }
 
 /** Куда попадёт трек, если отпустить здесь. */
-function targetOf(el, y) {
+function targetOf(el, y, x) {
   if (!el) return null;
+  // Свой порядок в плейлисте (2.1.1): место между строками самого списка.
+  if (x.order && el.closest('#content')) {
+    const box = S.vl && S.vl.box;
+    if (!box || !box.isConnected) return null;
+    const r = box.getBoundingClientRect(), k = Math.max(0, Math.min(S.viewList.length, Math.round((y - r.top) / ROW)));
+    return { el: null, kind: 'order', k, line: { x: r.left, y: r.top + k * ROW, w: r.width }, hint: tl('Переставить сюда') };
+  }
   const nav = el.closest('#sidebar .nav[data-view="playlist"]');
   if (nav) return { el: nav, id: nav.dataset.param, hint: tl(`В плейлист «${nav.textContent.trim()}»`), kind: 'pl' };
   const fav = el.closest('#sidebar .nav[data-view="favorites"]');
@@ -134,21 +145,36 @@ function openGap(k) {
   queueRows().forEach((r, n) => { r.style.transform = n >= k ? `translateY(${r.offsetHeight}px)` : ''; });
 }
 
+let line = null;
+function markLine(at) {
+  if (!at) { if (line) line.remove(); line = null; return; }
+  if (!line) { line = document.createElement('div'); line.className = 'drop-line'; document.body.append(line); }
+  line.style.width = `${at.w}px`;
+  line.style.transform = `translate(${at.x}px, ${at.y - 1}px)`;
+}
+
 function bindTracks() {
   bindDrag($('#content'), {
     pick(e) {
       if (e.target.closest('button, a, input, select, [data-act], .sl')) return null;
       const row = e.target.closest('.row[data-i]');
-      if (row) { const x = S.viewList[+row.dataset.i]; return x && !x.missing ? { list: [x], title: x.title, sub: x.artist || UNKNOWN_ARTIST, cover: x.cover } : null; }
+      if (row) {
+        const i = +row.dataset.i, x = S.viewList[i], c = S.viewCtx, many = S.pick.size > 1 && S.pick.has(i);
+        const order = c.playlistId !== undefined && c.own && S.viewList.length > 1 ? { id: c.playlistId, at: many ? pickedPlaces() : [c.idx[i]] } : null;
+        if (!x || (x.missing && !order)) return null;
+        const list = (many ? picked() : [x]).filter((t) => !t.missing);
+        return { list, order, title: many ? tl(tracksWord(S.pick.size)) : x.title, sub: many ? x.title : x.artist || UNKNOWN_ARTIST, cover: x.cover };
+      }
       const card = e.target.closest('.card[data-go="album"]');
       const a = card && S.albumByKey.get(card.dataset.key);
       return a ? { list: a.tracks, title: a.name, sub: tl(tracksWord(a.tracks.length)), cover: a.cover } : null;
     },
     ghost: (x) => `<div class="r-cover">${coverHtml(x.cover, true, 128)}</div><div class="dg-text"><div class="r-title">${esc(x.title)}</div><div class="r-sub">${esc(x.sub)}</div></div>`,
     over(x, el, y, g) {
-      const to = targetOf(el, y), sub = g.querySelector('.r-sub');
+      const to = targetOf(el, y, x), sub = g.querySelector('.r-sub');
       mark(to && to.el);
       openGap(to && to.at ? to.at.k : null);
+      markLine(to && to.line);
       const text = to ? to.hint : x.sub;
       if (sub.textContent !== text) sub.textContent = text;
       g.classList.toggle('ok', !!to);
@@ -158,8 +184,18 @@ function bindTracks() {
       else if (!wait) { clearTimeout(openT); openT = 0; }
     },
     drop(x, el, y) {
-      const to = targetOf(el, y);
+      const to = targetOf(el, y, x);
       if (!to) return false;
+      if (to.kind === 'order') {
+        const c = S.viewCtx;
+        if (c.playlistId !== x.order.id || !c.own) return false;
+        const at = moveInPlaylist(x.order.id, x.order.at, to.k < c.idx.length ? c.idx[to.k] : c.idx[c.idx.length - 1] + 1);
+        // Перенесённые остаются выделенными: их можно двигать дальше.
+        const row = at < 0 ? -1 : S.viewCtx.idx.indexOf(at);
+        if (row >= 0) { selectRow(row); if (x.order.at.length > 1) selectRow(row + x.order.at.length - 1, { range: true }); }
+        return true;
+      }
+      if (!x.list.length) return false;
       const paths = x.list.map((t) => t.path);
       if (to.kind === 'pl') addToPlaylist(to.id, paths);
       else if (to.kind === 'new') newPlaylist(paths);
@@ -167,7 +203,7 @@ function bindTracks() {
       else insertInQueue(paths, to.at ? to.at.i : S.queue.length);
       return true;
     },
-    end() { clearTimeout(openT); openT = 0; mark(null); openGap(null); },
+    end() { clearTimeout(openT); openT = 0; mark(null); openGap(null); markLine(null); },
   });
 }
 

@@ -26,7 +26,7 @@ body.style-notebook .search-k { background: transparent; color: #7480a6; border-
 body.style-notebook .sidebar { margin: 2px 0 8px 10px; padding: 10px 8px 12px 12px; border-radius: 9px 3px 3px 9px; background: url("img/nb_lea.webp") left top / 100% auto #235a41; box-shadow: 0 2px 3px rgb(20 8 0 / .6), 0 12px 22px -6px rgb(20 8 0 / .7), inset 0 0 0 1px rgb(255 255 255 / .06); color: var(--cream); scrollbar-color: rgb(var(--cream-rgb) / .3) transparent; }
 body.style-notebook .sidebar::before { content: ""; flex: none; height: calc(var(--sidebar) * .40); }
 body.style-notebook.nav-compact .sidebar::before { display: none; }
-body.style-notebook .sidebar .overline { color: rgb(var(--cream-rgb) / .62); letter-spacing: .1em; }
+body.style-notebook .sidebar .overline { color: rgb(var(--cream-rgb) / .8); letter-spacing: .1em; }
 body.style-notebook .nav { color: rgb(var(--cream-rgb) / .9); border-radius: 3px; text-shadow: 0 1px 1px rgb(0 20 10 / .55); }
 body.style-notebook .nav svg { color: rgb(var(--cream-rgb) / .75); }
 body.style-notebook .nav:hover { background: rgb(0 24 12 / .26); color: #fff; }

@@ -80,7 +80,7 @@ async function page(init) {
   if (init) await pg.addInitScript({ content: init });
   await pg.addInitScript({ path: path.join(here, 'mock.js') });
   await pg.goto(BASE);
-  await pg.waitForSelector('.row, #welcome.on', { timeout: 10000 }).catch((e) => { throw new Error(`${e.message} ${pg.errors.join(' | ')}`); });
+  await pg.waitForSelector('.row:visible, #welcome.on', { timeout: 10000 }).catch((e) => { throw new Error(`${e.message} ${pg.errors.join(' | ')}`); });
   return pg;
 }
 // На сборочной машине нет видеокарты: свет, краску и стекло (1.37) считает процессор, поэтому короткие паузы длиннее.
@@ -2139,6 +2139,205 @@ await scenario('обновление не трогает настройки то
   check(st.style === 'nordic' && st.ink === 'now' && st.partCount === 1.7 && st.setMode === 'simple' && st.tipsGuide === false, `настройки изменились: ${JSON.stringify([st.style, st.ink, st.partCount, st.setMode, st.tipsGuide])}`);
 }, { init: "sessionStorage.setItem('welcome', '1'); sessionStorage.setItem('seeded', '1'); sessionStorage.setItem('mockFiles', JSON.stringify({ settings: JSON.stringify({ folders: [], style: 'nordic', ink: 'now', partCount: 1.7 }) }));" });
 
+// ---------- 2.1.1 «Удобство» ----------
+
+const ease = {
+  st: (pg, f, a) => pg.evaluate(`(async (a) => { const s = await import('./js/state.js'); return (${f})(s, a); })(${JSON.stringify(a ?? null)})`),
+  view: (pg) => ease.st(pg, ({ S }) => `${S.view.name}:${S.view.param || ''}`),
+  list: (pg) => ease.st(pg, ({ S }) => S.viewList.map((t) => t.path)),
+  picks: (pg) => ease.st(pg, ({ S }) => [...S.pick].sort((x, y) => x - y).join()),
+};
+
+await scenario('назад: кнопка, Esc и Alt+←, поле поиска не хранит старое (2.1.1)', async (pg) => {
+  check(await pg.$eval('#btn-back', (e) => e.disabled), 'назад доступна, хотя некуда');
+  await pg.click('#sidebar [data-view="albums"]');
+  await pg.click('.card[data-go="album"] .card-title');
+  check((await ease.view(pg)).startsWith('album:'), 'альбом не открылся');
+  await pg.click('.row[data-i="1"] .r-album');
+  await pg.keyboard.press('Escape');
+  check((await ease.view(pg)).startsWith('album:') && await ease.picks(pg) === '', 'первый Esc должен только снять выделение');
+  await pg.keyboard.press('Escape');
+  check(await ease.view(pg) === 'albums:', `Esc не вернул к альбомам: ${await ease.view(pg)}`);
+  await pg.keyboard.press('Escape');
+  check(await ease.view(pg) === 'albums:', 'Esc ушёл из раздела');
+  await pg.click('#btn-back');
+  check(await ease.view(pg) === 'tracks:' && await pg.$eval('#btn-back', (e) => e.disabled), 'кнопка не вернула в начало');
+  await pg.fill('#search', 'neon');
+  await pg.waitForSelector('.card[data-go="artist"]');
+  await pg.click('.card[data-go="artist"] .card-title');
+  check(await pg.inputValue('#search') === '', 'запрос остался в поле');
+  await pg.keyboard.press('Alt+ArrowLeft');
+  check(await ease.view(pg) === 'search:neon' && await pg.inputValue('#search') === 'neon', 'возврат к результатам потерял запрос');
+  await pg.click('#sidebar [data-view="tracks"]');
+  check(await pg.inputValue('#search') === '', 'запрос висит в другом разделе');
+});
+
+await scenario('поиск: песни сверху, чужая раскладка, «Показать все» (2.1.1)', async (pg) => {
+  await pg.fill('#search', 'afterglow');
+  await pg.waitForSelector('.card[data-go="album"]');
+  const heads = await pg.$$eval('#content .section-title', (e) => e.map((x) => x.textContent));
+  check(heads[0] === 'Треки' && heads.includes('Альбомы'), `порядок блоков: ${heads}`);
+  await pg.fill('#search', 'ytjy');
+  await pg.waitForFunction(() => document.querySelector('.view-head .display').textContent === '«неон»');
+  check(await pg.$eval('.row[data-i="0"] .r-title', (e) => e.textContent) === 'Неон', 'чужая раскладка не сработала');
+  await pg.fill('#search', 'a');
+  await pg.waitForSelector('.more-tracks');
+  const all = (await ease.list(pg)).length;
+  check(all > 10 && (await pg.$$('#content .row')).length === 8, 'длинный список не свёрнут');
+  await pg.evaluate(() => document.activeElement.blur());
+  await pg.keyboard.press('End');
+  check(await ease.picks(pg) === '7', 'стрелки ушли в невидимые строки');
+  await pg.click('.more-tracks');
+  check((await pg.$$('#content .row')).length > 8 && !(await pg.$('.more-tracks')), 'список не раскрылся');
+});
+
+await scenario('щелчок по названию ведёт к играющей песне (2.1.1)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"] .r-album');
+  await pg.click('#sidebar [data-view="albums"]');
+  await pg.click('#pb-title');
+  await pg.waitForSelector('.row.found.playing');
+  check(await ease.view(pg) === 'tracks:', 'открылся не тот список');
+  // Из альбома, включённого карточкой, — в альбом.
+  await pg.click('#sidebar [data-view="albums"]');
+  await pg.hover('.card[data-go="album"]');
+  await pg.click('.card[data-go="album"] .card-play');
+  await pg.click('#pb-title');
+  await pg.waitForSelector('.row.found.playing');
+  check((await ease.view(pg)).startsWith('album:'), `вместо альбома ${await ease.view(pg)}`);
+});
+
+await scenario('порядок в альбомах, папках, избранном и плейлисте запоминается (2.1.1)', async (pg) => {
+  await pg.click('#sidebar [data-view="albums"]');
+  await pg.selectOption('[data-sorts="albums"]', 'year');
+  const names = () => pg.$$eval('.card-title', (e) => e.map((x) => x.textContent).join());
+  check(await names() === 'Тёплые лампы,Slow Waves,Prism,Город спит,Midnight Static,Afterglow', `по году: ${await names()}`);
+  await pg.click('#sidebar [data-view="tracks"]');
+  await pg.click('#sidebar [data-view="albums"]');
+  check(await pg.inputValue('[data-sorts="albums"]') === 'year', 'порядок забылся');
+  await pg.click('#sidebar [data-view="folders"]');
+  await pg.selectOption('[data-sorts="folders"]', 'added');
+  check((await names()).startsWith('Тёплые лампы'), 'папки не по дате');
+  await pg.click('.card .card-title');
+  await pg.selectOption('[data-sorts="folder"]', 'title');
+  const t = await pg.$$eval('#content .r-title', (e) => e.map((x) => x.textContent));
+  check(t[0] !== 'Свет' && t.length === 9, `в папке: ${t}`);
+  await ease.st(pg, ({ S, favs }) => { for (const i of [0, 5, 2]) favs.add(S.tracks[i].path); });
+  await pg.click('#sidebar [data-view="favorites"]');
+  const fav = await ease.list(pg);
+  check(fav[0].endsWith('#3'), 'новые лайки не сверху');
+  await pg.selectOption('[data-sorts="favorites"]', 'album');
+  check((await ease.list(pg)).map((p) => p.split('#')[1]).join() === '1,3,6', 'избранное не по альбому');
+});
+
+await scenario('плейлист: Shift и Ctrl, перенос мышью, Delete и «Отменить» (2.1.1)', async (pg) => {
+  await ease.st(pg, async ({ S, meta, saveMeta }) => {
+    meta.playlists.push({ id: 'pE', name: 'Порядок', tracks: S.tracks.slice(0, 8).map((t) => t.path), created: 1 }); saveMeta();
+    (await import('./js/sidebar.js')).renderPlaylists(); (await import('./js/views.js')).go('playlist', 'pE');
+  });
+  const ids = () => ease.st(pg, ({ meta }) => meta.playlists.find((p) => p.id === 'pE').tracks.map((p) => p.split('#')[1]).join(''));
+  const at = (i) => `.row[data-i="${i}"] .r-album`;
+  await pg.click(at(1));
+  await pg.click(at(3), { modifiers: ['Shift'] });
+  check(await ease.picks(pg) === '1,2,3', `Shift: ${await ease.picks(pg)}`);
+  await pg.click(at(2), { modifiers: ['Control'] });
+  check(await ease.picks(pg) === '1,3' && (await pg.$$('.row.sel')).length === 2, `Ctrl: ${await ease.picks(pg)}`);
+  // Перенос двух строк в конец.
+  const box = async (sel) => (await pg.$(sel)).boundingBox();
+  const drag = async (from, k) => {
+    const a = await box(`.row[data-i="${from}"] .r-title`), r = await box('.row[data-i="0"]');
+    await pg.mouse.move(a.x + 5, a.y + 5); await pg.mouse.down(); await pg.mouse.move(a.x + 30, a.y + 10);
+    await pg.mouse.move(a.x + 40, r.y + r.height * k, { steps: 4 });
+    await pg.waitForSelector('.drop-line', { state: 'attached' });
+    await pg.screenshot({ path: path.join(shots, 'playlist-order.png') });
+    await pg.mouse.up();
+    await pg.waitForFunction(() => !document.querySelector('.drag-ghost, .drop-line'));
+  };
+  await drag(3, 6);
+  check(await ids() === '13562478', `после переноса: ${await ids()}`);
+  check(await ease.picks(pg) === '4,5', `перенесённые не выделены: ${await ease.picks(pg)}`);
+  await pg.click('.toast-undo');
+  check(await ids() === '12345678', 'отмена не вернула порядок');
+  // Delete: несколько сразу, потом следующая строка под рукой.
+  await pg.click(at(1));
+  await pg.click(at(2), { modifiers: ['Shift'] });
+  await pg.keyboard.press('Delete');
+  check(await ids() === '145678' && await ease.picks(pg) === '1', `Delete: ${await ids()} / ${await ease.picks(pg)}`);
+  await pg.keyboard.press('Control+z');
+  check(await ids() === '12345678', `Ctrl+Z: ${await ids()}`);
+  // При другом порядке удаляется та строка, что видна, а мышью порядок не меняется.
+  await pg.selectOption('[data-sorts="pl:pE"]', 'title');
+  const gone = await pg.$eval('.row[data-i="0"] .r-title', (e) => e.textContent);
+  await pg.click(at(0));
+  await pg.keyboard.press('Delete');
+  const left = await ease.st(pg, ({ S, meta }) => meta.playlists.find((p) => p.id === 'pE').tracks.map((p) => S.byPath.get(p).title));
+  check(left.length === 7 && !left.includes(gone), `убрана не та песня: ждали ${gone}`);
+  // Меню для нескольких.
+  await pg.evaluate(() => document.activeElement.blur());
+  await pg.keyboard.press('Control+a');
+  check((await ease.picks(pg)).split(',').length === 7, 'Ctrl+A выделил не всё');
+  await pg.click(at(1), { button: 'right' });
+  await pg.click('[data-m="fav"]');
+  check(await ease.st(pg, ({ favs }) => favs.size) === 7, 'в избранное ушли не все');
+  // Вне плейлиста Delete ничего не трогает.
+  await pg.click('#sidebar [data-view="tracks"]');
+  const n = (await ease.list(pg)).length;
+  await pg.click(at(0)); await pg.keyboard.press('Delete');
+  check((await ease.list(pg)).length === n, 'Delete тронул медиатеку');
+});
+
+await scenario('клавиша M говорит, что сделала (2.1.1)', async (pg) => {
+  await pg.keyboard.press('m');
+  check(/Звук выключен/.test(await pg.textContent('#toast')), 'M молчит');
+  await pg.keyboard.press('m');
+  check(/Звук включён/.test(await pg.textContent('#toast')), 'M не сказала, что звук вернулся');
+});
+
+await scenario('меню скрыто: списки и настройки по центру (2.1.1)', async (pg) => {
+  await pg.setViewportSize({ width: 1920, height: 1000 });
+  const off = (sel) => pg.$eval(sel, (e) => { const r = e.getBoundingClientRect(), c = document.querySelector('#content').getBoundingClientRect(); return [Math.round(r.left - c.left), Math.round(c.right - r.right)]; });
+  await pg.keyboard.press('Control+b');
+  await sleep(400);
+  for (const [view, sel] of [['tracks', '#tl'], ['settings', '.settings']]) {
+    await ease.st(pg, async (_, v) => (await import('./js/views.js')).go(v), view);
+    const [l, r] = await off(sel);
+    check(l > 200 && Math.abs(l - r) < 24, `${view}: слева ${l}, справа ${r}`);
+  }
+  await pg.keyboard.press('Control+b');
+  await sleep(400);
+  check((await off('.settings'))[0] < 60, 'с меню настройки уехали');
+});
+
+await scenario('короткое меню предлагается один раз (2.1.1)', async (pg) => {
+  await pg.waitForSelector('.tips-offer.on', { timeout: 9000 });
+  check(/короче/.test(await pg.textContent('.tips-offer .heading')), 'предложено не то');
+  const n = () => pg.$$eval('#sidebar .nav[data-view]', (e) => e.filter((x) => x.checkVisibility({ visibilityProperty: true })).length);
+  const was = await n();
+  await pg.click('[data-offer="yes"]');
+  check(await n() < was - 8 && !(await pg.$('.tips-offer')), 'меню не стало короче');
+  await pg.click('.toast-undo');
+  check(await n() === was, 'меню не вернулось');
+  await pg.waitForFunction(() => JSON.parse(localStorage.getItem('glow.settings')).navOffer === true);
+}, { init: "sessionStorage.setItem('tour', '1'); if (!sessionStorage.getItem('mockFiles')) sessionStorage.setItem('mockFiles', JSON.stringify({ settings: JSON.stringify({ tipsTour: true, folders: ['C:\\\\Music'] }) }));" });
+
+await scenario('удалённые настройки: снова выбор, «Самое лёгкое» гасит всё и возвращается (2.1.1)', async (pg) => {
+  await pg.waitForSelector('#welcome.on .wl-bare');
+  await sleep(700);
+  await pg.screenshot({ path: path.join(shots, 'welcome-bare.png') });
+  await pg.click('.wl-bare');
+  await pg.waitForSelector('#welcome', { state: 'detached', timeout: 4000 });
+  await sleep(500);
+  let st = await conf(pg);
+  check(st.animations === false && st.holiday === false && st.backdrop === 'none' && st.style === 'softdark' && st.ink === 'off' && st.particles === false, `выключено не всё: ${JSON.stringify([st.animations, st.holiday, st.backdrop, st.style, st.ink])}`);
+  check((await pg.$$('.row')).length > 0, 'медиатека пропала');
+  await pg.click('#sidebar [data-view="settings"]');
+  check(await pg.$eval('[data-glowmode="bare"]', (e) => e.classList.contains('on')), 'режим не отмечен');
+  await pg.click('[data-glowmode="beauty"]');
+  await sleep(500);
+  st = await conf(pg);
+  check(st.animations === true && st.style === 'aura' && st.backdrop === 'glow' && st.holiday === true && !st.bareWas, `другой режим не вернул прежнее: ${JSON.stringify([st.animations, st.style, st.backdrop])}`);
+  check(await pg.$eval('[data-glowmode="beauty"]', (e) => e.classList.contains('on')), '«Красиво» не отмечено');
+}, { init: "sessionStorage.setItem('seeded', '1'); sessionStorage.setItem('welcome', '1');" });
+
 await scenario('стрелки ходят по списку, громкость — с Ctrl и на экране плеера (1.40.1)', async (pg) => {
   const vol = () => pg.evaluate(async () => (await import('./js/state.js')).settings.volume);
   const selId = () => pg.evaluate(async () => (await import('./js/state.js')).S.sel);
@@ -2652,7 +2851,18 @@ await scenario('3D-дом: окно, полка, пластинка из сце�
   await sleep(300);
   await pg.screenshot({ path: path.join(shots, 'home3d.png') });
   await pg.click('.w3-card[data-w3d="car"]');
-  await pg.waitForFunction(() => window.__w3d);
+  // Первый вход (2.1.1): сначала окно с видеокартой и советом, без выбора ничего не открывается.
+  await pg.waitForSelector('.w3-gate');
+  check(!(await inApp(pg, () => window.__w3d)), 'дом открылся без вопроса');
+  await pg.screenshot({ path: path.join(shots, 'home3d-gate.png') });
+  await pg.click('[data-gate="bench"]');
+  await pg.waitForFunction(() => (window.__w3d || []).some((x) => x[1] && x[1].bench));
+  await inApp(pg, () => window.__TAURI__.event.emit('w3d-cmd', { k: 'bench', fps: 90, low: 70, gpu: 'Test GPU' }));
+  await pg.waitForSelector('.w3-gate');
+  check(/90 кадров.*полная/.test(await pg.textContent('.w3-gate')), 'после проверки окно не вернулось с советом');
+  await inApp(pg, () => { window.__w3d.length = 0; });
+  await pg.click('[data-gate="full"]');
+  await pg.waitForFunction(() => window.__w3d && window.__w3d.length);
   const open = await inApp(pg, () => window.__w3d[0]);
   check(open[1].scene === 'car' && open[1].lite === false, `открылось не то: ${JSON.stringify(open)}`);
   const cmd = (p) => inApp(pg, (x) => window.__TAURI__.event.emit('w3d-cmd', x), p);

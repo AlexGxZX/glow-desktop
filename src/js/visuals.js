@@ -13,6 +13,7 @@ export const BACKDROPS = {
   waves: 'Жидкие волны',
   particles: 'Частицы',
   milk: 'Визуализатор',
+  none: 'Без фона',
 };
 
 // Качество графики: множитель количества частиц (детализация лавы — в scenes.js).
@@ -100,14 +101,14 @@ export class Visuals {
     const full = Math.min(2, window.devicePixelRatio || 1);
     // Высокое — во всё разрешение экрана, среднее — не больше 1 точки на пиксель интерфейса, низкое — ¾.
     const dpr = this.quality === 'high' ? full : this.quality === 'low' ? Math.min(full, 0.75) : Math.min(full, 1);
-    this.w = r.width; this.h = r.height;
+    this.w = r.width; this.h = r.height; this._idle = false;
     this.cv.width = Math.max(1, Math.round(r.width * dpr));
     this.cv.height = Math.max(1, Math.round(r.height * dpr));
     this.cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!this.running) this._draw(0, { level: 0 });
   }
 
-  setTheme(theme) { this.theme = theme; if (!this.running) this._draw(0, { level: 0 }); }
+  setTheme(theme) { this.theme = theme; this._idle = false; if (!this.running) this._draw(0, { level: 0 }); }
   setMode(m) { this.mode = m; this.ambient = []; }
 
   start() {
@@ -138,7 +139,10 @@ export class Visuals {
     this._coverStep(this.dt);
     this._voiceStep(this.dt);
     this.onPulse(this.pulse, lv);
-    this._draw(this.animations ? this._t : 0, lv);
+    // Без фона, частиц, сцены и анимаций холст пуст: рисовать его каждый кадр незачем (2.1.1).
+    const idle = this.mode === 'none' && !this.animations && !this.particlesOn && !this.scenes.active && !this.rings.length;
+    if (!idle || !this._idle) this._draw(this.animations ? this._t : 0, lv);
+    this._idle = idle;
     requestAnimationFrame(this._loop);
   }
 
@@ -386,7 +390,7 @@ export class Visuals {
     }
 
     // Свечение от обложки есть почти во всех режимах; в «Размытой обложке» оно мягче.
-    if (this.mode !== 'gradient') {
+    if (this.mode !== 'gradient' && this.mode !== 'none') {
       const r = a.r * (1.9 + this.pulse * 0.35 + level * 0.2 + this.voice * 0.15);
       const g = cx.createRadialGradient(a.x, a.y, a.r * 0.2, a.x, a.y, r);
       const k = (this.mode === 'blur' ? 0.35 : 0.6) * glow * (this.lux ? 0.45 : 1); // 1.37: свет от обложки рисует lux.js

@@ -24,7 +24,11 @@ const PLAIN = { quality: 'low', particles: false, unilight: false, realGlass: 'o
   styleMotifs: false, coverMotion: 'none', director: false, letters: false, lyrMood: false, mapAuto: false, bpmAuto: false, instLight: false };
 const MAX = { quality: 'high', partCount: 1.4, luxPower: 0.9, realGlass: 'all', inkPower: 0.9, livePower: 0.8, coverStrength: 0.7, ringStrength: 0.7, instLight: true };
 
+/** «Самое лёгкое» (2.1.1) гасит ещё и это. Прежние значения лежат в settings.bareWas и возвращаются вместе с другим режимом. */
+const BARE = { animations: false, smoothScroll: false, holiday: false, rareDays: false, splash: false, alive: false, trackPrint: false, backdrop: 'none', scene: 'none', nowBg: 'design', glow: 0, weather: 'off', style: 'softdark' };
+
 export const MODES = {
+  bare: ['Самое лёгкое', 'Выключено всё: эффекты, анимации, фон, праздники. Самый простой стиль для очень слабого компьютера'],
   plain: ['Просто плеер', 'Спокойный вид без эффектов. Меньше всего памяти, легко даже слабому компьютеру'],
   beauty: ['Красиво', 'Свечение, живая обложка и краска в цветах музыки. Подходит почти всем'],
   max: ['Всё на максимум', 'Все эффекты на полную и все настройки сразу. Нужна хорошая видеокарта'],
@@ -32,7 +36,7 @@ export const MODES = {
 
 /** Набор настроек режима: всё, что в нём не названо, — как у Glow по умолчанию. */
 export function modeValues(id) {
-  const own = id === 'plain' ? PLAIN : id === 'max' ? MAX : {};
+  const own = id === 'bare' ? { ...PLAIN, coverStrength: 0, ringStrength: 0 } : id === 'plain' ? PLAIN : id === 'max' ? MAX : {};
   return Object.fromEntries(EFFECTS.map((k) => [k, k in own ? own[k] : k in DEFAULTS ? DEFAULTS[k] : true]));
 }
 
@@ -40,11 +44,24 @@ export function modeValues(id) {
 export function modeNow() {
   const same = (k, v) => (settings[k] === undefined ? (k in DEFAULTS ? DEFAULTS[k] : true) : settings[k]) === v;
   // Свет по инструментам появился в 2.1: у тех, кто выбрал режим раньше, он выключен, и режим от этого не «свой».
-  return Object.keys(MODES).find((id) => Object.entries(modeValues(id)).every(([k, v]) => k === 'instLight' || same(k, v))) || '';
+  if (settings.bareWas && Object.entries({ ...modeValues('bare'), ...BARE }).every(([k, v]) => k === 'style' || same(k, v))) return 'bare';
+  return Object.keys(MODES).find((id) => id !== 'bare' && Object.entries(modeValues(id)).every(([k, v]) => k === 'instLight' || same(k, v))) || '';
+}
+
+/** Всё, что меняет режим: «Самое лёгкое» прячет прежние стиль, фон и анимации, любой другой их возвращает. */
+function modeSet(id) {
+  const vals = modeValues(id);
+  if (id === 'bare') return { ...vals, ...BARE, bareWas: settings.bareWas || Object.fromEntries(Object.keys(BARE).map((k) => [k, settings[k]])) };
+  if (!settings.bareWas) return vals;
+  // Что человек поменял сам, пока было включено «Самое лёгкое», остаётся.
+  const back = Object.entries(settings.bareWas).filter(([k]) => k in BARE && settings[k] === BARE[k]);
+  return { ...vals, ...Object.fromEntries(back), bareWas: null };
 }
 
 function putEffects(vals) {
+  const extra = Object.keys(BARE).filter((k) => k in vals && vals[k] !== settings[k]);
   Object.assign(settings, vals);
+  for (const k of extra) afterSetting(k, false);
   for (const k of ['quality', 'styleMotifs', 'letters', 'lyrMood', 'mapAuto', 'bpmAuto']) afterSetting(k, false);
   if (S.view.name === 'settings') render($('#content').scrollTop);
 }
@@ -52,16 +69,16 @@ function putEffects(vals) {
 /** Сменить режим в настройках: одним нажатием и с возможностью вернуть. */
 export function setGlowMode(id) {
   if (!MODES[id] || modeNow() === id) return;
-  const was = Object.fromEntries(EFFECTS.map((k) => [k, settings[k]]));
-  putEffects(modeValues(id));
+  const was = Object.fromEntries([...EFFECTS, ...Object.keys(BARE), 'bareWas'].map((k) => [k, settings[k]]));
+  putEffects(modeSet(id));
   toastUndo(`${tl('Режим Glow')}: ${tl(MODES[id][0])}`, () => putEffects(was));
 }
 
 // ================= Первый запуск =================
 
-/** Новая установка: ни настроек, ни медиатеки. Зовётся после загрузки медиатеки, до первой отрисовки меню. */
-export function markFresh(lib) {
-  if (!FRESH || lib.length || window.__GLOW_NO_WELCOME) return;
+/** Новая установка или удалённые данные: настроек нет совсем (список треков мог остаться). Зовётся до первой отрисовки меню. */
+export function markFresh() {
+  if (!FRESH || window.__GLOW_NO_WELCOME) return;
   settings.welcome = 'ask';
   settings.tipsGuide = true;
   settings.sidebar = shortSidebar();
@@ -91,7 +108,7 @@ export function openWelcome() {
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-wl]'); if (b) choose(b); });
   // Пока окно открыто, клавиши не доходят до плеера.
   window.addEventListener('keydown', keys, true);
-  requestAnimationFrame(() => { if (el) { el.classList.add('on'); cards[1].focus({ preventScroll: true }); } });
+  requestAnimationFrame(() => { if (el) { el.classList.add('on'); el.querySelector('.wl-beauty').focus({ preventScroll: true }); } });
   return true;
 }
 
@@ -99,7 +116,7 @@ function keys(e) {
   if (!el || topModal()) return;
   const cards = [...el.querySelectorAll('.wl-card')], i = cards.indexOf(document.activeElement);
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
-  if (step) { e.preventDefault(); cards[(i + step + 3) % 3].focus(); }
+  if (step) { e.preventDefault(); cards[(i + step + cards.length) % cards.length].focus(); }
   if (e.key !== 'Enter' && e.key !== ' ') e.preventDefault();
   e.stopPropagation();
 }
@@ -113,7 +130,7 @@ function choose(card) {
   window.removeEventListener('keydown', keys, true);
   settings.welcome = 'done';
   settings.setMode = id === 'max' ? 'fine' : 'simple';
-  putEffects(modeValues(id));
+  putEffects(modeSet(id));
   saveSettings();
   const gone = () => { box.remove(); el = null; setTimeout(offerTour, 900); };
   if (settings.animations === false) gone(); else setTimeout(gone, 620);

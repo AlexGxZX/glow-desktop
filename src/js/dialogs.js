@@ -123,6 +123,28 @@ export function trackMenu(e, t, ctx = {}) {
   });
 }
 
+/** Меню для нескольких выделенных треков (2.1.1). */
+export function manyMenu(e, list, ctx = {}) {
+  e.preventDefault();
+  const ok = list.filter((t) => !t.missing), paths = ok.map((t) => t.path), away = ok.filter((t) => !isFav(t.path));
+  const pls = meta.playlists.filter((p) => p.id !== ctx.playlistId).map((p) => `<button class="mi" data-m="pl:${esc(p.id)}">${I.playlist}<span class="grow">${esc(p.name)}</span></button>`).join('');
+  showMenu(`<div class="mi-cap overline">${tracksWord(list.length)}</div>
+    ${ok.length ? `<button class="mi" data-m="play">${I.play}Воспроизвести</button><button class="mi" data-m="next">${I.next}Играть следующим</button>
+    <button class="mi" data-m="queue">${I.queue}Добавить в очередь</button>
+    <div class="submenu"><button class="mi">${I.playlist}<span class="grow">В плейлист</span>${I.right}</button>
+      <div class="menu"><button class="mi" data-m="pl-new">${I.plus}Новый плейлист</button>${pls ? '<div class="mi-sep"></div>' + pls : ''}</div></div>
+    <button class="mi" data-m="fav">${away.length ? I.heart : I.heartFill}${away.length ? 'В избранное' : 'Убрать из избранного'}</button>` : ''}
+    ${ctx.playlistId !== undefined ? `<div class="mi-sep"></div><button class="mi" data-m="pl-remove">${I.trash}Убрать из плейлиста</button>` : ''}`, e.clientX, e.clientY, (cmd) => {
+    if (cmd === 'play') playTracks(ok, 0);
+    else if (cmd === 'next') playNext(paths);
+    else if (cmd === 'queue') addToQueue(paths);
+    else if (cmd === 'pl-new') newPlaylist(paths);
+    else if (cmd.startsWith('pl:')) addToPlaylist(cmd.slice(3), paths);
+    else if (cmd === 'fav') for (const t of away.length ? away : ok) toggleFav(t.path);
+    else if (cmd === 'pl-remove') removeFromPlaylist(ctx.playlistId, ctx.idx);
+  });
+}
+
 // ================= Модальные окна =================
 
 export function openModal(html, { wide = false, onClose } = {}) {

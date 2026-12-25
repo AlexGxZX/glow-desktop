@@ -40,7 +40,7 @@ export const DEFAULTS = {
   karVoice: 0, karSolo: false, karCompute: 'auto', karCacheGb: '10', asrCompute: 'auto',
   mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true, seekLook: '',
   autoContinue: true, gapless: true, replayGain: 'track', rgPreamp: 0, resume: true,
-  volume: 0.8, muted: false, sort: 'title',
+  volume: 0.8, muted: false, sort: 'title', sorts: {}, navOffer: false, bareWas: null,
   // Мини-плеер (1.32): скин (classic — прежний вид), масштаб, поверх окон, экран DISP.
   miniSkin: 'classic', miniScale: 1, miniTop: true, miniDisp: 0, miniSkinHint: false,
   // Сеть (1.35): пульт и стрим для телефона, треков от одного гостя; защита слуха; карточки.
@@ -136,7 +136,7 @@ export const S = {
   tracks: [], byPath: new Map(), albums: [], albumByKey: new Map(), artists: [], artistByName: new Map(),
   genres: [], folders: [],
   queue: [], qi: -1, orig: null, shuffle: false, repeat: 'off',
-  view: { name: 'tracks', param: null }, back: [], viewList: [], viewCtx: {}, vl: null, sel: -1,
+  view: { name: 'tracks', param: null }, back: [], viewList: [], viewCtx: {}, vl: null, sel: -1, pick: new Set(), selFrom: -1,
   palette: null, theme: null,
   lyrics: null, lyricsFor: null, lyIdx: -1,
   sleep: null, scanning: false,
@@ -222,6 +222,20 @@ export const SORTS = {
   title: 'По названию', artist: 'По исполнителю', album: 'По альбому', added: 'Недавно добавленные',
   duration: 'По длительности', plays: 'По прослушиваниям', rating: 'По оценке', bpm: 'По темпу (BPM)', key: 'По тональности',
 };
+/** Порядок в альбомах, папках, избранном и плейлистах (2.1.1): у каждого раздела свой, у плейлиста — у каждого. */
+export const sortOf = (key, def = 'own') => (settings.sorts || {})[key] || def;
+export function sortGroups(list, key) {
+  const plays = (x) => x.tracks.reduce((s, t) => s + (meta.plays[t.path] || 0), 0);
+  const by = {
+    artist: (x, y) => coll.compare(x.artist, y.artist) || String(x.year || '').localeCompare(String(y.year || '')) || coll.compare(x.name, y.name),
+    year: (x, y) => String(y.year || '').localeCompare(String(x.year || '')) || coll.compare(x.name, y.name),
+    added: (x, y) => y.k - x.k, plays: (x, y) => y.k - x.k, count: (x, y) => y.k - x.k,
+  }[key];
+  if (!by) return list;
+  // Число для сортировки считаем один раз: медиатека бывает на тысячи альбомов.
+  const num = { added: (x) => x.tracks.reduce((m, t) => Math.max(m, t.added || 0), 0), plays, count: (x) => x.tracks.length }[key];
+  return num ? list.map((x) => ({ x, k: num(x) })).sort(by).map((o) => o.x) : list.slice().sort(by);
+}
 const camKey = (t) => { const c = camelot(keyOf(t)); return c ? parseInt(c, 10) * 2 + (c.endsWith('B') ? 1 : 0) : 1e3; };
 export function sortTracks(list, key) {
   const a = list.slice();

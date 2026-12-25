@@ -14,6 +14,7 @@ import { shiftRows } from './ui.js';
 import { redraw } from './library.js';
 import { toastUndo } from './undo.js';
 import { glideInto } from './glide.js';
+import { moveItems } from './pure.js';
 
 // ================= Плейлисты =================
 
@@ -344,20 +345,44 @@ function playlistChanged(id, from = -1, dir = 0) {
   if (dir) shiftRows(from, dir);
 }
 
-export function removeFromPlaylist(id, i) {
+/** Убрать из плейлиста: номер или номера в самом плейлисте (не строки на экране — там может быть другой порядок). */
+export function removeFromPlaylist(id, at) {
   const pl = meta.playlists.find((p) => p.id === id);
-  if (!pl || pl.tracks[i] === undefined) return;
-  const [path] = pl.tracks.splice(i, 1);
+  const idxs = pl ? [].concat(at).filter((i) => pl.tracks[i] !== undefined).sort((a, b) => a - b) : [];
+  if (!idxs.length) return;
+  const gone = idxs.map((i) => [i, pl.tracks[i]]), drop = new Set(idxs);
+  const shown = S.view.name === 'playlist' && S.view.param === id, map = shown && S.viewCtx.idx;
+  const row = map ? map.findIndex((i) => drop.has(i)) : -1;
+  pl.tracks = pl.tracks.filter((_, i) => !drop.has(i));
   saveMeta();
-  playlistChanged(id, i, 1);
-  toastUndo(`Убрано из «${pl.name}»`, () => {
+  playlistChanged(id, row, idxs.length === 1 && row >= 0 ? 1 : 0);
+  toastUndo(idxs.length === 1 ? `Убрано из «${pl.name}»` : `Убрано из «${pl.name}»: ${idxs.length}`, () => {
     const now = meta.playlists.find((p) => p.id === id);
     if (!now) return false;
-    const at = Math.min(i, now.tracks.length);
-    now.tracks.splice(at, 0, path);
+    for (const [i, path] of gone) now.tracks.splice(Math.min(i, now.tracks.length), 0, path);
     saveMeta();
-    playlistChanged(id, at + 1, -1);
+    playlistChanged(id, row + 1, gone.length === 1 && row >= 0 ? -1 : 0);
   });
+  return row;
+}
+
+/** Перенести треки плейлиста на другое место; `to` — перед каким встать. Возвращает номер первого на новом месте. */
+export function moveInPlaylist(id, idxs, to) {
+  const pl = meta.playlists.find((p) => p.id === id);
+  if (!pl) return -1;
+  const was = pl.tracks, { list, at } = moveItems(was, idxs, to);
+  if (list.every((p, i) => p === was[i])) return -1;
+  pl.tracks = list;
+  saveMeta();
+  playlistChanged(id);
+  toastUndo('Порядок изменён', () => {
+    const now = meta.playlists.find((p) => p.id === id);
+    if (!now || now.tracks.length !== was.length || now.tracks.some((p) => !was.includes(p))) return false;
+    now.tracks = was;
+    saveMeta();
+    playlistChanged(id);
+  });
+  return at;
 }
 
 export function deletePlaylist(id) {

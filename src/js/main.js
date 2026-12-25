@@ -200,7 +200,7 @@ export async function init() {
 
   let lib = [];
   try { lib = await invoke('load_library'); } catch (e) { console.warn(e); }
-  markFresh(lib || []); // новая установка (1.40): короткое меню и выбор режима
+  markFresh(); // новая установка (1.40) или удалённые настройки (2.1.1): короткое меню и выбор режима
   applyProxy(); // прокси для онлайн-функций (1.34) — до первых запросов в сеть
   initYandex(); // треки Яндекса из очереди и истории (1.29)
   initBpmKey();

@@ -10,6 +10,7 @@ import { S, engine, saveSettings, settings } from './state.js';
 import { bye } from './glide.js';
 import { KNOW_FOR } from './know.js';
 import { go } from './views.js';
+import { toggleShortNav } from './sidebar.js';
 
 // ================= 1. Всплывашки =================
 
@@ -459,6 +460,8 @@ export function endTour() {
 }
 
 let offerEl = null;
+/** Меню длинное и человек его не настраивал: плейлисты уезжают за край. */
+const longNav = () => settings.sidebar.mode === 'full' && !settings.sidebar.more && settings.sidebar.groups.filter((g) => !g.hidden).reduce((n, g) => n + g.items.filter((it) => !it.hidden).length, 0) >= 16;
 function closeOffer() { if (offerEl) { offerEl.remove(); offerEl = null; } }
 
 /** Один раз предлагаем тур: новичкам и тем, кто обновился до 1.33. */
@@ -480,6 +483,24 @@ export function offerTour() {
     closeOffer();
     if (b.dataset.offer === 'yes') startTour();
     else { settings.tipsTour = true; saveSettings(); }
+  });
+  document.body.appendChild(offerEl);
+  requestAnimationFrame(() => offerEl && offerEl.classList.add('on'));
+}
+
+/** Один раз предлагаем короткое меню тем, кто слушает давно (2.1.1). Само ничего не меняется. */
+export function offerShortNav() {
+  if (settings.navOffer || settings.welcome === 'ask' || !settings.tipsTour || offerEl || tour || S.mini || S.nowOpen || S.navEdit || window.__GLOW_NO_TOUR || document.querySelector('.modal-back') || !longNav()) return;
+  offerEl = document.createElement('div');
+  offerEl.className = 'tips-offer';
+  offerEl.setAttribute('role', 'dialog');
+  offerEl.innerHTML = '<div class="heading">Сделать меню короче?</div><div class="caption">Главное останется на виду, остальное спрячется под «Ещё», а плейлисты поднимутся выше. Вернуть можно в Настройках → Медиатека.</div><div class="tour-act"><button class="btn-text" data-offer="no">Не сейчас</button><span class="spacer"></span><button class="btn primary" data-offer="yes">Сделать короче</button></div>';
+  offerEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-offer]');
+    if (!b) return;
+    closeOffer();
+    settings.navOffer = true; saveSettings();
+    if (b.dataset.offer === 'yes') toggleShortNav();
   });
   document.body.appendChild(offerEl);
   requestAnimationFrame(() => offerEl && offerEl.classList.add('on'));
@@ -533,6 +554,7 @@ export function initTips() {
   new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true });
   scheduleScan();
   setTimeout(offerTour, 1800);
+  setTimeout(offerShortNav, 3200);
 }
 
 /** Выключили подсказки в настройках — убрать то, что уже на экране. */

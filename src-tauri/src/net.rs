@@ -949,7 +949,7 @@ fn netease_find(
             .map_err(|e| e.to_string())
     };
     let v = get(
-        "https://music.163.com/api/search/get/web",
+        "https://music.163.com/api/search/get",
         &[("s", q.trim()), ("type", "1"), ("limit", "10")],
     )?;
     let mut best: Option<(f64, i64)> = None;

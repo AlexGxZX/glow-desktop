@@ -1,7 +1,7 @@
 // Glow для ПК — library.js (часть интерфейса, вынесена из main.js).
 
 import { relinkDialog } from './features.js';
-import { next, playTracks, prev, setVolume, toggleFav, togglePlay, updateButtons, updateNowPlaying } from './player.js';
+import { next, playTracks, prev, setVolume, toggleFav, toggleMute, togglePlay, updateButtons, updateNowPlaying } from './player.js';
 import { S, curTrack, engine, favs, isFav, flushNow, meta, saveSettings, setLibrary, settings } from './state.js';
 import { $, TAURI, invoke, toast, tracksWord } from './util.js';
 import { gameNotify, hotkeysForRust } from './game.js';
@@ -106,7 +106,7 @@ export function onMedia(action) {
     case 'resume': if (curTrack()) { if (!engine.playing) togglePlay(); } else if (S.tracks.length) playTracks(S.tracks, 0); break;
     case 'pause': engine.pause(); break;
     case 'show': gameNotify('track'); break;
-    case 'mute': settings.muted = !settings.muted; engine.setMuted(settings.muted); saveSettings(); updateButtons(); gameNotify('mute'); break;
+    case 'mute': toggleMute(true); gameNotify('mute'); break;
     case 'next': next(); break;
     case 'prev': prev(); break;
     case 'stop': engine.stop(); break;

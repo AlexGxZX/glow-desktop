@@ -69,6 +69,7 @@ export const I = {
   more: f('<circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/>'),
   down: s('<path d="m6 9 6 6 6-6"/>'),
   right: s('<path d="m9 6 6 6-6 6"/>'),
+  back: s('<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'),
   folder: s('<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
   star: f('<path d="m12 3.6 2.55 5.17 5.7.83-4.12 4.02.97 5.68L12 16.6l-5.1 2.7.97-5.68L3.75 9.6l5.7-.83z"/>'),
   music: s('<circle cx="7" cy="17.5" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/><path d="M9.5 17.5V6.5l10.5-2.2v11.2"/><path d="M9.5 10 20 7.8"/>'),

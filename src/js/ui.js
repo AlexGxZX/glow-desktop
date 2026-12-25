@@ -176,7 +176,7 @@ export function rowHtml(t, i, ctx) {
   };
   // Темп и ключ в подписи не нужны, когда у них есть свои столбцы.
   const bk = settings.showBpm !== false && !t.missing && !cols.includes('bpm') && !cols.includes('key') ? bkText(t, true) : '';
-  return `<div class="row${playing ? ' playing' : ''}${S.sel === i ? ' sel' : ''}${flashPath === t.path ? ' found' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
+  return `<div class="row${playing ? ' playing' : ''}${S.pick.has(i) ? ' sel' : ''}${flashPath === t.path ? ' found' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
     <div class="r-num">${num}</div>
     <div class="r-main"><div class="r-cover">${coverHtml(t.cover, false, 128)}</div>
       <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}${bk ? `<span class="r-bk">${esc(bk)}</span>` : ''}</div></div>${t.missing ? '' : rowPrint(t)}</div>
@@ -216,7 +216,7 @@ function slide(box, [first, last], [start, end], html, force, added = () => {}) 
         now._h = h;
         keepPics(el, now);
         el.replaceWith(now);
-      } else if (el.matches('.row')) el.classList.toggle('sel', S.sel === i);
+      } else if (el.matches('.row')) el.classList.toggle('sel', S.pick.has(i));
       i++;
     }
   }
@@ -299,13 +299,16 @@ export function shiftRows(from, dir) {
 export function mountList(host, items, ctx = {}) {
   S.viewList = items;
   S.viewCtx = ctx;
-  S.sel = -1;
+  S.sel = S.selFrom = -1;
+  S.pick = new Set();
+  // Показать только начало (песни в поиске): номера строк те же, играет и выделяется весь список.
+  const count = Math.min(items.length, ctx.limit || Infinity);
   const width = () => host.clientWidth || $('#content').clientWidth || 900;
   const lay = () => { ctx.cols = fitCols(width(), colsOn(), !!ctx.third); host.style.setProperty('--cols', ctx.cols.tpl); return ctx.cols; };
   const head = () => `<div class="tl-n" title="${esc(tl('Выбрать столбцы'))}"><span>#</span><button class="tl-cols" data-cols>${I.columns}</button></div><div>Название</div>${ctx.cols.ids.map((id) => (id === 'own' ? `<div>${ctx.third === 'played' ? 'Когда' : 'Почему'}</div>` : `<div class="th-${id}">${colHead(id)}</div>`)).join('')}`;
   lay();
   host.innerHTML = `<div class="tl-head overline">${head()}</div>
-    <div class="vlist" style="height:${items.length * ROW}px"></div>`;
+    <div class="vlist" style="height:${count * ROW}px"></div>`;
   const box = host.querySelector('.vlist');
   const content = $('#content');
   let first = -1, last = -1;
@@ -314,14 +317,14 @@ export function mountList(host, items, ctx = {}) {
     const top = box.getBoundingClientRect().top - content.getBoundingClientRect().top;
     const vh = content.clientHeight;
     const start = Math.max(0, Math.floor(-top / ROW) - 6);
-    const end = Math.min(items.length, Math.ceil((vh - top) / ROW) + 6);
+    const end = Math.min(count, Math.ceil((vh - top) / ROW) + 6);
     if (!force && start === first && end === last) return;
     slide(box, [first, last], [start, end], (i) => rowHtml(items[i], i, ctx), force, (a, b) => askRows(items.slice(a, b)));
     first = start; last = end;
   };
   // Столбцы сменились или список стал другой ширины.
   const recols = () => { const was = ctx.cols.ids.join(); if (!box.isConnected || lay().ids.join() === was) return; host.querySelector('.tl-head').innerHTML = head(); update(true); };
-  S.vl = { update, refresh: () => { recols(); update(true); }, recols, box };
+  S.vl = { update, refresh: () => { recols(); update(true); }, recols, box, count };
   update(true);
   const ro = new ResizeObserver(() => { if (box.isConnected) recols(); else ro.disconnect(); });
   ro.observe(host);
@@ -331,12 +334,13 @@ export function mountList(host, items, ctx = {}) {
 let flashPath = null, flashT = 0;
 export function revealTrack(path) {
   const i = S.viewList.findIndex((t) => t.path === path);
-  if (i < 0 || !S.vl) return;
+  if (i < 0 || !S.vl || i >= (S.vl.count ?? Infinity)) return;
   const content = $('#content');
   const box = S.vl.box;
   const top = box.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop;
   glideTo(content, top + i * ROW - content.clientHeight / 2 + ROW / 2, { near: 1.2, tau: 110 });
-  S.sel = i;
+  S.sel = S.selFrom = i;
+  S.pick = new Set([i]);
   flashPath = path;
   clearTimeout(flashT);
   flashT = setTimeout(() => { flashPath = null; S.vl && S.vl.refresh(); }, 2600);

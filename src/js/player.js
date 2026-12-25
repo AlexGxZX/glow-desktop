@@ -45,6 +45,7 @@ export function playTracks(list, index = 0, { shuffle = false } = {}) {
   S.queue = playable.map((t) => t.path);
   S.qi = Math.max(0, S.queue.indexOf(target.path));
   S.orig = null;
+  S.from = list === S.viewList ? { ...S.view } : null; // откуда играет: туда ведёт щелчок по названию (2.1.1)
   if (shuffle) S.shuffle = true;
   if (S.shuffle) shuffleQueue();
   startCurrent(true);
@@ -77,6 +78,13 @@ export function toggleShuffle() {
   afterQueueChange();
   updateButtons();
   toast(S.shuffle ? 'Перемешивание включено' : 'Перемешивание выключено', 1400);
+}
+
+export function toggleMute(say = false) {
+  settings.muted = !settings.muted;
+  engine.setMuted(settings.muted);
+  saveSettings(); updateButtons();
+  if (say) toast(settings.muted ? 'Звук выключен (M)' : 'Звук включён', 1400);
 }
 
 export function cycleRepeat() {

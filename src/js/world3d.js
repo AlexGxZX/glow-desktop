@@ -3,8 +3,9 @@
 // сюда приходят нажатия из сцены («игла опустилась», «поставь этот альбом»), туда уходит, что играет.
 
 import { I } from './icons.js';
+import { openModal } from './dialogs.js';
 import { next, playTracks, prev, setVolume } from './player.js';
-import { adviseLite } from './pure.js';
+import { adviseLite, weakGpu } from './pure.js';
 import { row, sel } from './settings.js';
 import { S, curTrack, engine, saveSettings, settings } from './state.js';
 import { viewHead } from './ui.js';
@@ -71,8 +72,55 @@ function onCmd(p) {
 
 // ================= Открыть, проверить скорость =================
 
+/** Имя видеокарты, на которой рисует окно. Спрашиваем один раз. */
+let gpu = null;
+export function gpuName() {
+  if (gpu !== null) return gpu;
+  gpu = '';
+  try {
+    const g = document.createElement('canvas').getContext('webgl'), e = g && g.getExtension('WEBGL_debug_renderer_info');
+    const n = String(e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : '');
+    gpu = (n.match(/ANGLE \([^,]+, ([^,]+?)(?: \(0x| Direct3D|,|\))/)?.[1] || n).slice(0, 60);
+    const x = g && g.getExtension('WEBGL_lose_context');
+    if (x) x.loseContext();
+  } catch { /* останется пустым */ }
+  return gpu;
+}
+
+/** Окно перед первым входом (2.1.1): что нужно дому, какая видеокарта здесь, и проверка скорости по желанию. */
+let gate = null;
+function openGate(scene) {
+  if (gate) gate.close();
+  const b = settings.w3dBench, name = (b && b.gpu) || gpuName(), lite = b ? adviseLite(b) : weakGpu(name);
+  const far = FAR.includes(scene);
+  const verdict = b ? `Проверка: ${b.fps} кадров в секунду, в тяжёлые моменты ${b.low}. Совет: ${lite ? 'Lite' : 'полная версия'}`
+    : lite ? 'Похоже на встроенную графику. Лучше начать с Lite' : 'Подойдёт ли полная версия, покажет проверка: около десяти секунд, музыка не прервётся';
+  const m = gate = openModal(`<div class="modal-head"><div class="heading">Перед входом в 3D-дом</div></div>
+    <div class="set-card w3-gate">
+      ${row('Твоя видеокарта', verdict, `<span class="w3-gpu" data-noi18n>${esc(name || '—')}</span>`)}
+      ${row('Полная версия', 'Нужна отдельная видеокарта. На RX 580 8 ГБ на максимуме выходит 50–60 кадров в секунду и занято до 4,8 ГБ видеопамяти', '')}
+      ${row('Lite', 'Только дом: проще текстуры и отражения. Для слабых и встроенных видеокарт', '')}
+    </div>
+    <p class="caption">Первый вход самый долгий, до минуты: Glow готовит сцену под твою видеокарту. Версию можно сменить в разделе «3D-дом».</p>
+    <div class="modal-foot"><button class="btn" data-gate="bench">${I.speed}${b ? 'Проверить ещё раз' : 'Проверить скорость'}</button><span class="spacer"></span>
+      <button class="btn${lite ? ' primary' : ''}" data-gate="lite">Войти в Lite</button><button class="btn${lite ? '' : ' primary'}" data-gate="full">Войти в полную</button></div>`,
+  { wide: true, onClose: () => { if (gate === m) gate = null; } });
+  m.el.addEventListener('click', (e) => {
+    const x = e.target.closest('[data-gate]');
+    if (!x) return;
+    m.close();
+    if (x.dataset.gate === 'bench') { W.gate = scene; openWorld('room', { bench: true }); return; }
+    // «Полная» — выбор только вопреки совету, иначе версию и дальше подсказывает проверка.
+    settings.w3dVer = x.dataset.gate === 'lite' ? 'lite' : adviseLite(settings.w3dBench) ? 'full' : 'auto';
+    settings.w3dSeen = true; saveSettings();
+    openWorld(x.dataset.gate === 'lite' && far ? 'room' : scene);
+    redraw();
+  });
+}
+
 export async function openWorld(scene = 'room', { bench = false } = {}) {
   if (!TAURI) { toast('3D-дом открывается в приложении Glow'); return; }
+  if (!bench && !settings.w3dSeen) { openGate(scene); return; }
   const lite = !bench && isLite();
   if (lite && FAR.includes(scene)) { toast('В Lite только дом: машина, концерт и мир альбома есть в полной версии'); scene = 'room'; }
   W.bench = bench;
@@ -84,7 +132,6 @@ export async function openWorld(scene = 'room', { bench = false } = {}) {
     W.open = true;
     clearInterval(W.timer);
     W.timer = setInterval(push, 1000);
-    if (!settings.w3dSeen) { settings.w3dSeen = true; saveSettings(); }
   } catch (e) { toast(`3D-дом не открылся: ${e}`, 6000); }
 }
 
@@ -96,6 +143,7 @@ function benchDone(r) {
   invoke('world3d_close').catch(() => {});
   toast(adviseLite(settings.w3dBench) ? `Кадров в секунду: ${settings.w3dBench.fps}. Лучше подойдёт Lite` : `Кадров в секунду: ${settings.w3dBench.fps}. Полная версия пойдёт ровно`, 6000);
   redraw();
+  if (W.gate) { const s = W.gate; W.gate = ''; openGate(s); }
 }
 
 const redraw = () => { if (['home3d', 'settings'].includes(S.view.name)) render(document.getElementById('content').scrollTop); };
@@ -130,7 +178,7 @@ export function initWorld3d() {
   });
   if (!TAURI || !TAURI.event) return;
   TAURI.event.listen('w3d-cmd', (e) => onCmd(e.payload));
-  TAURI.event.listen('w3d-closed', () => { W.open = false; W.bench = false; clearInterval(W.timer); });
+  TAURI.event.listen('w3d-closed', () => { W.open = false; W.bench = false; W.gate = ''; clearInterval(W.timer); });
   for (const n of ['advanced', 'statechange']) engine.addEventListener(n, () => setTimeout(push, 0));
 }
 export const world3dState = () => W;

@@ -17,14 +17,14 @@
 .wl-head { text-align: center; }
 #welcome h1 { font: 750 clamp(30px, 4vw, 46px)/1.1 var(--font); letter-spacing: -.025em; color: #fff; margin: 0 0 10px; text-shadow: none; }
 .wl-head p { margin: 0; font-size: 15px; color: rgb(246 243 255 / .66); }
-.wl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 300px)); gap: 20px; }
+.wl-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 270px)); gap: 18px; }
 .wl-card {
   display: flex; flex-direction: column; text-align: left; padding: 12px 12px 20px; border-radius: 26px; cursor: pointer; color: inherit; font: inherit;
   background: rgb(255 255 255 / .055); border: 1px solid rgb(255 255 255 / .1); outline: none; opacity: 0; translate: 0 26px;
   transition: opacity .5s, translate .6s cubic-bezier(.2,.8,.2,1), background .25s, border-color .25s, box-shadow .35s, scale .45s cubic-bezier(.2,.8,.2,1);
 }
 #welcome.on .wl-card { opacity: 1; translate: 0 0; }
-#welcome.on .wl-card:nth-child(1) { transition-delay: .08s, .08s, 0s, 0s, 0s, 0s; } #welcome.on .wl-card:nth-child(2) { transition-delay: .15s, .15s, 0s, 0s, 0s, 0s; } #welcome.on .wl-card:nth-child(3) { transition-delay: .22s, .22s, 0s, 0s, 0s, 0s; }
+#welcome.on .wl-card:nth-child(1) { transition-delay: .08s, .08s, 0s, 0s, 0s, 0s; } #welcome.on .wl-card:nth-child(2) { transition-delay: .15s, .15s, 0s, 0s, 0s, 0s; } #welcome.on .wl-card:nth-child(3) { transition-delay: .22s, .22s, 0s, 0s, 0s, 0s; } #welcome.on .wl-card:nth-child(4) { transition-delay: .29s, .29s, 0s, 0s, 0s, 0s; }
 .wl-card:is(:hover, :focus) { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .42); }
 .wl-beauty:is(:hover, :focus) { box-shadow: 0 24px 70px -20px rgb(var(--b) / .75); }
 .wl-max:is(:hover, :focus) { box-shadow: 0 24px 80px -16px rgb(var(--a) / .7); }
@@ -40,6 +40,9 @@
 .wl-line.a { top: 74%; width: 30%; } .wl-line.b { top: 80.5%; width: 18%; background: rgb(255 255 255 / .34); }
 .wl-bar { left: 12%; right: 12%; bottom: 8%; height: 3px; border-radius: 2px; background: linear-gradient(90deg, rgb(255 255 255 / .85) 42%, rgb(255 255 255 / .2) 0); }
 .wl-lux, .wl-ring, .wl-dots { opacity: 0; }
+.wl-bare .wl-win { background: #1b1c1f; }
+.wl-bare .wl-cover { background: #45474d; border-radius: 4px; }
+.wl-bare .wl-line.a { background: rgb(255 255 255 / .55); }
 .wl-plain .wl-cover { background: linear-gradient(140deg, #b5889f, #6e6696 62%, #6f8ea2); }
 .wl-beauty .wl-win { background: radial-gradient(75% 85% at 50% 40%, rgb(var(--b) / .6), transparent 75%), radial-gradient(60% 60% at 10% 100%, rgb(var(--a) / .34), transparent 70%), #120f1e; }
 .wl-beauty .wl-cover { box-shadow: 0 10px 44px 2px rgb(var(--b) / .85); animation: wl-breathe 3.6s ease-in-out infinite; }
@@ -70,6 +73,7 @@ body.welcoming .titlebar { pointer-events: auto; background: none; border: 0; bo
 body.welcoming .titlebar .tb-btn { color: rgb(246 243 255 / .7); background: none; }
 body.welcoming #ny { visibility: hidden; }
 @media (max-height: 620px) { #welcome { padding-top: 40px; gap: 18px; } .wl-win { aspect-ratio: 1.8; } .wl-name { margin-top: 12px; } }
+@media (max-width: 900px) { .wl-cards { grid-template-columns: repeat(2, minmax(0, 300px)); } .wl-win { aspect-ratio: 2.3; } .wl-name { margin-top: 10px; } }
 @media (max-width: 760px) { .wl-cards { gap: 12px; } .wl-card { padding: 8px 8px 14px; border-radius: 20px; } .wl-name { font-size: 17px; line-height: 22px; } .wl-text { font-size: 12.5px; line-height: 18px; } }
 @media (prefers-reduced-motion: reduce) { #welcome *, #welcome::before { animation: none !important; } }
 
@@ -108,3 +112,21 @@ body.no-anim :is(.nav-rest, .nav-more > .nav svg) { transition: none; }
 .guide-a .btn-text { font-size: 12.5px; }
 
 .npc-row[hidden] { display: none; }
+
+/* ---------- Удобство (2.1.1) ---------- */
+.tb-back { width: 40px; }
+.tb-back svg { width: 18px; height: 18px; }
+.tb-back:disabled { opacity: .3; pointer-events: none; }
+.brand { width: max(96px, calc(var(--sidebar) - 86px)); }
+.pb-title { cursor: pointer; }
+.pb-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.more-tracks { margin: 10px 0 4px; }
+.drop-line { position: fixed; left: 0; top: 0; z-index: 89; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.w3-gate .set-row { align-items: flex-start; }
+.w3-gpu { font-weight: 600; text-align: right; max-width: 45%; }
+/* Меню скрыто: на широком окне настройки и списки стоят по центру, а не у левого края. */
+body.nav-hidden .settings { margin-inline: auto; }
+body.nav-hidden #content:has(> #tl) > * { max-width: 1320px; margin-inline: auto; }
+/* Sunset: к низу меню небо горит, под подписями его чуть гасим. */
+body.style-sunset .sidebar { background-image: linear-gradient(rgb(52 16 34 / .12), rgb(52 16 34 / .46)); }
+body.style-sunset .sidebar .overline { color: #ffece0; }

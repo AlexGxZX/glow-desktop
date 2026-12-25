@@ -6,8 +6,9 @@ import { afterView, beforeView } from './morph.js';
 import { renderWall } from './wall.js';
 import { renderSettings, row } from './settings.js';
 import { evalSmart, ruleText } from './smart.js';
-import { S, SORTS, favs, meta, settings, sortTracks, stub, track } from './state.js';
-import { albumCard, artistCard, emptyHtml, folderArt, folderCard, folderDur, folderName, listMeta, mountGrid, mountList, viewHead } from './ui.js';
+import { findScore, swapLayout } from './pure.js';
+import { S, SORTS, curTrack, favs, meta, settings, sortGroups, sortOf, sortTracks, stub, track } from './state.js';
+import { albumCard, artistCard, emptyHtml, folderArt, folderCard, folderDur, folderName, listMeta, mountGrid, mountList, revealTrack, viewHead } from './ui.js';
 import { $, $$, LOCALE, UNKNOWN_ARTIST, esc, fmtLong, norm, plural, tracksWord } from './util.js';
 import { renderDupes, renderWrapped } from './collection.js';
 import { renderSync } from './sync.js';
@@ -33,12 +34,22 @@ export const SMART = {
   recent: 'Недавно добавленные', most: 'Часто слушаю', rated: 'Лучшие по оценкам', forgotten: 'Давно не слушал',
 };
 
+/** Поле поиска повторяет экран (2.1.1): ушли из результатов — пустое, вернулись — снова с запросом. */
+function syncSearch() {
+  const q = $('#search'), v = S.view.name === 'search' ? String(S.view.param || '') : '';
+  clearTimeout(S.searchT);
+  // Пишет прямо сейчас — не трогаем: в поле уже больше букв, чем в запросе.
+  if (!(S.view.name === 'search' && document.activeElement === q) && q.value.trim() !== v) q.value = v;
+  $('#btn-back').disabled = !S.back.length;
+}
+
 export function go(name, param = null, { replace = false } = {}) {
   if (!replace && (S.view.name !== name || S.view.param !== param)) S.back.push({ ...S.view, scroll: $('#content').scrollTop });
   if (S.back.length > 50) S.back.shift();
   const m = S.nowOpen ? null : beforeView(S.view, { name, param });
   if (name === 'settings') { S.setFold = new Set(); if (S.setGo) { S.setTab = S.setGo[0]; if (S.setGo[1]) S.setFold.add(S.setGo[1]); } S.setGo = null; } // заново вошли — блоки свёрнуты
   S.view = { name, param };
+  syncSearch();
   if (S.nowOpen) closeNow();
   render(0);
   afterView(m);
@@ -49,9 +60,40 @@ export function goBack() {
   if (!v) return;
   const m = beforeView(S.view, v);
   S.view = { name: v.name, param: v.param };
+  syncSearch();
   render(v.scroll || 0);
   afterView(m);
 }
+
+/** Страницы «внутри» раздела: с них Esc уходит назад, а если возвращаться некуда — в сам раздел. */
+const INSIDE = { album: 'albums', artist: 'artists', genre: 'genres', folder: 'folders', search: 'tracks' };
+export function leaveInside() {
+  if (!INSIDE[S.view.name]) return false;
+  if (S.back.length) goBack(); else go(INSIDE[S.view.name], null, { replace: true });
+  return true;
+}
+
+/** К играющей песне: сначала в том списке, откуда её включили, иначе в альбоме или во всех треках. */
+export function showPlaying() {
+  const t = curTrack();
+  if (!t) return;
+  const here = () => S.viewList.some((x) => x.path === t.path);
+  if (S.nowOpen) closeNow();
+  if (!here()) {
+    let moved = false;
+    const visit = (name, param = null) => { if (!here()) { go(name, param, { replace: moved }); moved = true; } };
+    if (S.from) visit(S.from.name, S.from.param);
+    if (t.ym) return; // список Яндекса приходит из сети
+    if (t._album && S.albumByKey.has(t._album) && S.queue.every((p) => (S.byPath.get(p) || {})._album === t._album)) visit('album', t._album);
+    if (S.external.has(t.path)) visit('folder', t.folder); else visit('tracks');
+  }
+  if (S.view.name === 'search' && S.vl && S.viewList.findIndex((x) => x.path === t.path) >= S.vl.count) { S.searchAll = S.view.param; render(0); }
+  requestAnimationFrame(() => revealTrack(t.path));
+}
+
+/** Выбор порядка в шапке раздела. */
+const sortSel = (key, opts, now) => `<select class="select" data-sorts="${esc(key)}" title="Порядок">${Object.entries(opts).map(([k, n]) => `<option value="${k}"${now === k ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+const listSort = (key, own) => sortSel(key, { own, ...SORTS }, sortOf(key));
 
 export function markSidebar() {
   for (const b of $$('.nav')) {
@@ -103,9 +145,9 @@ export const VIEWS = {
 
   albums(c) {
     c.innerHTML = viewHead({ title: 'Альбомы', metaText: plural(S.albums.length, 'альбом', 'альбома', 'альбомов'), noCover: true, actions: false,
-      extra: `<button class="btn" data-go="wall">${I.wall}Стена обложек</button>` })
+      extra: `<button class="btn" data-go="wall">${I.wall}Стена обложек</button><span class="spacer"></span>${sortSel('albums', { name: 'По названию', artist: 'По исполнителю', year: 'По году', added: 'Недавно добавленные', plays: 'По прослушиваниям' }, sortOf('albums', 'name'))}` })
       + '<div class="grid"></div>';
-    mountGrid($('.grid', c), S.albums, albumCard);
+    mountGrid($('.grid', c), sortGroups(S.albums, sortOf('albums', 'name')), albumCard);
   },
 
   album(c, key) {
@@ -153,28 +195,31 @@ export const VIEWS = {
     const names = new Map();
     for (const f of S.folders) { const n = norm(folderName(f.path)); names.set(n, (names.get(n) || 0) + 1); }
     const twins = (f) => (names.get(norm(folderName(f.path))) > 1 ? ` <span class="caption">${esc(folderName(f.path.replace(/[\\/][^\\/]*[\\/]?$/, '')))}</span>` : '');
-    const toggle = `<span class="spacer"></span><div class="chips"><button class="chip${grid ? ' on' : ''}" data-cmd="folder-view" data-key="grid">Плитка</button><button class="chip${grid ? '' : ' on'}" data-cmd="folder-view" data-key="list">Список</button></div>`;
+    const toggle = `<span class="spacer"></span>${sortSel('folders', { name: 'По названию', added: 'Недавно добавленные', count: 'По числу треков', plays: 'По прослушиваниям' }, sortOf('folders', 'name'))}<div class="chips"><button class="chip${grid ? ' on' : ''}" data-cmd="folder-view" data-key="grid">Плитка</button><button class="chip${grid ? '' : ' on'}" data-cmd="folder-view" data-key="list">Список</button></div>`;
     c.innerHTML = viewHead({ title: 'Папки', metaText: `${plural(S.folders.length, 'папка', 'папки', 'папок')} · ${fmtLong(S.folders.reduce((s, f) => s + folderDur(f), 0), true)}`, noCover: true, actions: false, extra: toggle })
       + (grid
         ? '<div class="grid"></div>'
         : '<div class="list-rows"></div>');
-    mountGrid($(grid ? '.grid' : '.list-rows', c), S.folders, grid ? folderCard : (f) => `<div class="lrow" data-go="folder" data-key="${esc(f.path)}" title="${esc(f.path)}"><div class="r-cover">${folderArt(f, true)}</div><div class="grow">${esc(folderName(f.path))}${twins(f)}</div><span class="caption">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f), true)}</span></div>`);
+    mountGrid($(grid ? '.grid' : '.list-rows', c), sortGroups(S.folders, sortOf('folders', 'name')), grid ? folderCard : (f) => `<div class="lrow" data-go="folder" data-key="${esc(f.path)}" title="${esc(f.path)}"><div class="r-cover">${folderArt(f, true)}</div><div class="grow">${esc(folderName(f.path))}${twins(f)}</div><span class="caption">${tracksWord(f.tracks.length)} · ${fmtLong(folderDur(f), true)}</span></div>`);
   },
 
   folder(c, path) {
     const f = S.folders.find((x) => x.path === path);
     // 1.26.1: папка файла, открытого из Проводника не из медиатеки, — его треки из S.external.
-    const list = f ? f.tracks : [...S.external.values()].filter((t) => t.folder === path);
+    const own = f ? f.tracks : [...S.external.values()].filter((t) => t.folder === path), by = sortOf('folder');
+    const list = by === 'own' ? own : sortTracks(own, by);
     c.innerHTML = `<div class="view-head"><div class="vh-cover" data-folder-cover="${esc(path)}" title="Правый клик — сменить обложку">${f ? folderArt(f) : ''}</div><div class="vh-text">
         <h1 class="display">${esc(folderName(path))}</h1><div class="vh-meta">${esc(path)} · ${listMeta(list)}</div>
         <div class="actions"><button class="btn primary" data-cmd="play-all">${I.play}Слушать</button><button class="btn" data-cmd="shuffle-all">${I.shuffle}Перемешать</button>
-        <button class="btn" data-cmd="reveal-folder" data-key="${esc(path)}">${I.folder}Открыть папку</button></div></div></div><div id="tl"></div>`;
+        <button class="btn" data-cmd="reveal-folder" data-key="${esc(path)}">${I.folder}Открыть папку</button><span class="spacer"></span>${listSort('folder', 'По номеру трека')}</div></div></div><div id="tl"></div>`;
     mountList($('#tl'), list);
   },
 
   favorites(c) {
-    const away = capsuleHides(), list = [...favs].reverse().filter((p) => !away.has(p)).map((p) => S.byPath.get(p) || stub(p));
-    c.innerHTML = viewHead({ title: 'Избранное', metaText: listMeta(list), noCover: true }) + '<div id="tl"></div>';
+    const away = capsuleHides(), by = sortOf('favorites');
+    let list = [...favs].reverse().filter((p) => !away.has(p)).map((p) => S.byPath.get(p) || stub(p));
+    if (by !== 'own') list = sortTracks(list, by);
+    c.innerHTML = viewHead({ title: 'Избранное', metaText: listMeta(list), noCover: true, extra: list.length > 1 ? `<span class="spacer"></span>${listSort('favorites', 'Сначала новые')}` : '' }) + '<div id="tl"></div>';
     if (!list.length) $('#tl').innerHTML = emptyHtml('heart', 'Пока пусто', 'Нажми на сердечко у трека, и он появится здесь.');
     else mountList($('#tl'), list);
   },
@@ -252,29 +297,42 @@ export const VIEWS = {
   playlist(c, id) {
     const pl = meta.playlists.find((p) => p.id === id);
     if (!pl) return VIEWS.tracks(c);
-    const away = capsuleHides(), list = pl.tracks.filter((p) => !away.has(p)).map((p) => S.byPath.get(p) || stub(p));
+    const away = capsuleHides(), by = sortOf(`pl:${id}`);
+    // idx — номер строки в самом плейлисте: на экране порядок может быть другим, а часть песен спрятана в капсулах.
+    const places = new Map(), shown = [];
+    pl.tracks.forEach((p, i) => { if (away.has(p)) return; shown.push(p); places.set(p, [...(places.get(p) || []), i]); });
+    let list = shown.map((p) => S.byPath.get(p) || stub(p));
+    if (by !== 'own') list = sortTracks(list, by);
+    const idx = list.map((t) => places.get(t.path).shift());
     const missing = list.filter((t) => t.missing).length;
     c.innerHTML = viewHead({
       title: pl.name, metaText: listMeta(list) + (missing ? ` · <span style="color:#ff8a8a">не найдено: ${missing}</span>` : ''), noCover: true,
-      extra: `<button class="btn" data-cmd="pl-export" data-key="${esc(id)}">${I.down}Экспорт .m3u</button><button class="btn" data-cmd="pl-rename" data-key="${esc(id)}">${I.edit}Переименовать</button><button class="btn danger" data-cmd="pl-delete" data-key="${esc(id)}">${I.trash}Удалить</button>`,
+      extra: `<button class="btn" data-cmd="pl-export" data-key="${esc(id)}">${I.down}Экспорт .m3u</button><button class="btn" data-cmd="pl-rename" data-key="${esc(id)}">${I.edit}Переименовать</button><button class="btn danger" data-cmd="pl-delete" data-key="${esc(id)}">${I.trash}Удалить</button>${list.length > 1 ? `<span class="spacer"></span>${listSort(`pl:${id}`, 'Свой порядок')}` : ''}`,
     }) + '<div id="tl"></div>';
     if (!list.length) $('#tl').innerHTML = emptyHtml('playlist', 'Плейлист пуст', 'Добавляй треки через правый клик → «В плейлист».');
-    else mountList($('#tl'), list, { playlistId: id });
+    else mountList($('#tl'), list, { playlistId: id, idx, own: by === 'own' });
   },
 
   search(c, q) {
-    const n = norm(q).trim();
-    const words = n.split(/\s+/).filter(Boolean);
-    const match = (s) => words.every((w) => s.includes(w));
-    const tracks = S.tracks.filter((t) => match(t._s)).slice(0, 2000);
-    const albums = S.albums.filter((a) => match(norm(`${a.name} ${a.artist}`))).slice(0, 12);
-    const artists = S.artists.filter((r) => match(norm(r.name))).slice(0, 12);
-    c.innerHTML = viewHead({ title: `«${q}»`, metaText: tracksWord(tracks.length), noCover: true, actions: tracks.length > 0 })
+    const find = (text) => {
+      const words = norm(text).split(/\s+/).filter(Boolean), match = (s) => words.every((w) => s.includes(w));
+      // Сначала то, что совпало в названии, потом по исполнителю и альбому.
+      const tracks = S.tracks.filter((t) => match(t._s)).map((t) => [findScore(words, norm(t.title), t._s), t]).sort((x, y) => y[0] - x[0]).slice(0, 2000).map((x) => x[1]);
+      return { q: text, tracks, albums: S.albums.filter((a) => match(norm(`${a.name} ${a.artist}`))).slice(0, 12), artists: S.artists.filter((r) => match(norm(r.name))).slice(0, 12) };
+    };
+    const none = (r) => !r.tracks.length && !r.albums.length && !r.artists.length;
+    let r = find(q);
+    // Забыли переключить раскладку: «yjxm» — это «ночь».
+    if (none(r)) { const other = find(swapLayout(q)); if (!none(other)) r = other; }
+    const { tracks, albums, artists } = r, swapped = r.q !== q;
+    // Песни сверху, но исполнители и альбомы должны быть видны: длинный список сначала свёрнут.
+    const TOP = 8, more = (albums.length || artists.length) && tracks.length > TOP + 2 && S.searchAll !== q;
+    c.innerHTML = viewHead({ title: `«${r.q}»`, metaText: `${tracksWord(tracks.length)}${swapped ? ` · <span>набрано в другой раскладке</span>: ${esc(q)}` : ''}`, noCover: true, actions: tracks.length > 0 })
+      + (tracks.length ? `<div class="section-title heading">Треки</div><div id="tl"></div>${more ? `<button class="btn more-tracks" data-cmd="search-all" data-key="${esc(q)}">Показать все: ${tracks.length}</button>` : ''}` : '')
       + (artists.length ? `<div class="section-title heading">Исполнители</div><div class="grid">${artists.map(artistCard).join('')}</div>` : '')
-      + (albums.length ? `<div class="section-title heading">Альбомы</div><div class="grid">${albums.map(albumCard).join('')}</div>` : '')
-      + (tracks.length ? '<div class="section-title heading">Треки</div><div id="tl"></div>' : '');
-    if (tracks.length) mountList($('#tl'), tracks);
-    else if (!albums.length && !artists.length) c.insertAdjacentHTML('beforeend', emptyHtml('search', 'Ничего не нашлось', 'Попробуй другое слово.'));
+      + (albums.length ? `<div class="section-title heading">Альбомы</div><div class="grid">${albums.map(albumCard).join('')}</div>` : '');
+    if (tracks.length) mountList($('#tl'), tracks, more ? { limit: TOP } : {});
+    else if (none(r)) c.insertAdjacentHTML('beforeend', emptyHtml('search', 'Ничего не нашлось', 'Попробуй другое слово.'));
   },
 
   settings(c) { renderSettings(c); },

@@ -34,6 +34,7 @@
   <div id="app">
     <header class="titlebar" data-tauri-drag-region>
       <button class="tb-btn tb-nav" id="btn-nav" title="Боковое меню (Ctrl+B)" data-icon="sidebar"></button>
+      <button class="tb-btn tb-back" id="btn-back" title="Назад (Alt+←)" data-icon="back" disabled></button>
       <div class="brand" data-tauri-drag-region><span class="brand-dot"></span>Glow</div>
       <div class="search">
         <span class="search-ico" data-icon="search"></span>
@@ -67,7 +68,7 @@
       <div class="pb-left">
         <button class="pb-cover" id="pb-cover" title="Экран воспроизведения"></button>
         <div class="pb-info">
-          <div class="pb-title body-strong" id="pb-title">Ничего не играет</div>
+          <div class="pb-title body-strong" id="pb-title" title="Показать в списке">Ничего не играет</div>
           <div class="pb-artist" id="pb-artist"></div>
           <div class="pb-tech" id="pb-tech"></div>
         </div>

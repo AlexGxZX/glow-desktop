@@ -1327,3 +1327,16 @@ export const readyCapsules = (all, now = Date.now()) => all.filter((c) => !c.don
 
 /** Ровные 60 кадров — полная версия, меньше — Lite. 57: у экрана на 60 Гц счётчик всегда чуть ниже. */
 export const adviseLite = (r) => !!r && !(r.fps >= 57 && r.low >= 45);
+
+// ================= Порядок в плейлисте (2.1.1) =================
+
+/** Переносит элементы с номерами `idxs` к месту `to` (перед каким элементом встать, считая по старому списку). */
+export function moveItems(list, idxs, to) {
+  const set = new Set(idxs), moved = list.filter((_, i) => set.has(i)), rest = list.filter((_, i) => !set.has(i));
+  let at = 0;
+  for (let i = 0; i < Math.min(to, list.length); i++) if (!set.has(i)) at++;
+  return { list: [...rest.slice(0, at), ...moved, ...rest.slice(at)], at };
+}
+
+/** Встроенная или программная графика по имени из WebGL: такой полной версии 3D-дома не потянуть. */
+export const weakGpu = (name) => /swiftshader|llvmpipe|basic render|intel(?!.*\barc\b.*\b[ab]\d{3})|radeon(\(tm\))? graphics|vega \d{1,2} graphics|geforce (mx|gt |9\d{2}m)/i.test(String(name || ''));

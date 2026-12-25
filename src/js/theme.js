@@ -79,7 +79,7 @@ export const STYLES = {
   },
   space: {
     name: 'Deep Space', sub: 'Космическая глубина', fx: 'space', blur: true,
-    bg: '#05061a', text: '#eef0ff', muted: '#9195c4',
+    bg: '#05061a', text: '#eef0ff', muted: '#b2b6de',
     surface: 'rgba(140,150,255,0.07)', strong: 'rgba(10,12,38,0.7)', line: 'rgba(150,160,255,0.13)',
     accent: '#8b7bff', btn: '#eef0ff', onBtn: '#05061a',
     glow: 0.95, radius: 20, cover: 24, particle: 'star',
@@ -150,7 +150,7 @@ export const STYLES = {
   },
   paper: {
     name: 'Warm Paper', sub: 'Тёплая бумага', light: true, soften: 0.4, softenTo: '#b5532c',
-    bg: '#f4ece0', text: '#3b2a20', muted: '#7a6655',
+    bg: '#f4ece0', text: '#3b2a20', muted: '#6b5848',
     surface: '#fbf6ec', strong: 'rgba(251,246,236,0.97)', line: '#e6d9c6',
     accent: '#c4643a', btn: '#3b2a20', onBtn: '#fbf6ec',
     glow: 0.12, radius: 8, cover: 4, particle: 'dot',
@@ -168,7 +168,7 @@ export const STYLES = {
   },
   aero: {
     name: 'Frutiger Aero', sub: '2007: глянец, небо и трава', light: true, own: true, blur: true,
-    bg: '#d9f1fb', text: '#0d3550', muted: '#3f6780',
+    bg: '#d9f1fb', text: '#0d3550', muted: '#2a4f67',
     surface: 'rgba(255,255,255,0.55)', strong: 'rgba(240,251,255,0.80)', line: 'rgba(20,110,160,0.20)',
     accent: '#0c86c6', second: '#5fae1f', btn: '#0c86c6', onBtn: '#ffffff',
     glow: 0.5, radius: 14, cover: 14, particle: 'bubble', motif: 'bubbles',
@@ -244,7 +244,7 @@ export const STYLES = {
   // ---- Живой свет. Фон рисуют scapes.js и scapesglsl.js, панели — scapes.css ----
   haze: {
     name: 'Morning Haze', sub: 'Горы в утреннем тумане', light: true, soften: 0.5, softenTo: '#5d7390',
-    bg: '#eef0f2', text: '#2c3a4b', muted: '#5b6a7c',
+    bg: '#eef0f2', text: '#2c3a4b', muted: '#48566a',
     surface: 'rgba(255,255,255,0.42)', strong: 'rgba(250,250,250,0.90)', line: 'rgba(70,95,125,0.12)',
     accent: '#e08a63', btn: '#ffffff', onBtn: '#35506b',
     glow: 0.3, radius: 26, cover: 26, particle: 'dot',
