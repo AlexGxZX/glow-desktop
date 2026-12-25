@@ -1758,6 +1758,36 @@ const WAKE = /^(?:эй |ей |hey |ok |окей )?(?:глоу|глоо|глов|
  * Что сказали → что сделать: { do, n?, text? } или null. wake — фраза обязана начинаться с «Глоу».
  * do: команды из SAY, vol (n), sleep (n минут, 0 — выключить), seek (n секунд), play (text), playx.
  */
+/** Насколько уходит музыка под ведущего, дБ: под словами, в паузах между фразами. */
+export const DUCK = { deep: -18, rest: -11 };
+/**
+ * Кривая приглушения под готовую речь (2.2.2). env — громкость голоса кусочками по `step` мс, lead — через сколько мс
+ * он начнётся. К первому слову музыка уже внизу, в паузах от полусекунды приподнимается, после последнего
+ * слова возвращается не спеша. → [[мс от начала, дБ], …], последняя точка всегда 0.
+ */
+export function duckCurve(env, { step = 20, lead = 700, deep = DUCK.deep, rest = DUCK.rest, back = 1700 } = {}) {
+  let peak = 0;
+  for (const v of env) peak = Math.max(peak, v);
+  const said = []; // куски речи [начало, конец], мс
+  env.forEach((v, i) => {
+    if (!peak || v < peak * 0.06) return;
+    const a = i * step, b = a + step, l = said[said.length - 1];
+    if (l && a - l[1] < 500) l[1] = b; else said.push([a, b]);
+  });
+  if (!said.length) return [[300, 0]];
+  const out = [[Math.max(150, lead + said[0][0] - 60), deep]];
+  said.forEach(([, end], i) => {
+    out.push([lead + end + 80, deep]);
+    const nx = said[i + 1];
+    if (!nx) { out.push([lead + end + 80 + back, 0]); return; }
+    const up = lead + end + 80, down = lead + nx[0] - 40, half = Math.min(420, (down - up) / 2);
+    // Короткая пауза — едва заметный вдох, длинная — музыка слышна по-настоящему. Иначе она качалась бы на каждой точке.
+    const top = deep + (rest - deep) * Math.min(1, Math.max(0, (nx[0] - end - 400) / 700));
+    out.push([up + half, top], [Math.max(up + half, down - 280), top], [down, deep]);
+  });
+  return out;
+}
+
 export function voiceParse(said, { wake = false } = {}) {
   let s = String(said || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}%' -]+/gu, ' ').replace(/\s+/g, ' ').trim();
   const w = WAKE.exec(`${s} `);

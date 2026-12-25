@@ -4,30 +4,29 @@
 import { EAR, earAt } from './ear.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
+import { DUCK, duckCurve } from './pure.js';
 import { hostLine } from './radiotext.js';
 import { S, curTrack, engine, meta, saveSettings, settings } from './state.js';
 import { $, LANG, TAURI, clamp, invoke, toast } from './util.js';
 
 export const TTS = { ready: false, mb: 0, busy: false, done: 0, total: 0 };
-const R = { ctx: null, src: null, an: null, on: false, seq: 0, used: [], prev: null, n: 0, path: '', duck: 1, raf: 0, timer: 0, hi: false, utt: null };
+const R = { ctx: null, src: null, an: null, on: false, seq: 0, used: [], prev: null, n: 0, path: '', raf: 0, hi: false, utt: null };
 const subs = new Set();
 export const onTts = (f) => { subs.add(f); };
 const tell = () => { for (const f of subs) f(); };
 
 // ---------- Музыка тише, пока говорят ----------
 
-/** Плавно приглушить музыку до k от выбранной громкости; 1 — вернуть. Ползунок не трогаем. */
-export function duck(k) {
-  if (engine.casting) return;
-  clearInterval(R.timer);
-  const from = R.duck, t0 = performance.now(), ms = k < from ? 260 : 700;
-  R.timer = setInterval(() => {
-    const p = clamp((performance.now() - t0) / ms, 0, 1);
-    R.duck = from + (k - from) * p * p * (3 - 2 * p);
-    // Ядро берёт квадрат громкости: корень делает приглушение ровным на слух.
-    engine.setVolume(settings.volume * Math.sqrt(R.duck));
-    if (p >= 1) clearInterval(R.timer);
-  }, 25);
+/** Речь неизвестной длины (команда голосом, голос Windows): держим музыку тише, пока не отпустят. Полминуты — запас
+ *  на случай, если отпустить будет некому. */
+export const duckHold = (db = DUCK.deep, ms = 450) => { if (!engine.casting) engine.duck([[ms, db], [30000, db], [31500, 0]]); };
+export const duckOff = (ms = 900) => engine.duck([[ms, 0]]);
+
+/** Громкость голоса кусочками по 20 мс. */
+function envelope(a) {
+  const d = a.getChannelData(0), n = Math.max(1, Math.round(a.sampleRate * 0.02)), out = [];
+  for (let i = 0; i < d.length; i += n) { let s = 0; const e = Math.min(d.length, i + n); for (let k = i; k < e; k++) s += d[k] * d[k]; out.push(Math.sqrt(s / (e - i))); }
+  return out;
 }
 
 // ---------- Голос ----------
@@ -40,7 +39,7 @@ const winVoice = () => {
 export const voiceKind = () => (TTS.ready ? 'glow' : winVoice() ? 'win' : '');
 
 /** Сказать фразу. Обещание — когда договорил (или не вышло). */
-export async function speak(text, { chime = false, quiet = 0.26 } = {}) {
+export async function speak(text, { chime = false } = {}) {
   hush();
   const id = ++R.seq;
   if (settings.audioExclusive) return false; // устройство целиком отдано музыке
@@ -53,9 +52,11 @@ export async function speak(text, { chime = false, quiet = 0.26 } = {}) {
     await c.resume();
     const a = await c.decodeAudioData(buf instanceof ArrayBuffer ? buf : new Uint8Array(buf).buffer);
     if (id !== R.seq) return false;
-    duck(quiet); show(text);
-    let at = c.currentTime + 0.3;
-    if (chime) { bell(c, at); at += 0.75; }
+    show(text);
+    // Сначала музыка плавно уходит вниз, потом слышны первые слова.
+    const lead = chime ? 1.05 : 0.75, at = c.currentTime + lead;
+    if (chime) bell(c, at - 0.75);
+    if (!engine.casting) engine.duck(duckCurve(envelope(a), { lead: lead * 1000 }));
     // Чуть тёплого «эфира»: срез низа, лёгкий подъём середины и сжатие, как в студии.
     const s = c.createBufferSource(), lo = c.createBiquadFilter(), mid = c.createBiquadFilter(), cmp = c.createDynamicsCompressor(), g = c.createGain(), an = c.createAnalyser();
     lo.type = 'highpass'; lo.frequency.value = 95; mid.type = 'peaking'; mid.frequency.value = 2600; mid.gain.value = 2.5; cmp.threshold.value = -20; cmp.ratio.value = 3.5; an.fftSize = 512;
@@ -66,7 +67,9 @@ export async function speak(text, { chime = false, quiet = 0.26 } = {}) {
   } else {
     const v = winVoice();
     if (!v) return false;
-    duck(quiet); show(text);
+    duckHold(DUCK.deep, 650); show(text);
+    await new Promise((r) => setTimeout(r, 500));
+    if (id !== R.seq) return true;
     await new Promise((done) => {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = v; u.lang = v.lang; u.rate = 1.05; u.volume = settings.muted ? 0 : clamp(settings.volume * 1.3, 0.1, 1);
@@ -74,14 +77,17 @@ export async function speak(text, { chime = false, quiet = 0.26 } = {}) {
     });
   }
   if (id !== R.seq) return true;
-  R.src = null; R.utt = null; duck(1); show('');
+  if (R.utt) duckOff(1700); // у живого голоса возврат уже есть в кривой
+  R.src = null; R.utt = null; show('');
   return true;
 }
 /** Замолчать сразу. */
 export function hush() {
   R.seq++;
-  if (R.src) { try { R.src.onended = null; R.src.stop(); } catch { /* уже договорил */ } R.src = null; duck(1); show(''); }
-  if (R.utt) { speechSynthesis.cancel(); R.utt = null; duck(1); show(''); }
+  const on = $('#onair')?.classList.contains('on');
+  if (R.src) { try { R.src.onended = null; R.src.stop(); } catch { /* уже договорил */ } R.src = null; }
+  if (R.utt) { speechSynthesis.cancel(); R.utt = null; }
+  if (on) { duckOff(); show(''); }
 }
 /** Позывные: три мягкие ноты. */
 function bell(c, at) {

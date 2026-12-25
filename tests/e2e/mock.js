@@ -151,6 +151,7 @@
         const mvAll = (l) => { for (const [a, b] of l) { const t = { ...byPath.get(a), path: b }, i = tracks.findIndex((x) => x.path === a); byPath.delete(a); byPath.set(b, t); if (i >= 0) tracks[i] = t; } };
         if (cmd === 'tts_status') return { ready: !!sessionStorage.getItem('tts'), mb: 398 };
         if (cmd === 'tts_say') { const n = 44100 * (+sessionStorage.getItem('ttsLen') || 1), b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i * 0.03) * 9000 * Math.abs(Math.sin(i / 4000)), true); (window.__said = window.__said || []).push(args.text); return b; }
+        if (cmd === 'audio_duck') return null;
         if (cmd === 'voice_start') { window.__voice = args; return 7; }
         if (cmd === 'acoust_find') { if (sessionStorage.getItem('noNet')) throw new Error('net:Нет связи с acoustid.org'); return [{ score: 0.96, title: 'Угадано', artist: 'Кино', album: 'Ночь', year: 1986, track_no: 3 }, { score: 0.6, title: 'Другое', artist: 'Кино', album: '', year: 0, track_no: 0 }]; }
         if (cmd === 'quality_all') return {};

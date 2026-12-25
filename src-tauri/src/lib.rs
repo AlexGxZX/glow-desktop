@@ -1968,6 +1968,7 @@ pub fn run() {
             audio::audio_seek,
             audio::audio_stop,
             audio::audio_set,
+            audio::duck::audio_duck,
             audio::vcore::vaudio_load,
             audio::vcore::vaudio_play,
             audio::vcore::vaudio_pause,

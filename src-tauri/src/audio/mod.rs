@@ -20,6 +20,7 @@ pub mod decode;
 mod dj;
 mod dsd;
 mod dsp;
+pub mod duck;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod exclusive;
 mod ffmpeg;
@@ -562,6 +563,8 @@ struct Mixer {
     vol_k: f32,
     muted: bool,
     fade: Option<(u64, u64)>,
+    /// Под голос ведущего (2.2.2).
+    duck: duck::Duck,
     dsp: dsp::Dsp,
     /// Защита слуха (1.35): громкость на выходе.
     ear: hearing::Meter,
@@ -594,6 +597,7 @@ impl Mixer {
             vol_k: 0.0,
             muted: false,
             fade: None,
+            duck: duck::Duck::new(48000),
             dsp: dsp::Dsp::new(48000),
             ear: hearing::Meter::new(48000),
             tap: vec![0.0; TAP * 2],
@@ -609,6 +613,7 @@ impl Mixer {
     fn set_rate(&mut self, rate: u32) {
         self.rate = rate;
         self.dsp.set_rate(rate);
+        self.duck.set_rate(rate);
         self.ear = hearing::Meter::new(rate);
         self.vol_k = (-1.0 / (0.015 * rate as f32)).exp();
     }
@@ -826,6 +831,7 @@ impl Mixer {
         }
         let target = if self.muted { 0.0 } else { self.volume };
         let k = self.vol_k;
+        let ducking = !self.duck.idle();
         for f in out.chunks_exact_mut(2) {
             self.vol_now = target + k * (self.vol_now - target);
             // Ровно 100 % — без умножения на 0,99999: биты файла остаются как есть (1.38).
@@ -833,6 +839,9 @@ impl Mixer {
                 self.vol_now = target;
             }
             let mut g = self.vol_now;
+            if ducking {
+                g *= self.duck.step(f[0], f[1]);
+            }
             if let Some((left, total)) = self.fade.as_mut() {
                 g *= *left as f32 / (*total).max(1) as f32;
                 *left = left.saturating_sub(1);

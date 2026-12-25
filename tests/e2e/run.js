@@ -3267,11 +3267,15 @@ await scenario('голос и радио: команды, чужая речь, �
   await inTime(pg, async () => { const t = (await import('./js/state.js')).curTrack(); return t && t.artist === 'Mira Vale'; }, 'не дождались');
   await say('абракадабра шурум бурум');
   check(/Не понял/.test(await pg.textContent('#voice')), 'непонятное не признано непонятным');
-  await inApp(pg, async () => { (await import('./js/radio.js')).radioOn(true); });
+  await inApp(pg, async () => { const { engine } = await import('./js/state.js'), f = engine.duck.bind(engine); engine.duck = (c) => { window.__duck = c; f(c); }; (await import('./js/radio.js')).radioOn(true); });
   await pg.waitForSelector('#onair', { timeout: 15000 });
   await sleep(400);
   await pg.screenshot({ path: path.join(shots, 'radio.png') });
   check(await pg.evaluate(() => (window.__said || []).length > 0), 'ведущий ничего не сказал');
+  // 2.2.2: музыка уходит под голос до первого слова и возвращается сама; громкость и ползунок на месте.
+  const dk = await pg.evaluate(() => window.__duck);
+  check(dk && dk[0][0] >= 600 && dk[0][1] <= -15 && dk.at(-1)[1] === 0, `кривая приглушения: ${JSON.stringify(dk)}`);
+  check(await inApp(pg, async () => Math.round((await import('./js/state.js')).settings.volume * 100)) === 30, 'радио сдвинуло громкость');
 }, { init: "sessionStorage.setItem('tts','1');sessionStorage.setItem('ttsLen','7');window.__asr=['lite'];" });
 
 await browser.close();

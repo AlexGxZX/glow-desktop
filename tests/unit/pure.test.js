@@ -211,6 +211,21 @@ test('стили: нет :has() у body, html и #content — с ним прок
   }
 });
 
+test('музыка под ведущего: внизу к первому слову, приподнимается в паузе, в конце возвращается (2.2.2)', async () => {
+  const { duckCurve, DUCK } = await import('../../src/js/pure.js');
+  const say = (ms, v) => Array(ms / 20).fill(v);
+  const c = duckCurve([...say(100, 0), ...say(1000, 0.3), ...say(200, 0), ...say(600, 0.2), ...say(1200, 0.001), ...say(800, 0.3), ...say(300, 0)], { lead: 700 });
+  const at = (t) => { let p = [0, 0]; for (const q of c) { if (t <= q[0]) return p[1] + (q[1] - p[1]) * ((t - p[0]) / (q[0] - p[0] || 1)); p = q; } return p[1]; };
+  assert.ok(c.every((p, i) => !i || p[0] >= c[i - 1][0]), JSON.stringify(c));
+  assert.equal(at(800), DUCK.deep); // первое слово
+  assert.equal(at(1900), DUCK.deep); // короткий вдох — не пауза
+  assert.equal(at(3300), DUCK.rest);
+  assert.equal(at(3800), DUCK.deep);
+  assert.equal(c.at(-1)[1], 0);
+  assert.ok(c.at(-1)[0] - (700 + 4900 - 1000) > 1000, 'возврат резкий');
+  assert.deepEqual(duckCurve([0, 0, 0]), [[300, 0]]);
+});
+
 test('Радио Glow: реплики заполнены целиком и не повторяются подряд (2.2)', async () => {
   const { hostLine, LINES } = await import('../../src/js/radiotext.js');
   for (const lang of ['ru', 'en']) {

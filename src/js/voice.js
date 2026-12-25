@@ -8,7 +8,7 @@ import { toggleMilk } from './milkshow.js';
 import { DOING, doingOff, doingOn } from './modes.js';
 import { cycleRepeat, next, openNow, playTracks, prev, setSleep, setVolume, toggleFav, togglePlay, toggleShuffle, closeNow } from './player.js';
 import { hearName, soundsLike, voiceParse } from './pure.js';
-import { duck, hush, radioOn, sayWhat, voiceKind } from './radio.js';
+import { duckHold, duckOff, hush, radioOn, sayWhat, voiceKind } from './radio.js';
 import { playSimilar } from './similar.js';
 import { S, curTrack, engine, favs, isFav, meta, saveSettings, settings } from './state.js';
 import { $, LANG, TAURI, UNKNOWN_ARTIST, invoke, toast } from './util.js';
@@ -129,12 +129,12 @@ export async function voiceListen() {
   if (!(await voiceReady())) { toast(tl('Сначала скачай распознавание речи, 60 МБ'), 4000); (await import('./setpages.js')).showSetting('extra', 'Распознавание речи', 'voice'); return; }
   hush();
   V.on = true; V.said = '';
-  duck(0.12); panel('listen'); $('#btn-voice')?.classList.add('on');
+  duckHold(-20, 350); panel('listen'); $('#btn-voice')?.classList.add('on');
   try { V.gen = await invoke('voice_start', { wake: false, lang: LANG === 'en' ? 'en' : 'ru', prompt: prompt() }); } catch (e) { done('bad', String(e)); }
 }
 export function voiceStop() { if (V.on) { invoke('voice_stop').catch(() => {}); done(''); } else panel(''); }
 function done(stage, text) {
-  V.on = false; duck(1); panel(stage, text); $('#btn-voice')?.classList.remove('on');
+  V.on = false; duckOff(); panel(stage, text); $('#btn-voice')?.classList.remove('on');
   setTimeout(wakeSync, 400);
 }
 

@@ -150,6 +150,22 @@ export class CoreEngine extends EventTarget {
     return p;
   }
 
+  /** Увести музыку под голос: кривая [[мс, дБ], …]. Громкость и ползунок не меняются (2.2.2). */
+  duck(curve) {
+    if (this.rust) { this._cmd('audio_duck', { curve }).catch(() => {}); return; }
+    // Без ядра ведём громкость сами.
+    clearInterval(this._dk);
+    const t0 = performance.now(), from = this._dkDb || 0;
+    this._dk = setInterval(() => {
+      const t = performance.now() - t0, i = curve.findIndex((p) => p[0] > t);
+      const [a, b] = i < 0 ? [0, 0] : [i ? curve[i - 1] : [0, from], curve[i]];
+      const p = i < 0 ? 1 : (t - a[0]) / Math.max(1, b[0] - a[0]);
+      this._dkDb = i < 0 ? curve[curve.length - 1][1] : a[1] + (b[1] - a[1]) * p * p * (3 - 2 * p);
+      this.web.setVolume(this.volume * 10 ** (this._dkDb / 40));
+      if (i < 0) clearInterval(this._dk);
+    }, 25);
+  }
+
   _set(p) { if (this._open) this._cmd('audio_set', { p }).catch(() => {}); }
 
   /** Открыть устройство вывода один раз. false — ядра нет (не Tauri или тесты). */
