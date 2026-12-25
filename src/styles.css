@@ -157,16 +157,16 @@ body.light .select option { background: #fff; color: #16161a; }
 
 /* Список треков */
 .tl-head {
-  display: grid; grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.2fr) 96px 36px 56px;
+  display: grid; grid-template-columns: var(--cols, 44px minmax(0, 2fr) minmax(0, 1.2fr) 96px 36px 56px);
   gap: 12px; padding: 0 12px; height: 32px; align-items: center; border-bottom: 1px solid var(--line); margin-bottom: 6px;
   position: sticky; top: -8px; z-index: 2; background: var(--bg);
 }
 body.glass .tl-head { background: transparent; backdrop-filter: blur(24px); }
-.tl-head > div:last-child { text-align: right; }
+.tl-head > .th-time { text-align: right; }
 .vlist { position: relative; }
 .row {
   position: absolute; left: 0; right: 0; height: var(--row);
-  display: grid; grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.2fr) 96px 36px 56px;
+  display: grid; grid-template-columns: var(--cols, 44px minmax(0, 2fr) minmax(0, 1.2fr) 96px 36px 56px);
   gap: 12px; align-items: center; padding: 0 12px; border-radius: var(--row-radius); cursor: default;
 }
 .row:hover { background: var(--surface); }

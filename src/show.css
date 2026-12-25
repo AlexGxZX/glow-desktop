@@ -1,0 +1,97 @@
+/* Glow 2.1 «Шоу»: визуализатор, свет по инструментам, съёмка клипа, столбцы списка. */
+
+/* ---------- Визуализатор ---------- */
+#milk { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .6s; }
+#milk.show { opacity: 1; }
+.now.milk #milk { z-index: 2; }
+.now.milk { grid-template-rows: auto minmax(0, 1fr) auto; }
+.now.milk .now-body { pointer-events: none; }
+.now.milk-in .now-body { opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+.now.milk #kino-fs { display: inline-flex; }
+.now.milk :is(.now-top, .now-bottom) { z-index: 4; }
+.now.milk.kino-idle { cursor: none; }
+.now.milk.kino-idle :is(.now-top, .now-bottom) { opacity: 0; }
+.now.milk :is(#lux, #ink, #ilight, .d-veil) { transition: opacity .45s; }
+.now.milk-in :is(#lux, #ink, #ilight, .d-veil) { opacity: 0; }
+/* Картина тёмная при любом стиле, поэтому подписи поверх неё всегда светлые. */
+.now:is(.milk, .milk-back) { --text: #f6f6f8; --muted: #c3c3cc; --text-rgb: 246 246 248; --surface: rgb(255 255 255 / .1); --line: rgb(255 255 255 / .16); }
+.now.milk::before, .now.milk::after { content: ''; position: absolute; left: 0; right: 0; height: 150px; z-index: 3; pointer-events: none; opacity: 1; transition: opacity .4s; }
+.now.milk::before { top: 0; background: linear-gradient(rgb(0 0 0 / .5), transparent); }
+.now.milk::after { bottom: 0; height: 210px; background: linear-gradient(transparent, rgb(0 0 0 / .62)); }
+.now.milk.kino-idle::before, .now.milk.kino-idle::after { opacity: 0; }
+.now.milk-back .now-meta, .now.milk-back .lyrics { text-shadow: 0 1px 14px rgb(0 0 0 / .7); }
+
+#milk-hud { display: none; }
+.now.milk #milk-hud { position: absolute; z-index: 5; left: 50%; bottom: 128px; translate: -50% 0; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 999px; background: rgb(12 12 16 / .55); border: 1px solid rgb(255 255 255 / .12); color: #f6f6f8; transition: opacity .4s; }
+.now.milk.kino-idle #milk-hud { opacity: 0; pointer-events: none; }
+.mh-mid { width: 250px; text-align: center; display: grid; gap: 1px; min-width: 0; }
+.mh-mid b { font: 650 14px/18px var(--font); }
+.mh-mid span { font: 450 12px/16px var(--font); color: #c3c3cc; min-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#milk-hud .icon-btn.on { color: #fff; background: rgb(255 255 255 / .16); }
+#milk-now { display: none; }
+.now.milk:not(.kino) #milk-now { display: flex; z-index: 4; }
+
+/* ---------- Свет по инструментам ---------- */
+#ilight { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+body:not(.light) #ilight { mix-blend-mode: normal; }
+.now.kino #ilight { opacity: 0; }
+.inst-lamps { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.inst-lamps button { --v: 0; --c: 255 255 255; display: flex; align-items: center; gap: 8px; padding: 7px 12px 7px 10px; border-radius: 999px; border: 1px solid var(--line, rgb(127 127 127 / .3)); background: var(--surface); color: var(--text); font: 500 13px/18px var(--font); cursor: pointer; transition: opacity .2s; }
+.inst-lamps button::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--c) / calc(.22 + .78 * var(--v))); box-shadow: 0 0 calc(14px * var(--v)) rgb(var(--c) / var(--v)); }
+.inst-lamps button[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+
+/* ---------- Съёмка клипа ---------- */
+.npc.clip .npc-prev { position: relative; height: clamp(220px, 100vh - 372px, 540px); }
+.npc.clip .npc-prev canvas { max-height: clamp(220px, 100vh - 372px, 540px); }
+.npc.clip .npc-side { width: 380px; gap: 10px; }
+.npc.clip .npc-row { gap: 5px; }
+.npc.clip .chips { gap: 6px; }
+.npc.clip .chip { padding: 5px 12px; }
+.clip-wait { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.clip-wait.on { opacity: 1; }
+.clip-wait i { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgb(255 255 255 / .25); border-top-color: #fff; animation: clip-spin .8s linear infinite; }
+@keyframes clip-spin { to { rotate: 1turn; } }
+.clip-strip { position: relative; height: 54px; margin: 18px 0 4px; cursor: grab; touch-action: none; }
+.clip-strip:active { cursor: grabbing; }
+.clip-strip canvas { width: 100%; height: 54px; display: block; }
+.clip-win { position: absolute; top: -4px; bottom: -4px; min-width: 14px; border: 2px solid var(--accent); border-radius: 10px; background: rgb(var(--accent-rgb) / .12); pointer-events: none; }
+.clip-win span { position: absolute; left: 50%; bottom: calc(100% + 3px); translate: -50% 0; font: 500 11px/14px var(--mono); color: var(--muted); white-space: nowrap; }
+.clip-foot { align-items: center; }
+.clip-msg { margin-right: auto; min-height: 20px; display: flex; align-items: center; gap: 6px; }
+.modal.shooting :is(.npc-side, .clip-strip, #clip-best) { opacity: .45; pointer-events: none; }
+.modal.shooting { --clip: 0; }
+.modal.shooting .clip-strip::after { content: ''; position: absolute; left: 0; bottom: -8px; height: 3px; width: calc(var(--clip) * 100%); background: var(--accent); border-radius: 2px; }
+
+/* ---------- Столбцы списка треков ---------- */
+.tl-n { display: grid; place-items: center; }
+.tl-n > * { grid-area: 1 / 1; transition: opacity .15s; }
+.tl-cols { opacity: 0; color: inherit; display: grid; place-items: center; }
+.tl-cols svg { width: 16px; height: 16px; }
+.tl-head:hover .tl-cols, .tl-cols:focus-visible { opacity: 1; }
+.tl-head:hover .tl-n span { opacity: 0; }
+.tl-head > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-c-year, .r-c-bpm, .r-c-key, .r-c-plays, .r-c-added, .r-c-last, .r-c-bitrate, .r-c-size { font-variant-numeric: tabular-nums; }
+.mi-ck { width: 18px; height: 18px; display: grid; place-items: center; flex: none; }
+.mi-ck svg { width: 16px; height: 16px; }
+.mi-cap { padding: 8px 12px 4px; }
+.col-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 460px; }
+
+/* ---------- Примеры в «Что умеет Glow» ---------- */
+.kn-milk { position: relative; width: 100%; height: 100%; min-height: 110px; overflow: hidden; border-radius: inherit; }
+.kn-milk i { position: absolute; left: 50%; top: 50%; width: 130px; height: 130px; margin: -65px; border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%; border: 3px solid var(--accent); animation: kn-milk 9s linear infinite; opacity: .8; }
+.kn-milk i:nth-child(2) { width: 88px; height: 88px; margin: -44px; border-color: var(--text); opacity: .5; animation-duration: 6s; animation-direction: reverse; }
+.kn-milk i:nth-child(3) { width: 200px; height: 200px; margin: -100px; opacity: .28; animation-duration: 14s; }
+@keyframes kn-milk { to { transform: rotate(360deg); } }
+.kn-inst { display: flex; gap: 16px; align-items: center; }
+.kn-inst i { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); animation: kn-inst 1.2s ease-out infinite; }
+.kn-inst i:nth-child(2) { animation-duration: 2.4s; } .kn-inst i:nth-child(3) { animation-delay: .6s; } .kn-inst i:nth-child(4) { animation-duration: .3s; } .kn-inst i:nth-child(5) { animation-duration: 4.8s; } .kn-inst i:nth-child(6) { animation-duration: 3.6s; animation-delay: .3s; }
+@keyframes kn-inst { from { opacity: 1; box-shadow: 0 0 22px var(--accent); } to { opacity: .2; box-shadow: none; } }
+.kn-clip { width: 62px; height: 110px; border-radius: 10px; border: 2px solid var(--text); display: grid; place-items: center; }
+.kn-clip b { width: 18px; height: 18px; border-radius: 50%; background: #ff3b47; animation: kn-inst 1.6s ease-in-out infinite alternate; }
+.kn-cols { width: calc(100% - 60px); height: 80px; display: grid; grid-template-columns: 2fr 1fr .6fr .6fr; gap: 10px; }
+.kn-cols i { border-radius: 6px; background: repeating-linear-gradient(rgb(var(--accent-rgb) / .6) 0 6px, transparent 6px 17px); }
+@media (prefers-reduced-motion: reduce) { .kn-milk i, .kn-inst i, .kn-clip b { animation: none; } }
+
+/* В визуализаторе гирлянду прячем: картина во весь экран. */
+#ny { transition: opacity .5s; }
+body:has(#now.milk-in) #ny { opacity: 0; }

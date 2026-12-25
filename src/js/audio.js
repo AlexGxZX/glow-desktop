@@ -410,6 +410,20 @@ export class Engine extends EventTarget {
     return { l, r, pl, pr };
   }
 
+  /** Кадр анализа как есть (2.1), см. CoreEngine.raw. */
+  raw() {
+    if (!this.ctx || !this.playing) return null;
+    const n = this.analyser.frequencyBinCount;
+    if (!this._rdb || this._rdb.length !== n) { this._rdb = new Float32Array(n); this._rtd = new Float32Array(this.analyser.fftSize); }
+    this.analyser.getFloatFrequencyData(this._rdb);
+    this.analyser.getFloatTimeDomainData(this._rtd);
+    const wave = new Float32Array(128), td = this._rtd;
+    let sum = 0;
+    for (let i = 0; i < td.length; i++) sum += td[i] * td[i];
+    for (let i = 0; i < 128; i++) wave[i] = td[i * 4] || 0;
+    return { db: this._rdb, wave, rate: this.ctx.sampleRate, rms: Math.sqrt(sum / td.length), cen: 0.6, id: 0 };
+  }
+
   /** Осциллограмма (1.32, скины мини-плеера): n точек из начала окна анализатора. */
   scope(n) {
     const out = new Float32Array(n);

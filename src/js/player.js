@@ -16,7 +16,8 @@ import { LS, S, curTrack, engine, favs, isFav, meta, saveMeta, saveSettings, set
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
 import { endShrink, growNow, motionOn, shrinkNow, swapCover } from './morph.js';
 import { liveFrame, liveOff, turnFrame } from './livecover.js';
-import { kinoOn, toggleKino } from './kinetic.js';
+import { bigOn, toggleKino } from './kinetic.js';
+import { milkOn, toggleMilk } from './milkshow.js';
 import { directorFrame, directorOff } from './director.js';
 import { dressTitle, lettersFrame } from './letters.js';
 import { moodLyrics } from './mood.js';
@@ -590,11 +591,12 @@ export function closeNow() {
   if (!S.nowOpen) return;
   document.getElementById('lab-dock')?.remove(); // панель Design Lab живёт только поверх плеера
   toggleKino(false);
+  const picture = milkOn(); // визуализатор гаснет сам, без обложки под ним
   directorOff();
   S.nowOpen = false;
   S.nowLeaving = true;
   const n = $('#now');
-  const morph = shrinkNow();
+  const morph = picture ? 0 : shrinkNow();
   if (!morph) n.classList.add('closing');
   // Интерфейс под экраном плеера возвращаем сразу, чтобы он проступал во время закрытия.
   document.body.classList.remove('now-open');
@@ -602,19 +604,20 @@ export function closeNow() {
   leaveTimer = setTimeout(() => {
     S.nowLeaving = false;
     n.classList.add('hidden');
+    toggleMilk(false);
     endShrink(); visuals.stop(); liveOff(); placeWeather(); placeStage();
   }, morph || 240);
 }
 
 visuals.anchor = () => {
   // Кинотекст: обложки не видно, частицы летят из середины экрана.
-  if (kinoOn()) return { x: visuals.w / 2, y: visuals.h * 0.46, r: Math.min(visuals.w, visuals.h) * 0.24 };
+  if (bigOn()) return { x: visuals.w / 2, y: visuals.h * 0.46, r: Math.min(visuals.w, visuals.h) * 0.24 };
   const c = $('#now-cover').getBoundingClientRect(), n = $('#now').getBoundingClientRect();
   return { x: c.left - n.left + c.width / 2, y: c.top - n.top + c.height / 2, r: c.width / 2 };
 };
 visuals.onPulse = (p, lv) => {
   if (!S.nowOpen) return; // обложка улетает: ни ударов, ни наклона
-  if (kinoOn()) liveOff(); else liveFrame(visuals.coverFx, lv, visuals.dt);
+  if (bigOn()) liveOff(); else liveFrame(visuals.coverFx, lv, visuals.dt);
   turnFrame(visuals.dt);
   directorFrame(visuals.dt);
   lettersFrame(lv, visuals.dt);
@@ -636,7 +639,7 @@ function placeText() {
   // Между треками текста мгновение нет: обложка не должна дёргаться туда-сюда. И перелёту обложки не мешаем.
   const wait = n.classList.contains('morph') ? 620 : !want && settings.nowSide === 'lyrics' ? 700 : 0;
   if (wait && S.nowOpen) { textT = setTimeout(placeText, wait); return; }
-  const slides = S.nowOpen && motionOn() && !kinoOn() && /^(center|stage)$/.test(document.body.dataset.layout || '');
+  const slides = S.nowOpen && motionOn() && !bigOn() && /^(center|stage)$/.test(document.body.dataset.layout || '');
   const list = slides ? [$('#now-cover'), ...n.querySelectorAll('.now-meta'), $('#now-right')] : [];
   // Считаем по раскладке, а не по экрану: наклон и удары баса в место не входят.
   const at = (el) => { let x = 0, y = 0; for (let e = el; e && e !== n; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2, w: el.offsetWidth }; };

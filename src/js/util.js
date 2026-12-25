@@ -14,7 +14,7 @@ export const LANG = (() => {
 })();
 export const LOCALE = LANG === 'en' ? 'en-US' : 'ru-RU';
 /** Версия приложения — держать в одном месте с tauri.conf.json и Cargo.toml. */
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.1.0';
 export const invoke = (cmd, args) => (TAURI ? TAURI.core.invoke(cmd, args) : Promise.reject(new Error('Glow запущен не в приложении')));
 // 1.30.2: ссылки из сети (обложки Яндекс Музыки) отдаём как есть — через stream:// они ломались.
 export const fileSrc = (p) => (TAURI && !/^(https?|data|blob):/i.test(String(p)) ? TAURI.core.convertFileSrc(p, 'stream') : p);
@@ -63,6 +63,8 @@ export function plural(n, one, few, many) {
   return `${n} ${pluralWord(n, one, few, many)}`;
 }
 export const tracksWord = (n) => plural(n, 'трек', 'трека', 'треков');
+/** Картинка для WebGL и холста без отравления; null — не загрузилась. */
+export const loadCover = (src) => new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
 export function shuffleArr(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;

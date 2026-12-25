@@ -636,6 +636,15 @@ export class CoreEngine extends EventTarget {
     return { l: toK(l), r: toK(r), pl: toK(pl), pr: toK(pr) };
   }
 
+  /** Кадр анализа как есть (2.1): спектр в дБ, осциллограмма, громкость, «середина» голоса. null — тишина. */
+  raw() {
+    if (!this.rust) return this.web.raw();
+    const f = this.playing ? this._frame() : null;
+    if (!f || !f.db || !f.db.length) return null;
+    const [l, r] = f.meters || [0, 0];
+    return { db: f.db, wave: f.wave && f.wave.length ? f.wave : new Float32Array(128), rate: f.rate, rms: Math.sqrt((l * l + r * r) / 2), cen: f.cen ?? 0.6, id: f };
+  }
+
   /** Осциллограмма для скинов мини-плеера (1.32): n точек моно, примерно −1…1. */
   scope(n) {
     if (!this.rust) return this.web.scope(n);

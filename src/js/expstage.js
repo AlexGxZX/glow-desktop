@@ -3,7 +3,7 @@
 // она подгружается при первом открытии.
 
 import { t as tl } from './i18n.js';
-import { kinoOn } from './kinetic.js';
+import { bigOn } from './kinetic.js';
 import { S, curTrack, nowShown, saveSettings, settings, visuals } from './state.js';
 import { $, toast } from './util.js';
 
@@ -12,7 +12,7 @@ export const hasScene = (id = settings.style) => EXP_STYLES.includes(id);
 
 let host = null, open = '', broken = false;
 
-const want = () => (hasScene() && settings.expScene !== false && !broken && nowShown() && !S.mini && !kinoOn()
+const want = () => (hasScene() && settings.expScene !== false && !broken && nowShown() && !S.mini && !bigOn()
   && !document.body.classList.contains('vid-open') && curTrack() ? settings.style : '');
 
 /** Показать или убрать сцену: зовётся при открытии плеера, смене стиля и трека, кинотексте и видео. */

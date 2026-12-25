@@ -134,4 +134,5 @@ export class CastEngine extends EventTarget {
   meters() { return { l: 0, r: 0, pl: 0, pr: 0 }; }
   scope(n) { return new Float32Array(n); }
   spectrum(n) { return new Array(n).fill(0); }
+  raw() { return null; }
 }

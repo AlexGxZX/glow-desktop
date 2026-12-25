@@ -2795,6 +2795,75 @@ await scenario('«Что умеет Glow»: примеры, фильтр, пер
   await pg.screenshot({ path: path.join(shots, 'know2.png') });
 });
 
+await scenario('столбцы списка: выбор, меню остаётся, узкое окно, «Как было» (2.1)', async (pg) => {
+  const st = () => pg.evaluate(() => { const h = document.querySelector('.tl-head'), r = document.querySelector('.row'); return { head: h.innerText, n: h.children.length, rn: r.children.length, same: getComputedStyle(h).gridTemplateColumns === getComputedStyle(r).gridTemplateColumns }; });
+  const was = await st();
+  check(was.same && was.n === was.rn, 'шапка не совпала со строками');
+  await pg.click('.tl-head', { button: 'right', position: { x: 200, y: 10 } });
+  await pg.click('#menu [data-m="year"]');
+  await pg.click('#menu [data-m="bpm"]');
+  check(await pg.isVisible('#menu [data-m="genre"]'), 'меню закрылось после первого столбца');
+  let s = await st();
+  check(/год/i.test(s.head) && /bpm/i.test(s.head) && s.same && s.n === s.rn && s.n === was.n + 2, `столбцы не появились: ${s.head}`);
+  await pg.screenshot({ path: path.join(shots, 'cols.png') });
+  await pg.keyboard.press('Escape');
+  await pg.setViewportSize({ width: 820, height: 700 });
+  await sleep(300);
+  s = await st();
+  check(!/bpm/i.test(s.head) && s.same && s.n === s.rn, `в узком окне лишнее осталось: ${s.head}`);
+  await pg.setViewportSize({ width: 1280, height: 800 });
+  await sleep(300);
+  await pg.click('.tl-head', { button: 'right', position: { x: 200, y: 10 } });
+  await pg.click('#menu [data-m="reset"]');
+  check((await st()).head === was.head, '«Как было» не вернуло столбцы');
+});
+
+await scenario('визуализатор: G, сцены, закрепить, выход; свет по инструментам (2.1)', async (pg) => {
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.evaluate(() => document.activeElement.blur());
+  await pg.keyboard.press('g');
+  await pg.waitForSelector('#milk-hud');
+  await pg.waitForFunction(async () => { const m = (await import('./js/milkshow.js')).milkState(); return m.on && m.eng && m.eng.frames > 3; });
+  const now = () => inApp(pg, async () => (await import('./js/milkshow.js')).milkState().eng.now.id);
+  const a = await now();
+  await pg.keyboard.press(']');
+  await pg.waitForFunction(async (a) => (await import('./js/milkshow.js')).milkState().eng.now.id !== a, a);
+  await pg.keyboard.press('p');
+  check(await inApp(pg, async () => (await import('./js/milkshow.js')).milkState().lock), 'сцена не закрепилась');
+  await pg.screenshot({ path: path.join(shots, 'milk.png') });
+  await pg.keyboard.press('Escape');
+  await sleep(600);
+  check(await inApp(pg, async () => { const { S } = await import('./js/state.js'); return S.nowOpen && !(await import('./js/milkshow.js')).milkOn(); }), 'Esc закрыл не визуализатор');
+  await inApp(pg, async () => { const { settings } = await import('./js/state.js'); settings.instLight = true; (await import('./js/settings.js')).afterSetting('instLight'); });
+  await pg.waitForSelector('#ilight', { state: 'attached' });
+  await sleep(400);
+  await pg.screenshot({ path: path.join(shots, 'instlight.png') });
+  await inApp(pg, async () => { const { settings } = await import('./js/state.js'); settings.instLight = false; (await import('./js/settings.js')).afterSetting('instLight'); });
+  check(!(await pg.$('#ilight')), 'свет не погас');
+});
+
+await scenario('клип: окно, просмотр, съёмка в MP4 (2.1)', async (pg) => {
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.evaluate(() => document.activeElement.blur());
+  await pg.keyboard.press('c');
+  await pg.click('[data-clip="clipLook"][data-v="light"]');
+  await pg.click('[data-clip="clipSize"][data-v="square"]');
+  await pg.waitForFunction(() => !document.querySelector('.clip-wait.on'));
+  check(await inApp(pg, async () => !(await import('./js/state.js')).engine.playing), 'песня играет поверх клипа');
+  await pg.screenshot({ path: path.join(shots, 'clip.png') });
+  await inApp(pg, async () => { const c = (await import('./js/clip.js')).clipState(); c.len = 1; c.start = 2; });
+  await pg.click('#clip-go');
+  await pg.waitForFunction(() => /Готово|H\.264/.test(document.querySelector('#clip-msg').textContent), null, { timeout: 60000 });
+  // В сборке браузера без H.264 (тестовый Chromium) снять нельзя: тогда Glow должен честно об этом сказать.
+  if (/Готово/.test(await pg.textContent('#clip-msg'))) {
+    const f = await pg.evaluate(() => window.__clip);
+    check(f.head === 'ftyp' && f.size > 5000 && f.kept && f.name, `файл не похож на MP4: ${JSON.stringify(f)}`);
+  } else pg.errors.length = 0;
+  await pg.click('.modal [data-close]');
+  await sleep(300);
+  check(await inApp(pg, async () => (await import('./js/state.js')).engine.playing), 'после закрытия песня не продолжилась');
+});
+
 await browser.close();
 server.close();
 const bad = results.filter((r) => !r.ok);

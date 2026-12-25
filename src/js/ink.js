@@ -105,7 +105,7 @@ export function inkPower() {
   if (I.dead || m === 'off' || settings.animations === false || S.mini || document.body.classList.contains('vid-open')) return 0;
   const k = (STYLE[settings.style] ?? 0.65) * (settings.inkPower ?? 0.7) * 1.35;
   if (STYLES0.has(settings.style)) return 0;
-  if (nowShown()) return ['gradient', 'lights', 'waves'].includes(vis().backdrop) || $('#now').classList.contains('kino') ? 0 : Math.max(0.35, k);
+  if (nowShown()) return ['gradient', 'lights', 'waves', 'milk'].includes(vis().backdrop) || $('#now').matches('.kino, .milk') ? 0 : Math.max(0.35, k);
   return m === 'now' || I.weak || S.view.name === 'wall' ? 0 : k * 0.78;
 }
 

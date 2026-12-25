@@ -10,6 +10,7 @@ import { coverHtml, refreshTheme, starsHtml } from './ui.js';
 import { $, $$, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
 import { openCard } from './npcard.js';
+import { openClipMaker } from './clip.js';
 import { clipFor, openClip } from './video.js';
 import { dropMotion, motionOf, pickMotion } from './motion.js';
 import { pickOnlineCover } from './online.js';
@@ -17,6 +18,7 @@ import { prepareKaraoke } from './karaoke.js';
 import { ymFind, ymSignedIn, ymTrackMenuCmd, ymTrackMenuItems } from './yandex.js';
 import { bye, fadeHide, show } from './glide.js';
 import { removeFromPlaylist } from './sidebar.js';
+import { COLS, colName, colsOn, flipCol } from './cols.js';
 
 // ================= Меню =================
 
@@ -44,6 +46,14 @@ export function showMenu(html, x, y, handler) {
   const flip = x + r.width * 2 + 10 > window.innerWidth;
   for (const sm of $$('.submenu > .menu', m)) { sm.style.left = flip ? 'auto' : ''; sm.style.right = flip ? '100%' : ''; }
 }
+/** Какие столбцы показывать в списке треков (2.1). Меню остаётся открытым: столбцы выбирают по нескольку сразу. */
+export function colsMenu(x, y) {
+  const on = colsOn(), html = `<div class="mi-cap overline">Столбцы</div>${COLS.map(([id]) => `<button class="mi" data-m="${id}" data-keep><span class="mi-ck">${on.includes(id) ? I.check : ''}</span><span class="grow">${colName(id)}</span></button>`).join('')}<div class="mi-sep"></div><button class="mi" data-m="reset">${I.refresh}Как было</button>`;
+  showMenu(html, x, y, (cmd, it) => {
+    if (it) { flipCol(cmd); $('.mi-ck', it).innerHTML = colsOn().includes(cmd) ? I.check : ''; } else settings.trackCols = null;
+    saveSettings(); S.vl && S.vl.refresh();
+  });
+}
 export function hideMenu() { fadeHide($('#menu')); menuHandler = null; }
 
 $('#menu').addEventListener('click', (e) => {
@@ -51,6 +61,8 @@ $('#menu').addEventListener('click', (e) => {
   const it = e.target.closest('[data-m]');
   if (!star && !it) return;
   const h = menuHandler;
+  // Пункты с галочками меню не закрывают: их нажимают по нескольку подряд.
+  if (it && it.dataset.keep !== undefined) { h(it.dataset.m, it); return; }
   hideMenu();
   if (h) h(star ? `rate:${star.dataset.star}` : it.dataset.m);
 });
@@ -76,6 +88,7 @@ export function trackMenu(e, t, ctx = {}) {
     <button class="mi" data-m="lyrics">${I.lyrics}Текст песни…</button>
     ${t.ym || t.missing || !S.byPath.has(t.path) || S.external.has(t.path) ? '' : `<button class="mi" data-m="capsule">${I.timer}В капсулу времени…</button>`}
     ${t.missing ? '' : `<button class="mi" data-m="card">${I.postcard}Карточка для сторис…</button>`}
+    ${t.missing || t.ym ? '' : `<button class="mi" data-m="shoot">${I.cam}Снять клип…</button>`}
     ${clipFor(t) ? `<button class="mi" data-m="clip">${I.clip}Смотреть клип</button>` : ''}
     ${t.ym ? '' : `<button class="mi" data-m="info">${I.info}Информация о файле</button>
     <button class="mi" data-m="reveal">${I.folder}Показать в папке</button>`}`}
@@ -97,6 +110,7 @@ export function trackMenu(e, t, ctx = {}) {
     else if (cmd === 'artist') go('artist', t.artist || UNKNOWN_ARTIST);
     else if (cmd === 'lyrics') lyricsEditor(t);
     else if (cmd === 'card') openCard(t);
+    else if (cmd === 'shoot') openClipMaker(t);
     else if (cmd === 'capsule') sealDialog(t);
     else if (cmd === 'kar-prep') prepareKaraoke([t]);
     else if (cmd.startsWith('mo-')) motionCmd(cmd, t);

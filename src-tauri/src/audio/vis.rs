@@ -16,6 +16,8 @@ pub struct VisFrame {
     pub meters: [f32; 4],
     /// 1.32: 128 точек моно (каждый 4-й кадр последних 512) — осциллограф в скинах мини-плеера.
     pub wave: Vec<f32>,
+    /// 2.1: насколько середина стерео громче краёв в полосе голоса, 0…1. Голос почти всегда по центру.
+    pub cen: f32,
     pub rate: u32,
     pub playing: bool,
 }
@@ -43,6 +45,29 @@ impl Analyzer {
 
     pub fn reset(&mut self) {
         self.smooth.iter_mut().for_each(|v| *v = 0.0);
+    }
+
+    /// Доля середины в 260–3600 Гц. Каналы считаются одним БПФ: левый — вещественная часть, правый — мнимая.
+    fn center(&self, stereo: &[f32], rate: u32) -> f32 {
+        let at = |i: usize| stereo.get(i).copied().filter(|v| v.is_finite()).unwrap_or(0.0);
+        let mut re: Vec<f32> = (0..N).map(|i| at(i * 2) * self.win[i]).collect();
+        let mut im: Vec<f32> = (0..N).map(|i| at(i * 2 + 1) * self.win[i]).collect();
+        fft(&mut re, &mut im);
+        let hz = rate.max(1) as f32 / N as f32;
+        let (a, z) = ((260.0 / hz).round().max(1.0) as usize, ((3600.0 / hz).round() as usize).min(N / 2));
+        let (mut mid, mut side) = (0f32, 0f32);
+        for k in a..z {
+            let p = N - k;
+            let (lr, li) = ((re[k] + re[p]) / 2.0, (im[k] - im[p]) / 2.0);
+            let (rr, ri) = ((im[k] + im[p]) / 2.0, (re[p] - re[k]) / 2.0);
+            mid += (lr + rr).powi(2) + (li + ri).powi(2);
+            side += (lr - rr).powi(2) + (li - ri).powi(2);
+        }
+        if mid + side > 1e-3 {
+            mid / (mid + side)
+        } else {
+            0.6
+        }
     }
 
     /// `stereo` — последние N кадров (L, R…).
@@ -88,6 +113,7 @@ impl Analyzer {
             spec,
             db,
             wave,
+            cen: self.center(stereo, rate),
             meters: [(sl / N as f32).sqrt(), (sr / N as f32).sqrt(), pl, pr],
             rate,
             playing: true,

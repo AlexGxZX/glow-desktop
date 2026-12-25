@@ -28,7 +28,8 @@ pub const PRINT: usize = 200;
 const NB: usize = 10;
 /// Дольше 40 минут (миксы, записи концертов) — только почерк и громкость.
 const LONG: usize = (40.0 * 60.0 * FPS) as usize;
-const VER: u32 = 1;
+/// 2 — добавилась резкость (`hr`). Карта прошлой версии годится для почерка, а при следующем прослушивании обновится.
+const VER: u32 = 2;
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
 pub struct Section {
@@ -66,6 +67,10 @@ pub struct SongMap {
     pub drops: Vec<Drop>,
     /// Громкость через каждые 0,5 с, 0…255.
     pub en: Vec<u8>,
+    /// Резкость через каждые 0,5 с (2.1): ровный шум 2,5–6 кГц против 260–1000 Гц, −60…0 дБ → 0…255.
+    /// Крик и дисторшн поднимают её надолго, тарелки — на миг.
+    #[serde(default)]
+    pub hr: Vec<u8>,
     /// Почерк: низ, середина, верх подряд, по 200 значений.
     pub print: Vec<u8>,
 }
@@ -79,7 +84,7 @@ fn cache_file(dir: &Path, path: &str) -> PathBuf {
 /// Готовая карта из кэша, если файл с тех пор не менялся.
 pub fn cached(dir: &Path, path: &str, stamp: (u64, u64)) -> Option<SongMap> {
     let w: SongMap = serde_json::from_slice(&fs::read(cache_file(dir, path)).ok()?).ok()?;
-    (w.ver == VER && (w.mtime, w.size) == stamp).then_some(w)
+    ((1..=VER).contains(&w.ver) && (w.mtime, w.size) == stamp).then_some(w)
 }
 
 /// Из кэша или послушать файл.
@@ -89,12 +94,12 @@ pub fn get(
     stamp: (u64, u64),
     read: impl FnOnce(&mut Listener) -> Result<(), String>,
 ) -> Result<SongMap, String> {
-    if let Some(m) = cached(dir, path, stamp) {
+    if let Some(m) = cached(dir, path, stamp).filter(|m| m.ver == VER) {
         return Ok(m);
     }
     // Один трек за раз: декодирование целиком нагружает процессор.
     let _g = BUSY.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(m) = cached(dir, path, stamp) {
+    if let Some(m) = cached(dir, path, stamp).filter(|m| m.ver == VER) {
         return Ok(m);
     }
     let mut l = Listener::new();
@@ -117,6 +122,8 @@ struct Frames {
     lflux: Vec<f32>,
     /// Мощность низа, середины и верха.
     pow: Vec<[f32; 3]>,
+    /// Мощность на полоску спектра: 260–1000 Гц и 2,5–6 кГц.
+    edge: Vec<[f32; 2]>,
     /// Полосы тембра и ноты (первые 40 минут).
     timbre: Vec<[f32; NB]>,
     chroma: Vec<[f32; 12]>,
@@ -189,6 +196,7 @@ impl Listener {
     fn frame(&mut self) {
         let (mut flux, mut lflux) = (0f32, 0f32);
         let mut pow = [0f32; 3];
+        let mut edge = [0f32; 2];
         let mut tb = [1e-9f32; NB];
         let mut ch = [0f32; 12];
         for k in 1..=N / 2 {
@@ -207,6 +215,11 @@ impl Listener {
                 186..=488 => pow[2] += p,
                 _ => {}
             }
+            match k {
+                12..=46 => edge[0] += p / 35.0,
+                116..=279 => edge[1] += p / 164.0,
+                _ => {}
+            }
             if let Some(b) = self.band[k] {
                 tb[b] += p;
             }
@@ -219,6 +232,7 @@ impl Listener {
         f.flux.push(if first { 0.0 } else { flux });
         f.lflux.push(if first { 0.0 } else { lflux });
         f.pow.push(pow);
+        f.edge.push(edge);
         if f.timbre.len() < LONG {
             f.timbre.push(tb);
             f.chroma.push(ch);
@@ -232,6 +246,7 @@ impl Listener {
             dur: r3(dur),
             print: print(&f.pow),
             en: energy(&f.pow),
+            hr: harsh(&f.edge),
             ..Default::default()
         };
         if f.flux.len() <= LONG && dur >= 8.0 {
@@ -344,6 +359,22 @@ fn energy(pow: &[[f32; 3]]) -> Vec<u8> {
     let top = pct(&v, 0.9);
     v.iter()
         .map(|d| ((1.0 + (d - top) / 18.0).clamp(0.0, 1.0) * 255.0) as u8)
+        .collect()
+}
+
+/// Резкость по половинам секунды: берём нижнюю треть кадров, поэтому короткие удары не считаются.
+fn harsh(edge: &[[f32; 2]]) -> Vec<u8> {
+    let step = FPS * 0.5;
+    let n = (edge.len() as f32 / step).ceil() as usize;
+    (0..n)
+        .map(|i| {
+            let a = (i as f32 * step) as usize;
+            let e = (((i + 1) as f32 * step) as usize).min(edge.len());
+            let x = &edge[a.min(e)..e];
+            let hi: Vec<f32> = x.iter().map(|p| db(p[1] + 1e-10)).collect();
+            let lo = db(mean(x.iter().map(|p| p[0])) + 1e-10);
+            (((pct(&hi, 0.35) - lo + 60.0) / 60.0).clamp(0.0, 1.0) * 255.0) as u8
+        })
         .collect()
 }
 

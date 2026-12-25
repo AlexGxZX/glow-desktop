@@ -5,7 +5,7 @@
 import { topModal } from './dialogs.js';
 import { t as tl } from './i18n.js';
 import { karaokeOn } from './karaoke.js';
-import { kinoOn } from './kinetic.js';
+import { bigOn } from './kinetic.js';
 import { afterSetting } from './settings.js';
 import { renderSidebar, shortSidebar } from './sidebar.js';
 import { showSetting } from './setpages.js';
@@ -19,10 +19,10 @@ import { render } from './views.js';
 
 /** Чем режимы отличаются. Стиль, цвет, звук и папки режим не трогает. */
 const EFFECTS = ['quality', 'particles', 'partCount', 'unilight', 'luxPower', 'realGlass', 'ink', 'inkPower', 'coverDust', 'motionCovers', 'liveCover', 'livePower',
-  'styleMotifs', 'coverMotion', 'coverStrength', 'ringStrength', 'director', 'letters', 'lyrMood', 'mapAuto', 'bpmAuto'];
+  'styleMotifs', 'coverMotion', 'coverStrength', 'ringStrength', 'director', 'letters', 'lyrMood', 'mapAuto', 'bpmAuto', 'instLight'];
 const PLAIN = { quality: 'low', particles: false, unilight: false, realGlass: 'off', ink: 'off', coverDust: false, motionCovers: false, liveCover: false,
-  styleMotifs: false, coverMotion: 'none', director: false, letters: false, lyrMood: false, mapAuto: false, bpmAuto: false };
-const MAX = { quality: 'high', partCount: 1.4, luxPower: 0.9, realGlass: 'all', inkPower: 0.9, livePower: 0.8, coverStrength: 0.7, ringStrength: 0.7 };
+  styleMotifs: false, coverMotion: 'none', director: false, letters: false, lyrMood: false, mapAuto: false, bpmAuto: false, instLight: false };
+const MAX = { quality: 'high', partCount: 1.4, luxPower: 0.9, realGlass: 'all', inkPower: 0.9, livePower: 0.8, coverStrength: 0.7, ringStrength: 0.7, instLight: true };
 
 export const MODES = {
   plain: ['Просто плеер', 'Спокойный вид без эффектов. Меньше всего памяти, легко даже слабому компьютеру'],
@@ -39,7 +39,8 @@ export function modeValues(id) {
 /** Какой режим включён сейчас; '' — настройки свои. */
 export function modeNow() {
   const same = (k, v) => (settings[k] === undefined ? (k in DEFAULTS ? DEFAULTS[k] : true) : settings[k]) === v;
-  return Object.keys(MODES).find((id) => Object.entries(modeValues(id)).every(([k, v]) => same(k, v))) || '';
+  // Свет по инструментам появился в 2.1: у тех, кто выбрал режим раньше, он выключен, и режим от этого не «свой».
+  return Object.keys(MODES).find((id) => Object.entries(modeValues(id)).every(([k, v]) => k === 'instLight' || same(k, v))) || '';
 }
 
 function putEffects(vals) {
@@ -159,7 +160,7 @@ function placeHint(h, target) {
 /** Показать подсказку сейчас, если есть уместная. Возвращает её id. */
 export function guideStep(force = false) {
   if (!settings.tipsGuide || hintEl || el || S.mini || document.hidden || topModal() || tipsState().tour || $('.tips-offer') || $('.tour')) return '';
-  if (kinoOn() || !$('#menu').classList.contains('hidden')) return '';
+  if (bigOn() || !$('#menu').classList.contains('hidden')) return '';
   if (!force && Date.now() - lastAt < GAP) return '';
   const cur = S.queue && S.queue[S.qi];
   const ctx = { now: !!S.nowOpen, lyrics: !!(S.nowOpen && settings.nowSide === 'lyrics' && S.lyrics && cur), list: !S.nowOpen && S.viewList.length > 3, played, favs: favs.size, hour: new Date().getHours() };

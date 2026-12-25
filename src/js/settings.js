@@ -45,6 +45,11 @@ import { checkGenreStyle, genreNote, genreStyleOf } from './genrestyle.js';
 import { RARE, applyRare } from './rare.js';
 import { GENRES } from './pure.js';
 import { SET_TABS, layoutSettings, applySettingsFilter, openSetTab, toggleAllFolds, toggleFold } from './setpages.js';
+import { INST, INST_NAMES } from './instr.js';
+import { placeInst } from './instlight.js';
+import { MILK, MILK_IDS } from './milkglsl.js';
+import { milkOffList, placeMilk } from './milkshow.js';
+import { COLS, colName, colsOn, flipCol } from './cols.js';
 import { WEATHER, applyWeather, fetchWeather, weatherText } from './weather.js';
 
 // ================= Настройки =================
@@ -304,6 +309,7 @@ export function renderSettings(c) {
     </div></div>
 
     <div class="set-group"><div class="heading">Списки треков</div><div class="set-card">
+      ${row('Столбцы в списке', 'Что показывать в строках. То же меню открывает правый щелчок по шапке списка. В узком окне лишнее прячется само', `<div class="chips col-chips">${COLS.map(([id]) => `<button class="chip${colsOn().includes(id) ? ' on' : ''}" data-col="${id}" aria-pressed="${colsOn().includes(id)}">${colName(id)}</button>`).join('')}${settings.trackCols ? `<button class="chip" data-col="">Как было</button>` : ''}</div>`)}
       ${row('Почерк трека в списках', 'У каждой песни свой узор из её звука: в строках, на альбоме под мышкой и на карточке для сторис', tog('trackPrint', settings.trackPrint !== false))}
       ${row('Темп и тональность в списках', 'Рядом с исполнителем: «128 · 8A» (BPM и ключ Camelot)', tog('showBpm', settings.showBpm !== false))}
     </div></div>
@@ -322,6 +328,18 @@ export function renderSettings(c) {
       ${row('Язык перевода текстов', 'Кнопка «Перевод» под текстом песни показывает перевод под каждой строкой. Перевод сохраняется у себя', sel('lyrTransLang', { auto: 'Как язык интерфейса', ru: 'Русский', en: 'English', uk: 'Українська', de: 'Deutsch', es: 'Español', fr: 'Français', it: 'Italiano', pt: 'Português', pl: 'Polski', tr: 'Türkçe', ja: '日本語', ko: '한국어', 'zh-CN': '中文' }))}
       ${row('Текст с настроением', 'Грустная строка гаснет и стекает, злая трескается, крик занимает весь экран', tog('lyrMood', settings.lyrMood !== false))}
       ${row('Какой трек играет, в кинотексте', 'Обложка, название и исполнитель в углу, пока на экране большие слова', tog('kinoTrack', settings.kinoTrack !== false))}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Свет по инструментам</div><div class="set-card">
+      ${row('Свет по инструментам', 'У каждого инструмента свой прожектор на экране плеера: бочка бьёт снизу, малый режет лучами, тарелки искрят сверху, голос светит вокруг обложки', tog('instLight', settings.instLight === true))}
+      ${settings.instLight ? `${row('Кто светит', 'Лампочки горят вживую: это то, что Glow слышит прямо сейчас. Нажми, чтобы погасить', `<div class="inst-lamps">${INST.map((k) => `<button data-inst="${k}" aria-pressed="${!(settings.instOff || []).includes(k)}">${INST_NAMES[k]}</button>`).join('')}</div>`)}
+      ${row('Яркость прожекторов', '', range('instPower', 0.2, 1.2, 0.05, settings.instPower ?? 0.8, Math.round((settings.instPower ?? 0.8) * 100) + '%'))}` : ''}
+    </div></div>
+
+    <div class="set-group"><div class="heading">Визуализатор</div><div class="set-card">
+      ${row('Визуализатор на весь экран', 'Живая картина в цветах обложки. Слушает звук и читает настроение: по тональности, словам и крику в голосе. На экране плеера клавиша G', `<button class="btn" data-cmd="milk">${I.milk}Открыть</button>`)}
+      ${row('Визуализатор вместо фона', 'Та же картина позади обложки', tog('milkBack', settings.backdrop === 'milk'))}
+      ${row('Сцены', 'Ненужные можно убрать, Glow выбирает из оставшихся', `<div class="chips col-chips">${MILK_IDS.map((k) => `<button class="chip${(settings.milkOff || []).includes(k) ? '' : ' on'}" data-milkid="${k}" aria-pressed="${!(settings.milkOff || []).includes(k)}">${MILK[k].name}</button>`).join('')}</div>`)}
     </div></div>
 
     <div class="set-group"><div class="heading">Частицы и удары</div><div class="set-card">
@@ -467,6 +485,9 @@ export function renderSettings(c) {
       <div><span class="kbd">Ctrl</span><span class="kbd">K</span></div><div>Быстрый поиск: треки, настройки и действия</div>
       <div><span class="kbd">K</span></div><div>Караоке</div>
       <div><span class="kbd">T</span></div><div>Кинотекст (F — во весь экран)</div>
+      <div><span class="kbd">G</span></div><div>Визуализатор (F — во весь экран)</div>
+      <div><span class="kbd">[</span><span class="kbd">]</span> <span class="kbd">P</span></div><div>Сменить сцену визуализатора, закрепить</div>
+      <div><span class="kbd">C</span></div><div>Снять клип</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">B</span></div><div>Показать / скрыть боковое меню</div>
       <div><span class="kbd">N</span></div><div>Экран воспроизведения</div>
       <div><span class="kbd">Q</span> <span class="kbd">S</span> <span class="kbd">R</span></div><div>Очередь, перемешать, повтор</div>
@@ -623,6 +644,8 @@ export function afterSetting(key, rerender = true) {
   if (key === 'letters' || key === 'animations') dressTitle();
   if (key === 'lyrMood') moodLyrics();
   if (key === 'bpmAuto') { if (settings.bpmAuto) scheduleBk(0); else stopBk(); }
+  if (['instLight', 'instPower', 'instOff'].includes(key)) placeInst();
+  if (key === 'backdrop' || key === 'instLight') placeMilk();
   if (['showBpm'].includes(key)) S.vl && S.vl.refresh();
   if (key === 'karaokeWords' || key === 'lyrTransLang') { S.lyTr = null; if (S.nowOpen) renderNowRight(); if (settings.lyrTranslate) translateLyrics(); }
   if (key === 'ymQuality') invoke('ym_config', { quality: settings.ymQuality }).catch(() => {});

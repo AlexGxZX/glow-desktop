@@ -1782,13 +1782,29 @@ pub fn pcm_mono(
     rate_out: u32,
     mut f: impl FnMut(Vec<f32>, f64) -> bool,
 ) -> Result<(), String> {
+    let mut at = start.max(0.0);
+    pcm_stereo(path, start, rate_out, |st| {
+        let mono: Vec<f32> = st.chunks_exact(2).map(|c| (c[0] + c[1]) * 0.5).collect();
+        let n = mono.len();
+        let go = f(mono, at);
+        at += n as f64 / rate_out as f64;
+        go
+    })
+}
+
+/// То же в стерео: L R подряд (2.1, съёмка клипа).
+pub fn pcm_stereo(
+    path: &str,
+    start: f64,
+    rate_out: u32,
+    mut f: impl FnMut(&[f32]) -> bool,
+) -> Result<(), String> {
     let mut src = decode::open(Path::new(path))?;
     let sr = src.rate();
     if start > 0.0 {
         src.seek((start * sr as f64) as u64)?;
     }
     let mut rs = Rs::new(sr, rate_out);
-    let mut at = start.max(0.0);
     loop {
         // 1.28.2: конец файла — только когда декодер сказал «всё». Пустой выход ресемплера
         // (он копит вход и в начале отдаёт задержку) раньше принимался за конец: распознавание
@@ -1800,13 +1816,8 @@ pub fn pcm_mono(
             ),
             None => (rs.flush(), true),
         };
-        if !st.is_empty() {
-            let mono: Vec<f32> = st.chunks_exact(2).map(|c| (c[0] + c[1]) * 0.5).collect();
-            let n = mono.len();
-            if !f(mono, at) {
-                return Ok(());
-            }
-            at += n as f64 / rate_out as f64;
+        if !st.is_empty() && !f(&st) {
+            return Ok(());
         }
         if done {
             return Ok(());

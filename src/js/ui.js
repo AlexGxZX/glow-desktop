@@ -1,6 +1,8 @@
 // Glow для ПК — ui.js (часть интерфейса, вынесена из main.js).
 
 import { bkText } from './bpmkey.js';
+import { colHead, colText, colTime, colsOn, fitCols } from './cols.js';
+import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { STYLES, applyTheme, extractPalette, mix } from './theme.js';
 import { MOTIONS } from './visuals.js';
@@ -163,16 +165,22 @@ export function rowHtml(t, i, ctx) {
     : `<span class="r-n">${ctx.numbers === 'track' && t.track_no ? t.track_no : i + 1}</span><span class="r-playbtn">${I.play}</span>`;
   const r = meta.ratings[t.path] || 0;
   const fav = isFav(t.path);
-  const third = ctx.third === 'played' ? (t._when || '') : ctx.third === 'why' ? esc(t._why || '') : esc(t.album);
-  const bk = settings.showBpm !== false && !t.missing ? bkText(t, true) : '';
+  const cols = (ctx.cols || fitCols(900, colsOn(), !!ctx.third)).ids;
+  const cell = {
+    own: () => `<div class="r-album">${ctx.third === 'played' ? t._when || '' : esc(t._why || '')}</div>`,
+    album: () => `<div class="r-album">${esc(t.album)}</div>`,
+    format: () => `<div>${t.missing ? '' : `<span class="r-tech">${esc(techText(t, true))}</span>`}</div>`,
+    rating: () => `<div>${t.missing ? '' : starsHtml(r)}</div>`,
+    fav: () => `<button class="r-fav${fav ? ' on' : ''}" data-act="fav" title="Избранное">${fav ? I.heartFill : I.heart}</button>`,
+    time: () => `<div class="r-dur time">${colTime(t)}</div>`,
+  };
+  // Темп и ключ в подписи не нужны, когда у них есть свои столбцы.
+  const bk = settings.showBpm !== false && !t.missing && !cols.includes('bpm') && !cols.includes('key') ? bkText(t, true) : '';
   return `<div class="row${playing ? ' playing' : ''}${S.sel === i ? ' sel' : ''}${flashPath === t.path ? ' found' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
     <div class="r-num">${num}</div>
     <div class="r-main"><div class="r-cover">${coverHtml(t.cover, false, 128)}</div>
       <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}${bk ? `<span class="r-bk">${esc(bk)}</span>` : ''}</div></div>${t.missing ? '' : rowPrint(t)}</div>
-    <div class="r-album">${third}</div>
-    <div>${t.missing ? '' : isStudio() ? `<span class="r-tech">${esc(techText(t, true))}</span>` : starsHtml(r)}</div>
-    <button class="r-fav${fav ? ' on' : ''}" data-act="fav" title="Избранное">${fav ? I.heartFill : I.heart}</button>
-    <div class="r-dur time">${t.missing ? '' : fmt(t.duration)}</div>
+    ${cols.map((id) => (cell[id] ? cell[id]() : t.missing ? '<div></div>' : colText(id, t))).join('\n    ')}
   </div>`;
 }
 
@@ -292,8 +300,11 @@ export function mountList(host, items, ctx = {}) {
   S.viewList = items;
   S.viewCtx = ctx;
   S.sel = -1;
-  const third = ctx.third === 'played' ? 'Когда' : ctx.third === 'why' ? 'Почему' : 'Альбом';
-  host.innerHTML = `<div class="tl-head overline"><div style="text-align:center">#</div><div>Название</div><div>${third}</div><div>${isStudio() ? 'Формат' : 'Оценка'}</div><div></div><div>Время</div></div>
+  const width = () => host.clientWidth || $('#content').clientWidth || 900;
+  const lay = () => { ctx.cols = fitCols(width(), colsOn(), !!ctx.third); host.style.setProperty('--cols', ctx.cols.tpl); return ctx.cols; };
+  const head = () => `<div class="tl-n" title="${esc(tl('Выбрать столбцы'))}"><span>#</span><button class="tl-cols" data-cols>${I.columns}</button></div><div>Название</div>${ctx.cols.ids.map((id) => (id === 'own' ? `<div>${ctx.third === 'played' ? 'Когда' : 'Почему'}</div>` : `<div class="th-${id}">${colHead(id)}</div>`)).join('')}`;
+  lay();
+  host.innerHTML = `<div class="tl-head overline">${head()}</div>
     <div class="vlist" style="height:${items.length * ROW}px"></div>`;
   const box = host.querySelector('.vlist');
   const content = $('#content');
@@ -308,8 +319,12 @@ export function mountList(host, items, ctx = {}) {
     slide(box, [first, last], [start, end], (i) => rowHtml(items[i], i, ctx), force, (a, b) => askRows(items.slice(a, b)));
     first = start; last = end;
   };
-  S.vl = { update, refresh: () => update(true), box };
+  // Столбцы сменились или список стал другой ширины.
+  const recols = () => { const was = ctx.cols.ids.join(); if (!box.isConnected || lay().ids.join() === was) return; host.querySelector('.tl-head').innerHTML = head(); update(true); };
+  S.vl = { update, refresh: () => { recols(); update(true); }, recols, box };
   update(true);
+  const ro = new ResizeObserver(() => { if (box.isConnected) recols(); else ro.disconnect(); });
+  ro.observe(host);
 }
 
 // 1.27: файл из Проводника — список прокручивается к треку, строка подсвечивается.

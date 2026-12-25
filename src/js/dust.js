@@ -39,7 +39,7 @@ void main(){ vec2 p=gl_PointCoord*2.-1.; float d=dot(p,p); float k=mix(1.,smooth
 const D = { cv: null, gl: null, prog: null, dead: false, raf: 0, n: 0, buf: {}, job: 0, end: null };
 
 export const dustWanted = (box) => !D.dead && settings.coverDust !== false && settings.quality !== 'low' && box.offsetWidth >= 40
-  && (box.id === 'now-cover' ? S.nowOpen && !document.getElementById('now').matches('.has-scene, .morph, .kino') : box.id === 'pb-cover' && !S.nowOpen);
+  && (box.id === 'now-cover' ? S.nowOpen && !document.getElementById('now').matches('.has-scene, .morph, .kino, .milk') : box.id === 'pb-cover' && !S.nowOpen);
 
 function build() {
   D.cv = document.createElement('canvas');

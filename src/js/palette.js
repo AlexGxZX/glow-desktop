@@ -1,6 +1,8 @@
 // Glow для ПК — palette.js (1.38): быстрый поиск Ctrl+K.
 // Одна строка находит треки, альбомы, исполнителей, разделы, настройки и действия.
 
+import { openClipMaker } from './clip.js';
+import { toggleMilk } from './milkshow.js';
 import { capsulesDialog } from './capsule.js';
 import { I } from './icons.js';
 import { openWorld } from './world3d.js';
@@ -49,6 +51,9 @@ function actions() {
     ['kar', 'mic', karaokeOn() ? 'Выключить караоке' : 'Включить караоке', () => setKaraoke(!karaokeOn(), true)],
     ['solo', 'mic', 'Караоке: только голос', karaokeSolo],
     ['kino', 'kino', 'Кинотекст: слова на весь экран', has(() => { if (!S.nowOpen) openNow(); toggleKino(true); })],
+    ['milk', 'milk', 'Визуализатор на весь экран', has(() => { if (!S.nowOpen) openNow(); toggleMilk(true); })],
+    ['clip', 'cam', 'Снять клип', has(() => openClipMaker())],
+    ['inst', 'sun', settings.instLight ? 'Выключить свет по инструментам' : 'Включить свет по инструментам', () => { settings.instLight = !settings.instLight; afterSetting('instLight'); }],
     ['dj', 'shuffle', settings.dj ? 'Выключить диджея' : 'Включить диджея', () => { settings.dj = !settings.dj; afterSetting('dj'); toast(settings.dj ? 'Диджей включён: треки сводятся по битам' : 'Диджей выключен', 2200); }],
     ['lyrics', 'lyrics', 'Текст песни', has(() => openNow('lyrics'))],
     ['now', 'up', 'Экран воспроизведения', has(() => openNow())],

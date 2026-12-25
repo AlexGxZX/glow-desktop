@@ -66,6 +66,8 @@ export function charOf(id) {
 
 const K = { on: false, fs: false, raf: 0, li: -2, el: null, words: [], key: '', idleT: 0, gap: false, plain: '' };
 export const kinoOn = () => K.on;
+/** Экран занят целиком: кинотекст или визуализатор (2.1), обложки и сцен не видно. */
+export const bigOn = () => K.on || $('#now').classList.contains('milk');
 
 export function toggleKino(on = !K.on) {
   if (on === K.on || (on && !S.nowOpen)) return;
@@ -82,33 +84,33 @@ export function toggleKino(on = !K.on) {
       n.insertBefore(box, $('.now-bottom'));
     }
     K.li = -2; K.key = ''; K.el = null; K.track = '';
-    wake();
+    wakeUi();
     K.raf = requestAnimationFrame(loop);
   } else {
-    if (K.fs) kinoFs(false);
-    n.classList.remove('kino-idle');
-    clearTimeout(K.idleT);
+    if (!bigOn()) kinoFs(false, true);
+    wakeUi();
     const st = $('#kino .k-stage');
     if (st) st.innerHTML = '';
     K.el = null;
   }
 }
 
-export function kinoFs(on = !K.fs) {
+export function kinoFs(on = !K.fs, quiet = false) {
+  if (quiet && on === K.fs) return;
   K.fs = on;
   setIcon($('#kino-fs'), on ? 'minimize' : 'fullscreen');
   if (TAURI) invoke('win_fullscreen', { on }).catch(() => {});
 }
 
 /** Кнопки прячутся, когда мышь не двигают. */
-function wake() {
-  if (!K.on) return;
+export function wakeUi() {
   $('#now').classList.remove('kino-idle');
   clearTimeout(K.idleT);
-  K.idleT = setTimeout(() => { if (K.on && !$('#now').querySelector('.drag')) $('#now').classList.add('kino-idle'); }, 2600);
+  if (!bigOn()) return;
+  K.idleT = setTimeout(() => { if (bigOn() && !$('#now').querySelector('.drag')) $('#now').classList.add('kino-idle'); }, 2600);
 }
 export function initKino() {
-  $('#now').addEventListener('pointermove', wake, { passive: true });
+  $('#now').addEventListener('pointermove', () => { if (bigOn()) wakeUi(); }, { passive: true });
   $('#now-kino').onclick = () => toggleKino();
   $('#kino-fs').onclick = () => kinoFs();
   window.addEventListener('resize', () => { K.li = -2; });

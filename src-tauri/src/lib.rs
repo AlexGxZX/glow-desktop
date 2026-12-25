@@ -28,6 +28,7 @@ use tauri_plugin_dialog::DialogExt;
 
 mod asr;
 mod audio;
+mod clip;
 mod cast;
 mod cue;
 mod desktop;
@@ -1835,6 +1836,10 @@ pub fn run() {
             video::video_subs,
             video::video_save_cue,
             video::save_image,
+            clip::clip_pcm,
+            clip::clip_open,
+            clip::clip_write,
+            clip::clip_close,
             asr::asr_models,
             asr::asr_gpu,
             asr::asr_download,

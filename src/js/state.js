@@ -53,6 +53,9 @@ export const DEFAULTS = {
   // Glow понимает музыку (1.39): разбор медиатеки в фоне, режиссёр, почерк, буквы, настроение текста, трек в кинотексте, диджей.
   mapAuto: true, director: true, trackPrint: true, letters: true, scapeCursor: false, lyrMood: true, kinoTrack: true, dj: false, djBars: '8',
   // Подсказки (1.33): всплывашки, значки «?», точки «новое»; tipsTour — тур предложен; tipsSeen — погашенные точки.
+  // 2.1: свет по инструментам и какие огни погашены; какие картины визуализатора не показывать.
+  clipLook: 'show', clipSize: 'story', clipLen: 30, clipFps: 30, clipWords: true, clipMade: 0, trackCols: null,
+  instLight: false, instPower: 0.8, instOff: [], milkOff: [],
   tipsHover: true, tipsHelp: true, tipsNew: true, tipsTour: false, tipsSeen: null,
   // 1.40: welcome — «ask», пока новичок не выбрал режим; setMode — настройки simple | fine; tipsGuide — знакомство с функциями по ходу дела.
   // Здесь значения для тех, кто обновился: у них ничего не меняется.

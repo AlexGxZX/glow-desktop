@@ -86,7 +86,7 @@ function wakeUp(sec = 2.5) {
   if (!N.raf && N.cv && N.cv.isConnected) { N.last = 0; N.raf = requestAnimationFrame(loop); }
 }
 
-const kinoNow = () => $('#now').classList.contains('kino');
+const kinoNow = () => $('#now').matches('.kino, .milk');
 function measure(open, dt) {
   const el = open ? $('#now-cover') : $('#pb-cover');
   // Обложку спрятал текст на весь экран: её отсвет не должен висеть на пустом месте.

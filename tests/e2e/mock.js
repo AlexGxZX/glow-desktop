@@ -159,6 +159,15 @@
           if (cmd === 'audio_load') { window.__glowT = args.id; return { duration: 12, rate: 44100 }; }
           if (cmd === 'audio_devices') return { list: ['Динамики', 'Наушники'], default: 'Динамики' };
         }
+        // Клип (2.1): вместо звука — ровный удар раз в полсекунды, файл складываем в память.
+        if (cmd === 'clip_pcm') {
+          const n = Math.round(args.secs * 48000), v = new Int16Array(n * 2);
+          for (let i = 0; i < n; i++) { const x = (args.start + i / 48000) % 0.5; v[i * 2] = v[i * 2 + 1] = Math.sin(345 * x) * Math.exp(-x * 14) * 22000; }
+          return v.buffer;
+        }
+        if (cmd === 'clip_open') { window.__clip = { name: args.name, size: 0, head: '' }; return 5; }
+        if (cmd === 'clip_write') { if (!window.__clip.size) window.__clip.head = String.fromCharCode(...args.subarray(4, 8)); window.__clip.size += args.length; return null; }
+        if (cmd === 'clip_close') { window.__clip.kept = args.keep; return `C:/Users/me/Videos/Glow/${window.__clip.name}.mp4`; }
         if (cmd === 'cast_discover') return [{ id: 'c1', name: 'Колонка в зале', kind: 'cast', model: 'Nest Audio' }, { id: 'd1', name: 'Телевизор', kind: 'dlna', model: 'X90' }];
         if (cmd === 'cast_connect') return { volume: 0.4 };
         if (cmd === 'cast_load') { window.__glowCast = args.load; const n = args.load.n; setTimeout(() => window.__glowEmit('cast-status', { n, state: 'playing', t: args.load.start, volume: 0.4 }), 30); return null; }

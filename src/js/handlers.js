@@ -4,7 +4,7 @@ import { openPicture } from './picdialog.js';
 import { previewRare } from './rare.js';
 import { I } from './icons.js';
 import { STYLES } from './theme.js';
-import { confirmModal, hideMenu, lyricsEditor, motionCmd, motionMenu, promptModal, showMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
+import { colsMenu, confirmModal, hideMenu, lyricsEditor, motionCmd, motionMenu, promptModal, showMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
 import { openEq } from './eqdialog.js';
 import { exportSync, importSync, indexLrcFolder, relinkDialog, rgScanAll } from './features.js';
 import { addFolder, scan, watchFolders } from './library.js';
@@ -22,7 +22,7 @@ import { captureHotkey, gameNotify } from './game.js';
 import { t as tl } from './i18n.js';
 import { exportPlaylistM3u, importM3u } from './collection.js';
 import { connectLastfm, connectListenBrainz, disconnectLastfm, disconnectListenBrainz, flushScrobbles, forgetOnlineLyrics, pendingScrobbles } from './online.js';
-import { S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, settings, track, vis } from './state.js';
+import { DEFAULTS, S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, settings, track, vis } from './state.js';
 import { folderMenu } from './ui.js';
 import { $, $$, ROW, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast } from './util.js';
 import { go, goBack, render } from './views.js';
@@ -36,7 +36,11 @@ import { bindMiniSkins, miniMenu } from './miniskins.js';
 import { startTour } from './tips.js';
 import { setOrigin } from './morph.js';
 import { toggleScene } from './expstage.js';
-import { initKino, kinoFs, kinoOn, toggleKino } from './kinetic.js';
+import { bigOn, initKino, kinoFs, kinoOn, toggleKino } from './kinetic.js';
+import { openClipMaker } from './clip.js';
+import { flipCol } from './cols.js';
+import { MILK_IDS } from './milkglsl.js';
+import { initMilk, lockMilk, milkOffList, milkOn, milkStep, toggleMilk } from './milkshow.js';
 import { pickCity } from './weather.js';
 import { closeKaraoke, karaokeCmd, karaokeOn, karaokeOpen, prepareKaraoke, setKaraoke } from './karaoke.js';
 import { togglePalette } from './palette.js';
@@ -98,6 +102,7 @@ export function bindUi() {
     if (r && !e.target.closest('[data-act]')) playTracks(S.viewList, +r.dataset.i);
   });
   content.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.tl-head')) { e.preventDefault(); colsMenu(e.clientX, e.clientY); return; }
     const r = e.target.closest('.row');
     if (r) {
       const i = +r.dataset.i;
@@ -262,7 +267,8 @@ export function bindUi() {
   });
   $('#now-cover').addEventListener('wheel', (e) => { e.preventDefault(); e.deltaY > 0 ? next() : prev(); }, { passive: false });
 
-  initKino();
+  initKino(); initMilk();
+  $('#now-clip').onclick = () => openClipMaker();
 
   // Мини-плеер: клик по обложке — открыть обычное окно с экраном воспроизведения.
   $('#mini-cover').addEventListener('dblclick', () => { setMini(false); openNow(); });
@@ -391,6 +397,7 @@ export async function onContentClick(e) {
         });
         break;
       }
+      case 'milk': if (curTrack()) { openNow(); toggleMilk(true); } else toast('Сначала включи песню'); break;
       case 'hk-reset': settings.hotkeys = {}; afterSetting('hotkeys'); break;
       case 'game-test': gameNotify(curTrack() ? 'track' : 'volume', true); break;
       case 'm3u-import': importM3u(); break;
@@ -498,9 +505,22 @@ export async function onContentClick(e) {
   }
   const ms = t.closest('[data-md3seed]');
   if (ms) { settings.md3Seed = ms.dataset.md3seed; afterSetting('md3Seed'); return; }
+  const cb = t.closest('[data-cols]');
+  if (cb) { const r = cb.getBoundingClientRect(); colsMenu(r.left, r.bottom + 6); return; }
+  const co = t.closest('[data-col]');
+  if (co) { if (co.dataset.col) flipCol(co.dataset.col); else settings.trackCols = null; afterSetting('trackCols'); return; }
+  const il = t.closest('.inst-lamps [data-inst]');
+  if (il) { const k = il.dataset.inst, off = settings.instOff || []; settings.instOff = off.includes(k) ? off.filter((x) => x !== k) : [...off, k]; afterSetting('instOff'); return; }
+  const mk = t.closest('[data-milkid]');
+  if (mk) {
+    const k = mk.dataset.milkid, off = settings.milkOff || [], now = off.includes(k) ? off.filter((x) => x !== k) : [...off, k];
+    if (now.length >= MILK_IDS.length) toast('Хотя бы одна сцена нужна'); else { milkOffList(now); afterSetting('milkOff'); }
+    return;
+  }
   const ac = t.closest('[data-accent]');
   if (ac) { settings.customAccent = ac.dataset.accent; if (settings.accentMode === 'cover') settings.accentMode = 'custom'; afterSetting('customAccent'); return; }
   const tg = t.closest('[data-toggle]');
+  if (tg && tg.dataset.toggle === 'milkBack') { settings.backdrop = settings.backdrop === 'milk' ? DEFAULTS.backdrop : 'milk'; afterSetting('backdrop'); return; }
   if (tg) { const k = tg.dataset.toggle; settings[k] = !settings[k]; afterSetting(k); }
 }
 
@@ -516,6 +536,7 @@ export function onKey(e) {
     if (m) { m._close(); return; }
     if (karaokeOpen()) { closeKaraoke(); return; }
     if (kinoOn()) { toggleKino(false); return; }
+    if (milkOn()) { toggleMilk(false); return; }
     if (S.nowOpen) { closeNow(); return; }
     if (S.mini) return;
     if (typing) e.target.blur();
@@ -540,7 +561,11 @@ export function onKey(e) {
     case 'KeyQ': toggleQueue(); break;
     case 'KeyN': if (S.nowOpen) closeNow(); else if (curTrack()) openNow(); break;
     case 'KeyT': if (kinoOn()) toggleKino(false); else if (curTrack()) { if (!S.nowOpen) openNow(); toggleKino(true); } break;
-    case 'KeyF': if (kinoOn()) kinoFs(); break;
+    case 'KeyF': if (bigOn()) kinoFs(); break;
+    case 'KeyG': if (milkOn()) toggleMilk(false); else if (curTrack()) { if (!S.nowOpen) openNow(); toggleMilk(true); } break;
+    case 'KeyC': if (!e.ctrlKey && curTrack()) openClipMaker(); break;
+    case 'BracketLeft': case 'BracketRight': if (milkOn()) milkStep(e.code === 'BracketLeft' ? -1 : 1); break;
+    case 'KeyP': if (milkOn()) lockMilk(); break;
     case 'KeyK': setKaraoke(!karaokeOn(), true); break;
     case 'KeyV': if (curTrack()) openClip(curTrack()); break;
     case 'PageUp': case 'PageDown': if (walkList((e.code === 'PageUp' ? -1 : 1) * 8)) e.preventDefault(); break;
