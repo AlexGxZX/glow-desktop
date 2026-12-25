@@ -460,7 +460,7 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Данные и резервные копии</div><div class="set-card">
       ${row('Где хранятся данные', 'Настройки, папки, плейлисты, избранное, оценки, история и свои стили лежат в %APPDATA%\\Glow — обновление и переустановка их не трогают. При каждой смене версии Glow сам делает копию в папку backups.', '')}
-      ${row('Резервная копия', 'Всё одним файлом .glowbackup — для переноса на другой компьютер или на всякий случай', `<button class="btn" data-cmd="backup-save">${I.folder}Сохранить копию</button><button class="btn" data-cmd="backup-restore">${I.refresh}Восстановить</button>`)}
+      ${row('Резервная копия', 'Всё одним файлом .glowbackup — для переноса на другой компьютер или на всякий случай. Оценки, историю и плейлисты Glow и сам копирует раз в день, хранит последние семь дней', `<button class="btn" data-cmd="backup-save">${I.folder}Сохранить копию</button><button class="btn" data-cmd="backup-restore">${I.refresh}Восстановить</button><button class="btn" data-cmd="backup-restore" data-key="auto">Копии Glow</button>`)}
     </div></div>
 
     ${gameGroup()}

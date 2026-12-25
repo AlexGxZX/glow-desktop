@@ -132,6 +132,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(350));
                     crate::cast::shutdown();
+                    crate::store_close(&app);
                     app.exit(0);
                 });
             }

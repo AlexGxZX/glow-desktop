@@ -46,6 +46,7 @@ mod net;
 mod pad;
 mod proxy;
 mod shelf;
+mod store;
 mod sync;
 mod thumbs;
 mod tidy;
@@ -209,6 +210,7 @@ fn backup_on_version_change(app: &AppHandle) {
                     bdir.join(format!("{k}.json")),
                 );
             }
+            let _ = fs::copy(dir.join("meta.log"), bdir.join("meta.log"));
         }
         if let Ok(rd) = fs::read_dir(dir.join("backups")) {
             let mut all: Vec<PathBuf> = rd
@@ -226,48 +228,110 @@ fn backup_on_version_change(app: &AppHandle) {
 }
 
 /// Все сохранённые данные: ключ → JSON-текст. Если основной файл повреждён, берём .bak.
+/// Ключ `_journal` есть, когда правки данных можно писать журналом (store.rs): копия «до переноса» на месте.
 #[tauri::command]
-fn store_read_all(app: AppHandle) -> HashMap<String, String> {
-    let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backup_on_version_change(&app);
-    let mut out = HashMap::new();
-    for k in STORE_KEYS {
-        if let Ok(p) = store_path(&app, k) {
-            if let Some(v) =
+async fn store_read_all(app: AppHandle) -> Result<HashMap<String, String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        backup_on_version_change(&app);
+        let dir = data_dir(&app);
+        let mut out = HashMap::new();
+        if store::keep_before(&dir, STORE_KEYS) {
+            out.insert("_journal".to_string(), "1".to_string());
+        }
+        for k in STORE_KEYS {
+            let v = if *k == "meta" {
+                store::read(&dir)
+            } else {
+                let p = dir.join(format!("{k}.json"));
                 read_store_file(&p).or_else(|| read_store_file(&p.with_extension("json.bak")))
-            {
+            };
+            if let Some(v) = v {
                 out.insert(k.to_string(), v);
             }
         }
-    }
-    out
+        // Копия за день — следом, чтобы не задерживать запуск.
+        if let Some(m) = out.get("meta").cloned() {
+            std::thread::spawn(move || {
+                let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                if let Err(e) = store::keep_daily(&dir, &m, now_secs() / 86400) {
+                    eprintln!("meta: копия за день: {e}");
+                }
+            });
+        }
+        out
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Работа с файлами данных в фоне: окно не ждёт диск, записи идут по одной.
+async fn store_job<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(&Path) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        f(&data_dir(&app))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Записать данные атомарно: во временный файл, прошлую версию — в .bak, потом подмена.
 #[tauri::command]
-fn store_write(app: AppHandle, key: String, content: String) -> Result<(), String> {
-    let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+async fn store_write(app: AppHandle, key: String, content: String) -> Result<(), String> {
     let path = store_path(&app, &key)?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, content.as_bytes()).map_err(|e| e.to_string())?;
-    if path.exists() {
-        let _ = fs::copy(&path, path.with_extension("json.bak"));
+    store_job(app, move |dir| {
+        if key == "meta" {
+            return store::write_whole(dir, &content).map_err(|e| e.to_string());
+        }
+        if path.exists() {
+            let _ = fs::copy(&path, path.with_extension("json.bak"));
+        }
+        store::write_atomic(&path, content.as_bytes()).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Дописать правку данных в журнал (2.2.1).
+#[tauri::command]
+async fn store_patch(app: AppHandle, patch: String) -> Result<(), String> {
+    store_job(app, move |dir| store::append(dir, &patch).map_err(|e| e.to_string())).await
+}
+
+/// Что на самом деле лежит на диске: для сверки с интерфейсом.
+#[tauri::command]
+async fn store_digest(app: AppHandle) -> Result<Option<HashMap<String, [f64; 2]>>, String> {
+    store_job(app, |dir| Ok(store::digest(dir))).await
+}
+
+/// Перед выходом: журнал — в снимок, чтобы и прежние версии Glow видели всё.
+pub(crate) fn store_close(app: &AppHandle) {
+    let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if let Err(e) = store::compact(&data_dir(app)) {
+        eprintln!("meta: {e}");
     }
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn store_delete(app: AppHandle, key: String) -> Result<(), String> {
-    let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+async fn store_delete(app: AppHandle, key: String) -> Result<(), String> {
     let path = store_path(&app, &key)?;
-    let _ = fs::remove_file(&path);
-    let _ = fs::remove_file(path.with_extension("json.bak"));
-    Ok(())
+    store_job(app, move |dir| {
+        if key == "meta" {
+            store::delete(dir);
+        }
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(path.with_extension("json.bak"));
+        Ok(())
+    })
+    .await
 }
 
 /// Ручная резервная копия: все данные одним файлом .glowbackup.
 #[tauri::command]
 async fn backup_save(app: AppHandle) -> Result<bool, String> {
+    store_job(app.clone(), |dir| store::compact(dir).map_err(|e| e.to_string())).await?;
     let mut map = serde_json::Map::new();
     for k in STORE_KEYS {
         if let Some(v) = store_path(&app, k).ok().and_then(|p| read_store_file(&p)) {
@@ -296,10 +360,14 @@ async fn backup_save(app: AppHandle) -> Result<bool, String> {
 
 /// Восстановить из .glowbackup. Возвращает false, если пользователь отменил.
 #[tauri::command]
-async fn backup_restore(app: AppHandle) -> Result<bool, String> {
-    let picked = app
-        .dialog()
-        .file()
+async fn backup_restore(app: AppHandle, auto: Option<bool>) -> Result<bool, String> {
+    let mut dialog = app.dialog().file();
+    // «Копии Glow» (2.2.1): сразу папка с копиями, которые Glow делает сам.
+    let copies = data_dir(&app).join("copies");
+    if auto == Some(true) && copies.is_dir() {
+        dialog = dialog.set_directory(copies);
+    }
+    let picked = dialog
         .add_filter(
             desktop::l("Резервная копия Glow", "Glow backup"),
             &["glowbackup", "json"],
@@ -318,6 +386,11 @@ async fn backup_restore(app: AppHandle) -> Result<bool, String> {
         if let Some(v) = data.get(*k).and_then(|v| v.as_str()) {
             if serde_json::from_str::<serde_json::Value>(v).is_ok() {
                 let p = store_path(&app, k)?;
+                if *k == "meta" {
+                    let v = v.to_string();
+                    store_job(app.clone(), move |dir| store::write_whole(dir, &v).map_err(|e| e.to_string())).await?;
+                    continue;
+                }
                 if p.exists() {
                     let _ = fs::copy(&p, p.with_extension("json.bak"));
                 }
@@ -1585,6 +1658,7 @@ fn win_close(window: WebviewWindow) {
         // 1.26.1: закрыть только окно мало — скрытое окно всплывашки (1.24) держало Glow
         // в трее. Окно уже всё сохранило — выходим целиком.
         cast::shutdown();
+        store_close(window.app_handle());
         window.app_handle().exit(0);
     }
 }
@@ -1783,6 +1857,7 @@ pub fn run() {
                     std::thread::spawn(move || {
                         std::thread::sleep(std::time::Duration::from_millis(350));
                         cast::shutdown();
+                        store_close(&app);
                         app.exit(0);
                     });
                 }
@@ -1822,6 +1897,8 @@ pub fn run() {
             save_cover_bytes,
             store_read_all,
             store_write,
+            store_patch,
+            store_digest,
             store_delete,
             backup_save,
             backup_restore,

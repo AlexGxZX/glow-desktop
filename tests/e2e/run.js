@@ -493,12 +493,55 @@ await scenario('дубликаты', async (pg) => {
   await pg.screenshot({ path: path.join(shots, 'dupes.png') });
 });
 
+await scenario('данные пишутся правками и переживают перезапуск (2.2.1)', async (pg) => {
+  const file = () => pg.evaluate(() => JSON.parse(JSON.parse(sessionStorage.getItem('mockFiles') || '{}').meta || '{}'));
+  await mod(pg, 'player', '(m, p) => { m.setRating(p[0], 4); m.toggleFav(p[1]); }', await pg.evaluate(async () => (await import('./js/state.js')).S.tracks.slice(0, 2).map((t) => t.path)));
+  await sleep(900);
+  const calls = await pg.evaluate(() => window.__glowCalls.filter((c) => /^store_(patch|write|digest)$/.test(c)));
+  check(calls.includes('store_patch') && calls.includes('store_digest'), `вызовы: ${calls}`);
+  let m = await file();
+  check(Object.values(m.ratings).join() === '4' && m.favorites.length === 1, `в файле: ${JSON.stringify([m.ratings, m.favorites])}`);
+  check(await pg.evaluate(() => localStorage.getItem('glow.meta') === null), 'данные остались во внутреннем хранилище');
+  await pg.reload();
+  await pg.waitForSelector('.row:visible');
+  check(await pg.evaluate(async () => { const { meta, favs, saver } = await import('./js/state.js'); return Object.values(meta.ratings).join() === '4' && favs.size === 1 && saver.journal; }), 'после перезапуска данных нет');
+  // Правка не записалась: дальше целиком, оценка не теряется.
+  await pg.evaluate(() => sessionStorage.setItem('patchFails', '1'));
+  await mod(pg, 'player', '(m, p) => m.setRating(p, 2)', Object.keys(m.ratings)[0]);
+  await sleep(900);
+  m = await file();
+  check(Object.values(m.ratings).join() === '2' && m.favorites.length === 1, 'запасной путь не сработал');
+});
+
+await scenario('данные больше предела внутреннего хранилища читаются целиком (2.2.1)', async (pg) => {
+  const n = await pg.evaluate(async () => { const { meta, FRESH } = await import('./js/state.js'); return [Object.keys(meta.ratings).length, FRESH]; });
+  check(n[0] === 60000 && !n[1], `оценок прочитано: ${n}`);
+}, { init: `(() => { const g = Storage.prototype.getItem; const r = {}; for (let i = 0; i < 60000; i++) r['D:\\\\Музыка\\\\Очень длинная папка с исполнителем\\\\Альбом с длинным названием\\\\' + 'длинное имя файла '.repeat(3) + i] = 5;
+  const big = JSON.stringify({ meta: JSON.stringify({ ratings: r }) }); Storage.prototype.getItem = function (k) { return this === sessionStorage && k === 'mockFiles' ? big : g.call(this, k); };
+  const s = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k !== 'mockFiles') s.call(this, k, v); }; })();` });
+
+await scenario('сортировки по числам дают прежний порядок (2.2.1)', async (pg) => {
+  const bad = await pg.evaluate(async () => {
+    const { S, SORTS, meta, sortTracks } = await import('./js/state.js'), { coll } = await import('./js/util.js');
+    S.tracks.forEach((t, i) => { if (i % 3) meta.ratings[t.path] = i % 5; if (i % 4) meta.plays[t.path] = i % 7; });
+    const c = coll.compare, old = {
+      title: (x, y) => c(x.title, y.title), artist: (x, y) => c(x.artist, y.artist) || c(x.album, y.album) || (x.track_no - y.track_no),
+      album: (x, y) => c(x.album, y.album) || (x.disc_no - y.disc_no) || (x.track_no - y.track_no), added: (x, y) => (y.added || 0) - (x.added || 0), duration: (x, y) => (y.duration || 0) - (x.duration || 0),
+      plays: (x, y) => (meta.plays[y.path] || 0) - (meta.plays[x.path] || 0), rating: (x, y) => (meta.ratings[y.path] || 0) - (meta.ratings[x.path] || 0) || c(x.title, y.title),
+    };
+    const ext = { ...S.tracks[0], path: 'ym:1', title: 'Ёжик чужой', artist: 'ямы', album: '' }, out = [];
+    for (const list of [S.tracks, [...S.tracks.slice(5, 90), ext]]) for (const k in old) if (sortTracks(list, k).map((t) => t.path).join('|') !== list.slice().sort(old[k]).map((t) => t.path).join('|')) out.push(k);
+    return [out, Object.keys(SORTS).length, sortTracks(S.tracks, 'bpm').length, sortTracks(S.tracks, 'key').length, S.tracks.length];
+  });
+  check(!bad[0].length && bad[2] === bad[4] && bad[3] === bad[4], `другой порядок: ${JSON.stringify(bad)}`);
+}, { init: "sessionStorage.setItem('bigLib', '3000');" });
+
 await scenario('итоги года', async (pg) => {
   check((await pg.textContent('#sidebar')).includes('Итоги года'), 'нет пункта в меню');
   await pg.click('#sidebar [data-view="wrapped"]');
   await sleep(400);
   const txt = await pg.textContent('#content');
-  const dbg = await pg.evaluate(() => { const m = JSON.parse(localStorage.getItem('glow.meta') || '{}'); return `history=${(m.history || []).length} files=${(sessionStorage.getItem('mockFiles') || '').length}`; });
+  const dbg = await pg.evaluate(() => { const m = JSON.parse(JSON.parse(sessionStorage.getItem('mockFiles') || '{}').meta || '{}'); return `history=${(m.history || []).length} files=${(sessionStorage.getItem('mockFiles') || '').length}`; });
   check(txt.includes('Итоги 2026') && txt.includes('Night Drive'), 'итоги не посчитались: ' + dbg);
   check(await pg.$('[data-go="wrapped"][data-key="2025"]'), 'нет переключателя годов');
   await pg.screenshot({ path: path.join(shots, 'wrapped.png'), fullPage: false });

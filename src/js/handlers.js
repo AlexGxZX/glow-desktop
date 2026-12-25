@@ -23,7 +23,7 @@ import { captureHotkey, gameNotify } from './game.js';
 import { t as tl } from './i18n.js';
 import { exportPlaylistM3u, importM3u } from './collection.js';
 import { connectLastfm, connectListenBrainz, disconnectLastfm, disconnectListenBrainz, flushScrobbles, forgetOnlineLyrics, pendingScrobbles } from './online.js';
-import { DEFAULTS, S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, settings, track, vis } from './state.js';
+import { DEFAULTS, S, curTrack, editor, engine, flushNow, meta, saveMeta, saveSettings, saver, settings, track, vis } from './state.js';
 import { folderMenu } from './ui.js';
 import { $, $$, ROW, UNKNOWN_ARTIST, clamp, esc, fmt, invoke, toast } from './util.js';
 import { go, goBack, leaveInside, render, showPlaying } from './views.js';
@@ -492,7 +492,7 @@ export async function onContentClick(e) {
       case 'backup-restore':
         if (!(await confirmModal('Восстановить из копии?', 'Текущие настройки, плейлисты, избранное и свои стили заменятся данными из файла. Прежние останутся в .bak-файлах.', 'Выбрать файл'))) break;
         try {
-          if (await invoke('backup_restore')) { toast('Восстановлено, перезапускаю…'); setTimeout(() => location.reload(), 600); }
+          if (await invoke('backup_restore', { auto: key === 'auto' })) { window.__glowStop = true; saver.stop = true; toast('Восстановлено, перезапускаю…'); setTimeout(() => location.reload(), 600); }
         } catch (e2) { toast(`Не удалось восстановить: ${e2}`); }
         break;
       case 'tips-tour': startTour(); break;

@@ -4,7 +4,7 @@ import { I } from './icons.js';
 import { openModal } from './dialogs.js';
 import { row } from './settings.js';
 import { saveSidebar } from './sidebar.js';
-import { S, favs, meta, saveMeta, settings } from './state.js';
+import { S, favs, meta, placeOf, saveMeta, settings, sortByNums } from './state.js';
 import { $, coll, esc, norm, shuffleArr, tracksWord } from './util.js';
 import { bpmOf, keyOf } from './bpmkey.js';
 import { ASK_AXES, camelot, genreFamily, keyCompat, losslessTrack, normKey } from './pure.js';
@@ -82,17 +82,16 @@ export function evalSmart(sl) {
   const rules = sl.rules || [];
   let list = S.tracks.filter((t) => !rules.length || (sl.match === 'any' ? rules.some((r) => ruleMatch(t, r)) : rules.every((r) => ruleMatch(t, r))));
   const by = {
-    random: null,
-    added: (a, b) => (b.added || 0) - (a.added || 0),
-    plays: (a, b) => (meta.plays[b.path] || 0) - (meta.plays[a.path] || 0),
-    rating: (a, b) => (meta.ratings[b.path] || 0) - (meta.ratings[a.path] || 0),
-    last: (a, b) => (meta.last[a.path] || 0) - (meta.last[b.path] || 0),
-    title: (a, b) => coll.compare(a.title, b.title),
-    artist: (a, b) => coll.compare(a.artist, b.artist) || coll.compare(a.album, b.album),
-    year: (a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0),
-    bpm: (a, b) => (bpmOf(a) || 1e4) - (bpmOf(b) || 1e4),
+    added: () => [(t) => -(t.added || 0)],
+    plays: () => [(t) => -(meta.plays[t.path] || 0)],
+    rating: () => [(t) => -(meta.ratings[t.path] || 0)],
+    last: () => [(t) => meta.last[t.path] || 0],
+    title: () => [placeOf('title', list)],
+    artist: () => [placeOf('artist', list), placeOf('album', list)],
+    year: () => [(t) => -(parseInt(t.year, 10) || 0)],
+    bpm: () => [(t) => bpmOf(t) || 1e4],
   }[sl.sort || 'random'];
-  list = by ? list.sort(by) : shuffleArr(list);
+  list = by ? sortByNums(list, by()) : shuffleArr(list);
   return sl.limit > 0 ? list.slice(0, sl.limit) : list;
 }
 

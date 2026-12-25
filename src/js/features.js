@@ -23,8 +23,18 @@ export function referencedPaths() {
 }
 
 /** Запоминаем, что за трек лежал по каждому нужному пути, — чтобы найти его, если файл переедет. */
-export function rememberKnown(save = true) {
+export function rememberKnown(save = true, only = null) {
   if (!S.tracks.length) return;
+  if (only) {
+    // Поменялись отдельные треки: остальных не касаемся.
+    const k = meta.known || (meta.known = {});
+    for (const p of only) {
+      const t = S.byPath.get(p), used = favs.has(p) || p in meta.ratings || p in meta.plays || p in (meta.lrcFiles || {}) || p in (meta.lyrics || {}) || meta.playlists.some((x) => x.tracks.includes(p));
+      if (!used) delete k[p];
+      else if (t && (!k[p] || k[p].title !== t.title)) k[p] = { title: t.title, artist: t.artist, duration: Math.round(t.duration || 0) };
+    }
+    return;
+  }
   const refs = referencedPaths();
   const known = meta.known || {};
   let changed = false;
@@ -236,7 +246,7 @@ export async function measureTrack(t) {
     if (db === null) return;
     meta.rgCalc[t.path] = db;
     t.rg_track = `${db} dB`;
-    saveMeta();
+    saveMeta([t.path]);
     // Текущему треку громкость не меняем на ходу: иначе через пару секунд звук резко проседает.
     // Измеренное значение сработает со следующего запуска трека.
   } catch (e) { console.warn('loudness', t.path, e); }

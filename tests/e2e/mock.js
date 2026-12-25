@@ -52,7 +52,20 @@
         window.__glowCalls.push(cmd);
         if (cmd === 'load_library' && sessionStorage.getItem('empty')) return [];
         if (cmd === 'load_library' || cmd === 'scan_library') return tracks;
-        if (cmd === 'store_read_all') return JSON.parse(sessionStorage.getItem('mockFiles') || '{}');
+        if (cmd === 'store_read_all') return { _journal: '1', ...JSON.parse(sessionStorage.getItem('mockFiles') || '{}') };
+        // 2.2.1: данные пишутся правками; здесь то же, что делает store.rs.
+        if (cmd === 'store_patch') {
+          if (sessionStorage.getItem('patchFails')) throw new Error('диск полон');
+          const f = JSON.parse(sessionStorage.getItem('mockFiles') || '{}'), o = JSON.parse(f.meta || '{}'), p = JSON.parse(args.patch);
+          for (const k of p.drop || []) delete o[k];
+          Object.assign(o, p.all);
+          for (const k in p.del) for (const x of p.del[k]) delete (o[k] = o[k] || {})[x];
+          for (const k in p.set) o[k] = Object.assign(o[k] || {}, p.set[k]);
+          for (const k in p.cut) o[k] = o[k].filter((x) => !p.cut[k].includes(x));
+          for (const k in p.push) { o[k] = [...(o[k] || []), ...p.push[k]]; if (p.keep && k in p.keep) o[k] = o[k].slice(Math.max(0, o[k].length - p.keep[k])); }
+          f.meta = JSON.stringify(o); sessionStorage.setItem('mockFiles', JSON.stringify(f)); return null;
+        }
+        if (cmd === 'store_digest') { const { digest } = await import('./js/store.js'); return digest(JSON.parse(JSON.parse(sessionStorage.getItem('mockFiles') || '{}').meta || '{}')); }
         if (cmd === 'store_write') { const f = JSON.parse(sessionStorage.getItem('mockFiles') || '{}'); f[args.key] = args.content; sessionStorage.setItem('mockFiles', JSON.stringify(f)); return null; }
         if (cmd === 'store_delete') { const f = JSON.parse(sessionStorage.getItem('mockFiles') || '{}'); delete f[args.key]; sessionStorage.setItem('mockFiles', JSON.stringify(f)); return null; }
         if (cmd === 'pick_cover' || cmd === 'pick_image') return 'C:\\covers\\c4.jpg';

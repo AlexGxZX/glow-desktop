@@ -2,6 +2,7 @@
 
 import { t as tl } from './i18n.js';
 import { STYLES } from './theme.js';
+import { MetaSaver } from './store.js';
 import { CoreEngine } from './core.js';
 import { migrateEq } from './peq.js';
 import { Visuals } from './visuals.js';
@@ -14,7 +15,7 @@ import { watchFolders } from './library.js';
 import { saveResume } from './player.js';
 import { sel } from './settings.js';
 import { folderCovers, folderName } from './ui.js';
-import { $, UNKNOWN_ARTIST, baseName, coll, fileSrc, norm } from './util.js';
+import { $, TAURI, UNKNOWN_ARTIST, baseName, coll, fileSrc, norm } from './util.js';
 
 // ================= Хранилище =================
 
@@ -24,7 +25,7 @@ export const LS = {
 };
 
 /** Новая установка (1.40): Glow ещё ничего не сохранял. Считается один раз при запуске, до первой записи. */
-export const FRESH = !window.__glowReadFailed && !Object.keys(localStorage).some((k) => k.startsWith('glow.'));
+export const FRESH = !window.__glowReadFailed && !window.__glowMeta && !Object.keys(localStorage).some((k) => k.startsWith('glow.'));
 
 export const DEFAULTS = {
   folders: [], excluded: [], scanOnStart: true,
@@ -95,11 +96,30 @@ migrateEq(settings);
 // 1.39.1: вид полосы перемотки выбирают; раньше был только выключатель волны.
 if (!settings.seekLook) settings.seekLook = settings.waveSeek === false ? 'line' : 'wave';
 
+/** В приложении данные приходят от загрузчика (boot.js), в браузере — из localStorage. */
+function readMeta() {
+  if (!TAURI) return LS.get('meta', {});
+  let m = null;
+  try { m = JSON.parse(window.__glowMeta || 'null'); } catch (e) { console.warn('meta', e); }
+  window.__glowMeta = m ? '1' : '';
+  return m || {};
+}
 export const meta = Object.assign(
   { favorites: [], ratings: {}, plays: {}, last: {}, history: [], playlists: [], lyrics: {}, lrcFiles: {}, listenSec: 0, folderCovers: {}, known: {}, rgCalc: {}, smartLists: [], capsules: [], tried: {} },
-  LS.get('meta', {}),
+  readMeta(),
 );
 export const favs = new Set(meta.favorites);
+/** Запись данных по правкам (2.2.1). Не прочитали файл — не пишем поверх него: там могут быть целые данные. */
+export const saver = TAURI && new MetaSaver(meta, window.__glowSend, { journal: !!window.__glowJournal, saved: !!window.__glowMetaSaved, warn: (...a) => console.warn('meta:', ...a) });
+if (saver && window.__glowReadFailed) saver.stop = true;
+let touched = new Set();
+function writeMeta() {
+  const only = touched && [...touched];
+  touched = new Set();
+  meta.favorites = [...favs];
+  rememberKnown(false, only);
+  if (saver) saver.save(only); else LS.set('meta', meta);
+}
 // 1.29: лайки Яндекс Музыки — отдельно от «Избранного» Glow (не уходят на телефон).
 export const ymLiked = new Set();
 export const isFav = (p) => favs.has(p) || ymLiked.has(p);
@@ -117,9 +137,8 @@ export function setEditor(e) { editor = e; }
 export function flushNow() {
   clearTimeout(saveSetT); clearTimeout(saveMetaT);
   LS.set('settings', { ...settings, style: settings.style === '__edit' && editor ? editor.prevStyle : settings.style });
-  meta.favorites = [...favs];
-  rememberKnown(false);
-  LS.set('meta', meta);
+  touched = null; // всё, что могло измениться без saveMeta
+  writeMeta();
   saveResume();
 }
 
@@ -129,9 +148,11 @@ export function vis() {
   if (st && st.user && st.player) return st.player;
   return { backdrop: settings.backdrop, motion: settings.coverMotion, particles: settings.particles };
 }
-export function saveMeta() {
+/** paths — изменились только эти треки (оценка, счётчик): вся медиатека при записи не просматривается. */
+export function saveMeta(paths = null) {
+  if (!paths) touched = null; else if (touched) for (const p of paths) touched.add(p);
   clearTimeout(saveMetaT);
-  saveMetaT = setTimeout(() => { meta.favorites = [...favs]; rememberKnown(false); LS.set('meta', meta); }, 400);
+  saveMetaT = setTimeout(writeMeta, 400);
 }
 
 // ================= Состояние =================
@@ -211,6 +232,7 @@ export function setLibrary(tracks) {
     if (!folders.has(t.folder)) folders.set(t.folder, []);
     folders.get(t.folder).push(t);
   }
+  for (const f of ['title', 'artist', 'album']) delete places[f];
   const byTrackNo = (x, y) => (x.disc_no || 0) - (y.disc_no || 0) || (x.track_no || 0) - (y.track_no || 0) || coll.compare(x.title, y.title);
   for (const a of albums.values()) a.tracks.sort(byTrackNo);
   S.albums = [...albums.values()].sort((x, y) => coll.compare(x.name, y.name));
@@ -220,6 +242,29 @@ export function setLibrary(tracks) {
   S.artistByName = artists;
   S.genres = [...genres.entries()].map(([name, list]) => ({ name, tracks: list })).sort((x, y) => coll.compare(x.name, y.name));
   S.folders = [...folders.entries()].map(([path, list]) => ({ path, tracks: list.sort(byTrackNo) })).sort((x, y) => coll.compare(folderName(x.path), folderName(y.path)) || coll.compare(x.path, y.path));
+}
+
+/**
+ * Место строки по алфавиту (2.2.1). Сравнивать строки по правилам языка дорого, поэтому место каждой считается
+ * один раз на медиатеку, а сортировки сравнивают числа. Незнакомая строка (Яндекс, файл не из медиатеки) — считаем заново.
+ */
+const places = {};
+export function placeOf(field, list) {
+  let m = places[field];
+  if (!m || list.some((t) => !m.has(t[field]))) {
+    const all = new Set(list.map((t) => t[field]));
+    for (const t of S.tracks) all.add(t[field]);
+    m = places[field] = new Map();
+    let n = 0, prev;
+    for (const s of [...all].sort(coll.compare)) { if (m.size && coll.compare(prev, s)) n++; m.set(s, n); prev = s; }
+  }
+  return (t) => m.get(t[field]);
+}
+/** Сортировка по числам: каждое считается один раз на трек, а не на каждое сравнение. keys — по порядку важности. */
+export function sortByNums(list, keys) {
+  const ks = keys.map((f) => Float64Array.from(list, f)), [a, b, c] = ks;
+  const cmp = ks.length === 1 ? (x, y) => a[x] - a[y] : ks.length === 2 ? (x, y) => a[x] - a[y] || b[x] - b[y] : (x, y) => a[x] - a[y] || b[x] - b[y] || c[x] - c[y];
+  return list.map((_, i) => i).sort(cmp).map((i) => list[i]);
 }
 
 export const SORTS = {
@@ -242,19 +287,16 @@ export function sortGroups(list, key) {
 }
 const camKey = (t) => { const c = camelot(keyOf(t)); return c ? parseInt(c, 10) * 2 + (c.endsWith('B') ? 1 : 0) : 1e3; };
 export function sortTracks(list, key) {
-  const a = list.slice();
-  const by = {
-    title: (x, y) => coll.compare(x.title, y.title),
-    artist: (x, y) => coll.compare(x.artist, y.artist) || coll.compare(x.album, y.album) || (x.track_no - y.track_no),
-    album: (x, y) => coll.compare(x.album, y.album) || (x.disc_no - y.disc_no) || (x.track_no - y.track_no),
-    added: (x, y) => (y.added || 0) - (x.added || 0),
-    duration: (x, y) => (y.duration || 0) - (x.duration || 0),
-    plays: (x, y) => (meta.plays[y.path] || 0) - (meta.plays[x.path] || 0),
-    rating: (x, y) => (meta.ratings[y.path] || 0) - (meta.ratings[x.path] || 0) || coll.compare(x.title, y.title),
+  const at = (f) => placeOf(f, list), bpm = (t) => bpmOf(t) || 1e4;
+  return sortByNums(list, {
+    artist: () => [at('artist'), at('album'), (t) => t.track_no || 0],
+    album: () => [at('album'), (t) => t.disc_no || 0, (t) => t.track_no || 0],
+    added: () => [(t) => -(t.added || 0)],
+    duration: () => [(t) => -(t.duration || 0)],
+    plays: () => [(t) => -(meta.plays[t.path] || 0)],
+    rating: () => [(t) => -(meta.ratings[t.path] || 0), at('title')],
     // 1.34: без темпа — в конце; тональность — по кругу Camelot (соседние сводятся).
-    bpm: (x, y) => (bpmOf(x) || 1e4) - (bpmOf(y) || 1e4) || coll.compare(x.title, y.title),
-    key: (x, y) => camKey(x) - camKey(y) || (bpmOf(x) || 1e4) - (bpmOf(y) || 1e4),
-  }[key] || ((x, y) => coll.compare(x.title, y.title));
-  return a.sort(by);
+    bpm: () => [bpm, at('title')],
+    key: () => [camKey, bpm],
+  }[key]?.() || [at('title')]);
 }
-

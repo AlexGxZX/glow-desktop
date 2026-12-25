@@ -252,14 +252,14 @@ export function countPlay(t) {
   meta.last[t.path] = now;
   meta.history.push({ p: t.path, t: now });
   if (meta.history.length > 5000) meta.history.splice(0, meta.history.length - 5000);
-  saveMeta();
+  saveMeta([t.path]);
 }
 
 export function toggleFav(path) {
   if (!path) return;
   if (isYmPath(path)) { ymToggleLike(path); updateButtons(); S.vl && S.vl.refresh(); return; }
   if (favs.has(path)) favs.delete(path); else favs.add(path);
-  saveMeta();
+  saveMeta([path]);
   updateButtons();
   S.vl && S.vl.refresh();
 }
@@ -268,7 +268,7 @@ export function setRating(path, n) {
   if (!path) return;
   if ((meta.ratings[path] || 0) === n) delete meta.ratings[path];
   else meta.ratings[path] = n;
-  saveMeta();
+  saveMeta([path]);
   S.vl && S.vl.refresh();
   updateStars();
 }
