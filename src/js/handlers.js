@@ -401,6 +401,8 @@ export async function onContentClick(e) {
 
   const ycmd = t.closest('[data-ycmd]');
   if (ycmd) { yandexCmd(ycmd.dataset.ycmd); return; }
+  const mp = t.closest('[data-magplay]');
+  if (mp) { const x = S.byPath.get(mp.dataset.magplay), l = S.viewList.includes(x) ? S.viewList : [x]; if (x) playTracks(l, l.indexOf(x)); return; }
   const go_ = t.closest('[data-go]');
   const cmdEl = t.closest('[data-cmd]');
   if (cmdEl) {
@@ -410,6 +412,7 @@ export async function onContentClick(e) {
       case 'play-all': playTracks(S.viewList, 0); break;
       case 'shuffle-all': if (S.viewList.length) playTracks(S.viewList, Math.floor(Math.random() * S.viewList.length), { shuffle: true }); break;
       case 'vinyl': { const a = S.albumByKey.get(key); if (a) startVinyl(a); break; }
+      case 'mag': settings.magView = !settings.magView; saveSettings(); render(0); break;
       case 'capsules': capsulesDialog(); break;
       case 'search-all': S.searchAll = key; render($('#content').scrollTop); break;
       case 'play-album': { const a = S.albumByKey.get(key); if (a) playTracks(a.tracks, 0); break; }

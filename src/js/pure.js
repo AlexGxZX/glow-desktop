@@ -909,6 +909,10 @@ export function findMarks(words, title) {
 
 /** Другие слова, по которым ищут действие или раздел (на экране не показываются). */
 export const FIND_WORDS = {
+  'do-work': 'режим работа учёба фокус work focus study',
+  'do-game': 'режим игра game gaming',
+  'do-party': 'режим вечеринка тусовка танцы party dance',
+  'do-sleep': 'режим сон ночь спать sleep night',
   play: 'стоп play pause stop',
   next: 'дальше вперёд next skip',
   prev: 'назад back previous',
@@ -1378,4 +1382,210 @@ export function metaNear(a, b, bkA, bkB) {
   if (ya && yb && Math.abs(ya - yb) < 9) list.push([0.12 * (1 - Math.abs(ya - yb) / 9), 'Те же годы']);
   list.sort((x, y) => y[0] - x[0]);
   return { s: Math.min(1, list.reduce((x, y) => x + y[0], 0)), why: list.length ? list[0][1] : '' };
+}
+
+// ================= Карта музыки (2.2) =================
+
+/** Число 0…1 из строки: одно и то же для той же песни. */
+export const hash01 = (s, salt = 7) => { let h = salt >>> 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
+
+/**
+ * Черновик карты по тегам: семейства жанров — туманности, в них исполнители — скопления, песни одного альбома рядом.
+ * Возвращает [[x, y]…] в том же порядке; единица — примерно расстояние между соседними звёздами.
+ */
+export function skyInit(tracks) {
+  const fams = new Map();
+  tracks.forEach((t, i) => {
+    const f = genreFamily(t.genre) || 'other', a = String(t.artist || '').toLowerCase();
+    if (!fams.has(f)) fams.set(f, new Map());
+    const m = fams.get(f);
+    if (!m.has(a)) m.set(a, []);
+    m.get(a).push(i);
+  });
+  const out = new Array(tracks.length), GA = 2.39996323;
+  const size = (m) => [...m.values()].reduce((n, l) => n + l.length, 0);
+  // Круги разной площади по спирали: крупные ближе к середине и друг друга почти не задевают.
+  const pack = (list, area, put, turn, gap) => { let c = 0; list.forEach((x, i) => { const n = area(x), r = i ? Math.sqrt(c + n * 0.7) * gap : 0, w = turn + i * GA; put(x, Math.cos(w) * r, Math.sin(w) * r, i); c += n; }); };
+  pack([...fams].sort((a, b) => size(b[1]) - size(a[1])), (x) => size(x[1]) + 6, ([f, m], fx, fy) => {
+    pack([...m].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1)), (x) => x[1].length + 1, ([a, l], ax, ay) => {
+      l.sort((x, y) => { const p = tracks[x], q = tracks[y], k = String(p.album || '').localeCompare(String(q.album || '')); return k || (p.track_no || 0) - (q.track_no || 0); });
+      const w = hash01(a) * 6.28;
+      l.forEach((i, k) => { const p = tracks[i].path || String(i), r = Math.sqrt(k + 0.4) * 0.62 * (0.9 + hash01(p) * 0.25), g = w + k * GA + hash01(p, 91) * 0.3; out[i] = [fx + ax + Math.cos(g) * r, fy + ay + Math.sin(g) * r]; });
+    }, hash01(f) * 6.28, 0.68);
+  }, 0.4, 0.82);
+  return out;
+}
+
+/** Цепочка «от песни к ближайшей ещё не взятой»: номера, начиная с from. pts — [[x, y]…]. */
+export function skyWalk(pts, from, n) {
+  const used = new Uint8Array(pts.length), out = [from];
+  used[from] = 1;
+  while (out.length < Math.min(n, pts.length)) {
+    const [x, y] = pts[out[out.length - 1]];
+    let best = -1, d = Infinity;
+    for (let i = 0; i < pts.length; i++) if (!used[i]) { const k = (pts[i][0] - x) ** 2 + (pts[i][1] - y) ** 2; if (k < d) { d = k; best = i; } }
+    if (best < 0) break;
+    used[best] = 1; out.push(best);
+  }
+  return out;
+}
+
+/** Песни вдоль нарисованной линии: line — [[x, y]…], r — как далеко от неё ещё «на пути». Номера в порядке пути. */
+export function skyAlong(pts, line, r) {
+  const hit = [];
+  let len = 0;
+  const seg = line.slice(1).map((b, i) => { const a = line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), s = { a, b, l, at: len }; len += l; return s; }).filter((s) => s.l > 0);
+  for (let i = 0; i < pts.length; i++) {
+    let best = Infinity, at = 0;
+    for (const { a, b, l, at: from } of seg) {
+      const k = Math.max(0, Math.min(1, ((pts[i][0] - a[0]) * (b[0] - a[0]) + (pts[i][1] - a[1]) * (b[1] - a[1])) / (l * l)));
+      const d = Math.hypot(pts[i][0] - a[0] - (b[0] - a[0]) * k, pts[i][1] - a[1] - (b[1] - a[1]) * k);
+      if (d < best) { best = d; at = from + l * k; }
+    }
+    if (best <= r) hit.push([at, i]);
+  }
+  return hit.sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+}
+
+// ================= Журналы и дневник (2.2) =================
+
+/** Строка для цитаты: та, что повторяется в песне чаще других, — обычно припев. '' — цитировать нечего. */
+export function quoteOf(text) {
+  const n = new Map();
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    if (/^\s*\[[a-z]+:/i.test(raw)) continue;
+    const s = raw.replace(/\[[^\]]*\]|<[^>]*>/g, '').trim(), k = s.toLowerCase();
+    if (s.length < 14 || s.length > 90 || !/\p{L}/u.test(s) || /^\(.*\)$|https?:|©/.test(s)) continue;
+    const o = n.get(k) || { s, n: 0 };
+    o.n++; n.set(k, o);
+  }
+  let best = null, bs = 0;
+  // При равном числе повторов — строка средней длины: короткие обрывки цитатой не смотрятся.
+  for (const o of n.values()) { const w = o.n + 1 - Math.abs(o.s.length - 38) / 60; if (w > bs) { bs = w; best = o; } }
+  return best ? best.s : '';
+}
+
+/** День по-местному: «2026-12-25». */
+export const dayId = (d) => { const x = d instanceof Date ? d : new Date(d * 1000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+
+/**
+ * История → дни: { день: { n, s, top: [[путь, раз]…] } }. Прежние записи (old) не теряются: история хранит только
+ * последние тысячи прослушиваний, а дневник — всё. dur(path) — длина песни в секундах.
+ */
+export function diaryFold(history, old = {}, dur = () => 0) {
+  const days = new Map();
+  for (const h of history) {
+    const k = dayId(h.t);
+    if (!days.has(k)) days.set(k, new Map());
+    const m = days.get(k);
+    m.set(h.p, (m.get(h.p) || 0) + 1);
+  }
+  const out = { ...old };
+  for (const [k, m] of days) {
+    let n = 0, s = 0;
+    for (const [p, c] of m) { n += c; s += (dur(p) || 0) * c; }
+    // От старого дня в истории мог остаться только хвост: запись, сделанная раньше, полнее.
+    if (old[k] && old[k].n > n) continue;
+    out[k] = { ...(old[k] || {}), n, s: Math.round(s), top: [...m].sort((a, b) => b[1] - a[1]).slice(0, 8) };
+  }
+  return out;
+}
+
+/** Итог дней: сколько, чего больше, самый музыкальный день. list — [[день, запись]…], artist(path) — имя. */
+export function diarySum(list, artist = () => '') {
+  const songs = new Map(), arts = new Map();
+  let n = 0, s = 0, best = null;
+  for (const [k, d] of list) {
+    if (!d.n) continue;
+    n += d.n; s += d.s || 0;
+    if (!best || d.n > best[1]) best = [k, d.n];
+    for (const [p, c] of d.top || []) { songs.set(p, (songs.get(p) || 0) + c); const a = artist(p); if (a) arts.set(a, (arts.get(a) || 0) + c); }
+  }
+  const top = (m) => [...m].sort((a, b) => b[1] - a[1]);
+  return { n, s, days: list.filter((x) => x[1].n).length, best, songs: top(songs), artists: top(arts) };
+}
+
+// ================= Поиск словами (2.2) =================
+
+/** Что слышит нейросеть: ось → [как спросить, как назвать в ответе]. */
+const ASK_MOOD = [
+  ['sad', /груст\p{L}*|печальн\p{L}*|тоскли\p{L}*|меланхол\p{L}*|для слез|поплакать|sad|melanchol\p{L}*|heartbreak/u, 'грустное'],
+  ['angry', /зл(?:ое|ая|ой|ые|ую|ого|ых)|агрессив\p{L}*|ярост\p{L}*|жестк\p{L}*|жесть|angry|aggressive/u, 'злое'],
+  ['joy', /весел\p{L}*|радост\p{L}*|счастлив\p{L}*|позитив\p{L}*|happy|cheerful|fun(?!\p{L})/u, 'весёлое'],
+  ['tender', /нежн\p{L}*|романти\p{L}*|про любовь|о любви|ласков\p{L}*|tender|romantic|love songs?/u, 'нежное'],
+  ['dark', /мрачн\p{L}*|темн(?:ое|ая|ые|ую|ого|ых)|зловещ\p{L}*|dark|gloomy/u, 'мрачное'],
+  ['calm', /спокойн\p{L}*|тих(?:ое|ая|ие|ую|ого|их)|расслаб\p{L}*|чил\p{L}*|для сна|уснуть|засыпа\p{L}*|на ночь|calm|quiet|chill|relax\p{L}*|for sleep/u, 'спокойное'],
+  ['energy', /энерги\p{L}*|бодр\p{L}*|заводн\p{L}*|драйв\p{L}*|для (?:тренировки|спорта|бега|зала)|в зал|на пробежку|energetic|workout|gym|running/u, 'энергичное'],
+  ['dance', /танцев\p{L}*|потанцевать|для (?:вечеринки|тусовки|танцев)|на (?:вечеринку|тусовку)|dance|party/u, 'танцевальное'],
+  ['scream', /с криком|крич\p{L}*|скрим\p{L}*|гроул\p{L}*|scream\p{L}*/u, 'с криком'],
+  ['inst', /без слов|без вокала|без голоса|инструментал\p{L}*|instrumental|no (?:vocals|words)/u, 'без слов'],
+  ['female', /(?:с )?женск\p{L}*(?: (?:голос|вокал)\p{L}*)?|поет девушка|female(?: vocals?)?/u, 'женский голос'],
+  ['male', /(?:с )?мужск\p{L}*(?: (?:голос|вокал)\p{L}*)?|male(?: vocals?)?/u, 'мужской голос'],
+  ['guitar', /(?:с |под )?гитар\p{L}*|guitars?/u, 'гитары'],
+  ['piano', /(?:с |под |на )?(?:пианино|фортепиано|роял\p{L}*)|piano/u, 'фортепиано'],
+  ['orchestra', /(?:с )?оркестр\p{L}*|симфоническ\p{L}*|orchestr\p{L}*/u, 'оркестр'],
+  ['acoustic', /акусти\p{L}*|acoustic/u, 'акустика'],
+  ['epic', /эпич\p{L}*|пафосн\p{L}*|epic/u, 'эпичное'],
+  ['dreamy', /мечтательн\p{L}*|воздушн\p{L}*|атмосферн\p{L}*|dreamy|atmospheric/u, 'мечтательное'],
+];
+export const ASK_AXES = Object.fromEntries(ASK_MOOD.map(([k, , n]) => [k, n]));
+const ASK_GENRE = [['rock', /рок(?!\p{L})|rock/u, 'рок', 'rock'], ['metal', /метал(?:л|а)?(?!\p{L})|metal/u, 'метал', 'metal'], ['hiphop', /рэп\p{L}*|хип ?-?хоп\p{L}*|\brap\b|hip ?-?hop/u, 'рэп', 'hip hop'], ['pop', /поп(?!\p{L})|попс\p{L}*|\bpop\b/u, 'поп', 'pop'], ['electronic', /электрон\p{L}*|техно|хаус|транс(?!\p{L})|electronic|techno|house|trance/u, 'электроника', 'electronic'], ['jazz', /джаз\p{L}*|блюз\p{L}*|jazz|blues/u, 'джаз', 'jazz'], ['classical', /классик\p{L}*|классическ\p{L}*|classical/u, 'классика', 'classical'], ['punk', /панк\p{L}*|punk/u, 'панк', 'punk'], ['synthwave', /синтвейв\p{L}*|ретровейв\p{L}*|synthwave|retrowave/u, 'синтвейв', 'synthwave'], ['folk', /фолк\p{L}*|\bfolk\b/u, 'фолк', 'folk'], ['ost', /саундтрек\p{L}*|из (?:фильма|кино|игры|игр)|soundtrack/u, 'саундтреки', 'soundtrack'], ['ambient', /эмбиент\p{L}*|ambient/u, 'эмбиент', 'ambient']];
+const ASK_STOP = /^(?:мне|хочу|включи|поставь|найди|покажи|дай|подбери|что|чтото|чтонибудь|какойнибудь|какуюнибудь|то|нибудь|какое|какие|какую|музык\p{L}*|песн\p{L}*|песен|трек\p{L}*|и|а|но|с|со|в|во|на|под|для|из|от|до|про|о|об|у|я|который|которые|которую|которых|очень|самые|самое|все|всю|мои|мою|моя|мое|было|были|не|без|или|чтобы|годов|года|год|the|a|an|some|me|play|find|show|music|songs?|tracks?|with|for|and|of|to|that|my|i|something|from|in|is)$/u;
+
+/**
+ * Фраза → условия. ctx: { genres: [названия], artists: [имена] } из медиатеки. Возвращает null, если фраза похожа на обычный
+ * поиск по названию, иначе { rules, by (ось, по которой располагать), like (исполнитель для «похоже на»), limit, says: [слова] }.
+ * rules — те же, что у умных подборок; оси нейросети — поля «m_…» в процентах.
+ */
+export function askParse(text, ctx = {}) {
+  let s = ` ${String(text || '').toLowerCase().replace(/ё/g, 'е').replace(/[«»"“”!?.,;:()]/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  const total = s.trim().split(' ').length, rules = [], says = [];
+  let by = '', like = '', limit = 0, sort = '';
+  const add = (field, op, value, say) => { rules.push({ field, op, value: String(value) }); if (say) says.push(say); };
+  /** Вырезать кусок фразы; перед ним «не» или «без» — смысл обратный. */
+  const take = (re, f) => { const m = new RegExp(`(?<= )((?:не|без|кроме|not|no|without) (?:очень |слишком |too )?)?(?:${re.source})(?= )`, 'u').exec(s); if (!m) return false; f(m, !!m[1]); s = `${s.slice(0, m.index)}${s.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ') || ' '; if (s[0] !== ' ') s = ` ${s}`; return true; };
+  const num = (x) => parseFloat(String(x).replace(',', '.'));
+
+  // «Похоже на Кино», «как у Muse».
+  const names = [...(ctx.artists || [])].map((a) => [String(a).toLowerCase().replace(/ё/g, 'е'), a]).filter((x) => x[0].length > 1).sort((a, b) => b[0].length - a[0].length);
+  const lk = /(?<= )(?:похож\p{L}* на|вроде|типа|в стиле|как у|like|similar to) (.+?)(?= $| без | и | но )/u.exec(s);
+  if (lk) { const n = names.find((x) => lk[1] === x[0]) || names.find((x) => lk[1].length > 3 && x[0].startsWith(lk[1].slice(0, -1))); if (n) { like = n[1]; says.push(`похоже на ${n[1]}`); s = s.replace(lk[0].trim(), ' ').replace(/\s+/g, ' '); } }
+
+  // Годы.
+  take(/(?:с |от )?(\d{4}) ?(?:-|–|по|до|to) ?(\d{4})(?: г\p{L}*)?/u, (m) => { add('year', 'gt', +m[2] - 1); add('year', 'lt', +m[3] + 1, `${m[2]}–${m[3]}`); });
+  take(/(?:до|раньше|старше|before) (\d{4})(?: г\p{L}*)?/u, (m) => { add('year', 'lt', m[2], `до ${m[2]} года`); add('year', 'gt', 0); });
+  take(/(?:после|позже|новее|since|after) (\d{4})(?: г\p{L}*)?/u, (m) => add('year', 'gt', m[2], `после ${m[2]} года`));
+  take(/(?:из )?(\d{4}|\d0) ?-? ?(?:х|е|ые|ых|s)(?: годов)?/u, (m) => { let y = +m[2]; if (y < 100) y += y < 30 ? 2000 : 1900; add('year', 'gt', y - 1); add('year', 'lt', y + 10, `${y}-е`); });
+  take(/нулевы\p{L}*/u, () => { add('year', 'gt', 1999); add('year', 'lt', 2010, '2000-е'); });
+  take(/((?:19|20)\d\d)(?: год\p{L}*| г)?/u, (m) => add('year', 'eq', m[2], `${m[2]} год`));
+  // Темп и длина — раньше прочих чисел.
+  take(/(?:около )?(\d{2,3}) ?(?:bpm|бпм|уд\p{L}*(?: в минуту)?)/u, (m) => { add('bpm', 'gt', +m[2] - 6); add('bpm', 'lt', +m[2] + 6, `${m[2]} BPM`); });
+  take(/(?:короче|меньше|до|не длиннее|under|shorter than) (\d+(?:[.,]\d+)?) ?(?:мин\p{L}*|min\p{L}*)/u, (m) => add('duration', 'lt', num(m[2]), `до ${m[2]} мин`));
+  take(/(?:длиннее|больше|дольше|от|over|longer than) (\d+(?:[.,]\d+)?) ?(?:мин\p{L}*|min\p{L}*)/u, (m) => add('duration', 'gt', num(m[2]), `от ${m[2]} мин`));
+  take(/коротк\p{L}*|short/u, (m, no) => add('duration', no ? 'gt' : 'lt', 3, 'короткие'));
+  take(/длинн\p{L}*|long(?!\p{L})/u, (m, no) => add('duration', no ? 'lt' : 'gt', 6, 'длинные'));
+  take(/медленн\p{L}*|slow/u, (m, no) => add('bpm', no ? 'gt' : 'lt', 95, 'медленные'));
+  take(/быстр\p{L}*|fast/u, (m, no) => add('bpm', no ? 'lt' : 'gt', 125, 'быстрые'));
+  // Что ты с этим делал.
+  take(/(?:ни разу не слуша\p{L}*|не слушал\p{L}* ни разу|еще не слушал\p{L}*|never (?:played|heard))/u, () => add('plays', 'lt', 1, 'ни разу не слушал'));
+  take(/давно не (?:слуша|включа|звуча|игра)\p{L}*|забыт\p{L}*|not (?:played|heard) (?:in a while|for long)|forgotten/u, () => { add('last', 'gt', 90); add('plays', 'gt', 0, 'давно не слушал'); });
+  take(/часто слуша\p{L}*|заслушан\p{L}*|most played/u, () => { add('plays', 'gt', 4, 'часто слушаю'); sort = 'plays'; });
+  take(/(?:недавно добавл\p{L}*|свеж\p{L}*|recently added|новинки)/u, () => { add('added', 'lt', 30, 'недавно добавленное'); sort = 'added'; });
+  take(/люби(?:м\p{L}*)|избранн\p{L}*|favou?rites?/u, (m, no) => add('favorite', no ? 'no' : 'yes', '', no ? 'не из избранного' : 'из избранного'));
+  take(/лучш\p{L}*|с высокой оценкой|top rated|best/u, () => { add('rating', 'gt', 3, 'с высокой оценкой'); sort = 'rating'; });
+  take(/без потерь|flac|флак|lossless|в хорошем качестве/u, () => add('lossless', 'yes', '', 'без потерь'));
+  take(/стар(?:ое|ая|ые|ую|ого|ых)|old/u, () => { add('year', 'lt', 1996); add('year', 'gt', 0, 'старое'); });
+  // Настроение и звучание. «Без рэпа», «не грустное» — наоборот.
+  for (const [k, re, say] of ASK_MOOD) take(re, (m, no) => { add(`m_${k}`, no ? 'lt' : 'gt', no ? 52 : 56, no ? `не ${say}` : say); if (!no && !by) by = k; });
+  for (const [, re, say, tag] of ASK_GENRE) take(re, (m, no) => add('fam', no ? 'not' : 'eq', genreFamily(tag), no ? `кроме: ${say}` : say));
+  for (const g of [...(ctx.genres || [])].sort((a, b) => b.length - a.length)) { const n = String(g).toLowerCase().replace(/ё/g, 'е'); if (n.length > 2 && s.includes(` ${n} `)) take(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u'), (m, no) => add('genre', no ? 'not' : 'eq', g, no ? `кроме: ${g}` : g)); }
+
+  take(/(\d{1,3}) (?:песен|песни|песню|треков|трека|songs|tracks)/u, (m) => { limit = Math.min(500, +m[2]); says.push(`не больше ${limit}`); });
+
+  const rest = s.trim().split(' ').filter((w) => w && !ASK_STOP.test(w.replace(/-/g, '')));
+  if (!rules.length && !like && !limit) return null;
+  // Лишние слова — часть названия или имени: ищем и по ним. Но если непонятого больше половины, это обычный поиск.
+  if (rest.length > Math.max(1, total / 3)) return null;
+  for (const w of rest) add('any', 'has', w, `«${w}»`);
+  return { rules, by, like, limit, sort, says };
 }

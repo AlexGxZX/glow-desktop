@@ -24,6 +24,7 @@ export const BUILTIN_NAV = {
   tracks: ['tracks', null, 'Треки', 'music'],
   albums: ['albums', null, 'Альбомы', 'album'],
   wall: ['wall', null, 'Стена обложек', 'wall'],
+  sky: ['sky', null, 'Карта музыки', 'sky'],
   home3d: ['home3d', null, '3D-дом', 'scene'],
   artists: ['artists', null, 'Исполнители', 'artist'],
   genres: ['genres', null, 'Жанры', 'genre'],
@@ -32,6 +33,7 @@ export const BUILTIN_NAV = {
   yandex: ['yandex', null, 'Яндекс Музыка', 'ymwave'],
   favorites: ['favorites', null, 'Избранное', 'heart'],
   history: ['history', null, 'История', 'history'],
+  diary: ['diary', null, 'Дневник', 'diary'],
   stats: ['stats', null, 'Статистика', 'stats'],
   wrapped: ['wrapped', null, 'Итоги года', 'star'],
   sync: ['sync', null, 'Синхронизация', 'phone'],
@@ -53,8 +55,8 @@ export function defaultSidebar(mode = 'full') {
   return {
     mode,
     groups: [
-      g('lib', 'Медиатека', ['tracks', 'albums', 'wall', 'home3d', 'artists', 'genres', 'folders', 'video', 'yandex', 'sync', 'connect']),
-      g('mine', 'Моё', ['favorites', 'history', 'stats', 'wrapped', 'lab', 'flow', 'catalog', 'know']),
+      g('lib', 'Медиатека', ['tracks', 'albums', 'wall', 'sky', 'home3d', 'artists', 'genres', 'folders', 'video', 'yandex', 'sync', 'connect']),
+      g('mine', 'Моё', ['favorites', 'history', 'diary', 'stats', 'wrapped', 'lab', 'flow', 'catalog', 'know']),
       g('smart', 'Подборки', ['discover', 'smart:recent', 'smart:most', 'smart:rated', 'smart:forgotten']),
       { id: 'playlists', title: 'Плейлисты', type: 'playlists', items: [] },
     ],
@@ -94,8 +96,8 @@ export function normalizeSidebar(sb) {
     if (seen.has(id)) continue;
     const target = (['wrapped', 'lab', 'flow', 'catalog', 'know'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
     // 1.36: «Стена обложек» встаёт сразу после «Альбомов», где бы они ни были.
-    const al = id === 'wall' && sb.groups.find((g) => g.items.some((it) => it.id === 'albums'));
-    if (al) { al.items.splice(al.items.findIndex((it) => it.id === 'albums') + 1, 0, sb.more ? { id, hidden: true } : { id }); continue; }
+    const by = { wall: 'albums', sky: 'wall', diary: 'history' }[id], al = by && sb.groups.find((g) => g.items.some((it) => it.id === by));
+    if (al) { al.items.splice(al.items.findIndex((it) => it.id === by) + 1, 0, sb.more ? { id, hidden: true } : { id }); continue; }
     // В коротком меню новые разделы ложатся под «Ещё».
     if (target) target.items.push(sb.more && !MAIN_NAV.includes(id) ? { id, hidden: true } : { id });
   }

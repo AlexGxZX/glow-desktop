@@ -20,6 +20,11 @@
       duration: 12, cover: `C:\\covers\\c${a}.jpg`, added: 1700000000 + n * 1000, mtime: 0, size: 3e7, format: 'FLAC',
       sample_rate: 44100, bit_depth: 16, channels: 2, bitrate: 1024, rg_track: '-6.2 dB', rg_album: '', folder: `C:\\Music\\${albums[a]}`, has_lyrics: k === 1 });
   }
+  // 2.2: большая медиатека для карты музыки и замеров.
+  for (let i = 0; i < +(sessionStorage.getItem('bigLib') || 0); i++) {
+    const a = Math.floor((i * 7919 % 997) / 997 * 90), g = ['Synthwave','Indie Rock','Phonk','Lo-fi','Поп','Ambient','Jazz','Metal','Techno','Хип-хоп','Классика','Folk'][a % 12];
+    tracks.push({ ...tracks[i % 54], path: `D:\\Big\\${a}\\${i}.flac`, title: `${['Тень','Свет','Река','Echo','Night','Огонь','Drift','Город'][i % 8]} ${i}`, artist: `Группа ${a}`, album: `Альбом ${a}-${i % 3}`, genre: g, year: String(1975 + a % 50), folder: `D:\\Big\\${a}` });
+  }
   tracks[1].rg_track = '';
   if (sessionStorage.getItem('moved')) tracks[35].path = 'C:\\Moved\\Prism\\9.wav';
   if (sessionStorage.getItem('dupes')) tracks.push({ ...tracks[0], path: 'C:\\Music\\Copies\\Свет.mp3', format: 'MP3', bit_depth: 0, bitrate: 320, size: 9e6 });
@@ -128,6 +133,8 @@
         if (cmd === 'ear_get') return Array(22).fill(0).map((_, i) => ([215, 40, 60, 40, 190, 30, 215, 170][i] ?? 120));
         if (cmd === 'ear_line') return { step: 5, n: 8, v: [].concat(...Array(40).fill([215, 40, 60, 40, 190, 30, 215, 170])) };
         if (cmd === 'ear_text') return args.lines.map((s) => (/груст|sad/i.test(s) ? [5, 200, 10, 5, 20] : [10, 20, 200, 20, 20]));
+        if (cmd === 'taste_map') return sessionStorage.getItem('tasteMap') ? args.init.map(([x, y]) => [x * 9 + Math.sin(y * 7) * 2, y * 9 + Math.cos(x * 6) * 2]) : null;
+        if (cmd === 'taste_near' || cmd === 'taste_todo') return cmd === 'taste_todo' ? [] : null;
         if (cmd === 'asr_models') return ['lite', 'fast', 'best'].map((id, i) => ({ id, mb: [78, 190, 547][i], have: (window.__asr ||= []).includes(id) }));
         if (cmd === 'asr_download') { window.__asr.push(args.id); return null; }
         if (cmd === 'asr_delete') { window.__asr = window.__asr.filter((x) => x !== args.id); return null; }

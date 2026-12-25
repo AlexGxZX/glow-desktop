@@ -7,7 +7,8 @@ import { saveSidebar } from './sidebar.js';
 import { S, favs, meta, saveMeta, settings } from './state.js';
 import { $, coll, esc, norm, shuffleArr, tracksWord } from './util.js';
 import { bpmOf, keyOf } from './bpmkey.js';
-import { camelot, keyCompat, losslessTrack, normKey } from './pure.js';
+import { ASK_AXES, camelot, genreFamily, keyCompat, losslessTrack, normKey } from './pure.js';
+import { earAt } from './ear.js';
 import { go } from './views.js';
 
 // ================= Умные подборки по правилам =================
@@ -22,6 +23,8 @@ export const SMART_FIELDS = {
   any: ['Название, исполнитель или альбом', 'text'], lossless: ['Без потерь', 'bool'],
   // 1.34: темп и тональность (тональность: «Am» или «8A»; «сочетается с» — соседние по кругу Camelot).
   bpm: ['Темп, BPM', 'num'], key: ['Тональность', 'key'],
+  // 2.2: направление (рок, рэп…) и то, что слышит нейросеть «Слуха», в процентах.
+  fam: ['Направление', 'text'], ...Object.fromEntries(Object.entries(ASK_AXES).map(([k, n]) => [`m_${k}`, [`Слух: ${n}, %`, 'num']])),
 };
 export const SMART_OPS = {
   text: { has: 'содержит', eq: 'равно', not: 'не содержит', starts: 'начинается с' },
@@ -30,6 +33,14 @@ export const SMART_OPS = {
   key: { eq: 'равна', mix: 'сочетается с', minor: 'минор', major: 'мажор' },
 };
 export const SMART_SORT = { random: 'Случайно', bpm: 'По темпу', added: 'Недавно добавленные', plays: 'По прослушиваниям', rating: 'По оценке', last: 'Давно не слушал', title: 'По названию', artist: 'По исполнителю', year: 'По году' };
+
+/** Пока песню не слушала нейросеть, судим по темпу и тональности: грубо, но не пусто. */
+const GUESS = {
+  sad: (t) => (keyOf(t).endsWith('m') ? 0.58 : 0.4) + (bpmOf(t) && bpmOf(t) < 100 ? 0.08 : -0.06), calm: (t) => (bpmOf(t) ? 0.95 - bpmOf(t) / 240 : 0.5), energy: (t) => (bpmOf(t) ? bpmOf(t) / 220 : 0.5),
+  dance: (t) => (bpmOf(t) > 112 && bpmOf(t) < 134 ? 0.62 : 0.42), joy: (t) => (keyOf(t) && !keyOf(t).endsWith('m') ? 0.58 : 0.4),
+};
+/** Насколько песня «грустная», «танцевальная»… 0…1; null — неизвестно. */
+export function moodLevel(t, k) { const v = earAt(t.path, k); return v !== null && v !== undefined ? v : GUESS[k] ? GUESS[k](t) : null; }
 
 export function smartValue(t, f) {
   const now = Date.now() / 1000;
@@ -45,7 +56,8 @@ export function smartValue(t, f) {
     case 'lossless': return losslessTrack(t);
     case 'bpm': return bpmOf(t);
     case 'key': return keyOf(t);
-    default: return t[f] || '';
+    case 'fam': return genreFamily(t.genre) || '';
+    default: if (f.startsWith('m_')) { const v = moodLevel(t, f.slice(2)); return v === null ? NaN : v * 100; } return t[f] || '';
   }
 }
 
@@ -59,7 +71,7 @@ export function ruleMatch(t, r) {
     if (!want) return true;
     return !!v && (r.op === 'mix' ? keyCompat(v, want) >= 0.85 : camelot(v) === camelot(want));
   }
-  if (type === 'num' && r.field === 'bpm' && !v) return false;
+  if (type === 'num' && ((r.field === 'bpm' && !v) || Number.isNaN(v))) return false;
   if (type === 'num') { const x = parseFloat(r.value); if (Number.isNaN(x)) return true; return r.op === 'gt' ? v > x : r.op === 'lt' ? v < x : Math.round(v) === Math.round(x); }
   const a = norm(v), b = norm(r.value).trim();
   if (!b) return true;

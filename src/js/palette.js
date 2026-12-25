@@ -18,6 +18,7 @@ import { addToQueue, cycleRepeat, next, openNow, playTracks, prev, setSleep, tog
 import { FIND_WORDS, findMarks, findScore, swapLayout } from './pure.js';
 import { afterSetting, renderSettings, useStyle } from './settings.js';
 import { isSimple, placeName, setSettingsMode, showSetting } from './setpages.js';
+import { DOING, doingToggle } from './modes.js';
 import { BUILTIN_NAV, toggleNav } from './sidebar.js';
 import { LS, S, curTrack, engine, isFav, meta, saveSettings, settings } from './state.js';
 import { MODES, setGlowMode } from './start.js';
@@ -70,6 +71,7 @@ function actions() {
     ['update', 'refresh', 'Проверить обновления', () => checkUpdates(true)],
     ['fine', 'settings', isSimple() ? 'Показать все настройки' : 'Простые настройки', () => { setSettingsMode(isSimple() ? 'fine' : 'simple'); go('settings'); }],
     ...Object.entries(MODES).map(([k, m]) => [`m-${k}`, 'smart', `${tl('Режим Glow')}: ${tl(m[0])}`, () => setGlowMode(k)]),
+    ...Object.entries(DOING).map(([k, d]) => [`do-${k}`, d.icon, `${tl('Режим')}: ${tl(d.name)}`, () => doingToggle(k)]),
     ['pic', 'palette', 'Стиль из картинки', () => openPicture()],
     ['tour', 'info', 'Тур по Glow', startTour],
     ['w3d', 'scene', 'Войти в 3D-дом', () => openWorld()],

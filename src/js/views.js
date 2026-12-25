@@ -1,14 +1,15 @@
 // Glow для ПК — views.js (часть интерфейса, вынесена из main.js).
 
+import { askRead, byLyrics, renderAsk } from './ask.js';
 import { I } from './icons.js';
-import { closeNow } from './player.js';
+import { playTracks, closeNow } from './player.js';
 import { afterView, beforeView } from './morph.js';
 import { renderWall } from './wall.js';
 import { renderSettings, row } from './settings.js';
 import { evalSmart, ruleText } from './smart.js';
 import { findScore, swapLayout } from './pure.js';
 import { S, SORTS, curTrack, favs, meta, settings, sortGroups, sortOf, sortTracks, stub, track } from './state.js';
-import { albumCard, artistCard, emptyHtml, folderArt, folderCard, folderDur, folderName, listMeta, mountGrid, mountList, revealTrack, viewHead } from './ui.js';
+import { coverHtml, albumCard, artistCard, emptyHtml, folderArt, folderCard, folderDur, folderName, listMeta, mountGrid, mountList, revealTrack, viewHead } from './ui.js';
 import { $, $$, LOCALE, UNKNOWN_ARTIST, esc, fmtLong, norm, plural, tracksWord } from './util.js';
 import { renderDupes, renderWrapped } from './collection.js';
 import { renderSync } from './sync.js';
@@ -27,11 +28,14 @@ import { forgetFilter } from './filter.js';
 import { closePeek } from './peek.js';
 import { drawPickbar } from './pickbar.js';
 import { renderSimilar } from './similar.js';
+import { renderSky } from './starmap.js';
+import { renderDiary } from './diary.js';
+import { albumMag, artistMag, magBtn, magOn } from './mags.js';
 
 // ================= Навигация =================
 
 export const VIEW_TITLES = {
-  tracks: 'Треки', similar: 'Похожие песни', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
+  tracks: 'Треки', similar: 'Похожие песни', sky: 'Карта музыки', diary: 'Дневник', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
   favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка', discover: 'Открытия', connect: 'Подключения', catalog: 'Каталог', wall: 'Стена обложек',
 };
 export const SMART = {
@@ -117,8 +121,8 @@ export function render(scroll = 0) {
   const inp = document.activeElement, caret = inp && inp.classList.contains('flt-in') ? inp.selectionStart : -1;
   const v = S.view;
   const libEmpty = !S.tracks.length;
-  c.classList.toggle('wall-on', v.name === 'wall' && !libEmpty);
-  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow', 'video', 'yandex', 'connect', 'catalog', 'home3d', 'know'].includes(v.name)) {
+  c.classList.toggle('wall-on', (v.name === 'wall' || v.name === 'sky') && !libEmpty);
+  if (libEmpty && !['settings', 'playlist', 'stats', 'sync', 'lab', 'flow', 'video', 'yandex', 'connect', 'catalog', 'home3d', 'know', 'diary'].includes(v.name)) {
     c.innerHTML = S.scanning
       ? emptyHtml('refresh', 'Сканирую музыку…', 'Это первое сканирование, дальше будет быстрее.')
       : emptyHtml('folder', 'Добавь папку с музыкой', 'Glow найдёт треки, обложки и теги во всех вложенных папках.',
@@ -146,6 +150,8 @@ export const VIEWS = {
   wall(c) { renderWall(c); },
   home3d(c) { renderHome3d(c); },
   know(c, id) { renderKnow(c, id); },
+  sky(c) { renderSky(c); },
+  diary(c, day) { renderDiary(c, day); },
   similar(c, path) { renderSimilar(c, path); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);
@@ -166,8 +172,10 @@ export const VIEWS = {
   album(c, key) {
     const a = S.albumByKey.get(key);
     if (!a) return VIEWS.albums(c);
+    const vinyl = `<button class="btn" data-cmd="vinyl" data-key="${esc(key)}" title="Альбом целиком, без перемоток и пропусков, со сменой сторон">${I.album}Как пластинку</button>${magBtn()}`;
+    if (magOn()) { albumMag(c, a, vinyl); return; }
     const metaText = `<a class="pb-artist" data-go="artist" data-key="${esc(a.artist)}">${esc(a.artist)}</a>${a.year ? ' · ' + esc(a.year) : ''} · ${listMeta(a.tracks)}`;
-    c.innerHTML = viewHead({ title: a.name, metaText, cover: a.cover, extra: `<button class="btn" data-cmd="vinyl" data-key="${esc(key)}" title="Альбом целиком, без перемоток и пропусков, со сменой сторон">${I.album}Как пластинку</button>` }) + '<div id="tl"></div>';
+    c.innerHTML = viewHead({ title: a.name, metaText, cover: a.cover, extra: vinyl }) + '<div id="tl"></div>';
     mountList($('#tl'), a.tracks, { numbers: 'track' });
   },
 
@@ -182,7 +190,8 @@ export const VIEWS = {
     if (!r) return VIEWS.artists(c);
     const albums = [...r.albums].map((k) => S.albumByKey.get(k)).filter(Boolean).sort((x, y) => (y.year || '').localeCompare(x.year || ''));
     const list = r.tracks.length ? r.tracks : albums.flatMap((a) => a.tracks);
-    c.innerHTML = viewHead({ title: r.name, metaText: `${plural(albums.length, 'альбом', 'альбома', 'альбомов')} · ${listMeta(list)}`, cover: r.cover, round: true })
+    if (magOn()) { artistMag(c, r, albums, list, magBtn()); return; }
+    c.innerHTML = viewHead({ title: r.name, metaText: `${plural(albums.length, 'альбом', 'альбома', 'альбомов')} · ${listMeta(list)}`, cover: r.cover, round: true, extra: magBtn() })
       + (albums.length ? `<div class="section-title heading">Альбомы</div><div class="grid">${albums.map(albumCard).join('')}</div>` : '')
       + '<div class="section-title heading">Треки</div><div id="tl"></div>';
     mountList($('#tl'), list);
@@ -327,6 +336,9 @@ export const VIEWS = {
   },
 
   search(c, q) {
+    // 2.2: «грустное из 90-х без рэпа» — это описание, а не название.
+    const ask = S.askOff === q ? null : askRead(q);
+    if (ask) { renderAsk(c, q, ask); return; }
     const find = (text) => {
       const words = norm(text).split(/\s+/).filter(Boolean), match = (s) => words.every((w) => s.includes(w));
       // Сначала то, что совпало в названии, потом по исполнителю и альбому.
@@ -345,7 +357,16 @@ export const VIEWS = {
       + (artists.length ? `<div class="section-title heading">Исполнители</div><div class="grid">${artists.map(artistCard).join('')}</div>` : '')
       + (albums.length ? `<div class="section-title heading">Альбомы</div><div class="grid">${albums.map(albumCard).join('')}</div>` : '');
     if (tracks.length) mountList($('#tl'), tracks, more ? { limit: TOP } : {});
-    else if (none(r)) c.insertAdjacentHTML('beforeend', emptyHtml('search', 'Ничего не нашлось', 'Попробуй другое слово.'));
+    else if (none(r)) c.insertAdjacentHTML('beforeend', emptyHtml('search', 'Ничего не нашлось', 'Попробуй другое слово или опиши музыку: «грустное из 90-х без рэпа», «для тренировки до 4 минут».'));
+    // Слова из самой песни ищем следом: на большой медиатеке это не мгновенно.
+    byLyrics(q).then((hit) => {
+      if (S.view.name !== 'search' || S.view.param !== q) return;
+      const has = new Set(tracks), list = hit.filter((x) => !has.has(x[0])).slice(0, 12);
+      if (!list.length) return;
+      const e = c.querySelector('.empty'); if (e) e.remove();
+      c.insertAdjacentHTML('beforeend', `<div class="section-title heading">Поётся в песне</div><div class="ask-lines">${list.map(([t, line]) => `<button data-askp="${esc(t.path)}">${coverHtml(t.cover)}<span><b data-noi18n>${esc(t.title)}</b><small data-noi18n>${esc(t.artist)}</small></span><q data-noi18n>${esc(line)}</q></button>`).join('')}</div>`);
+      c.querySelectorAll('[data-askp]').forEach((b) => { b.onclick = () => { const l = list.map((x) => x[0]); playTracks(l, l.findIndex((t) => t.path === b.dataset.askp)); }; });
+    });
   },
 
   settings(c) { renderSettings(c); },

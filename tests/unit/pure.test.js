@@ -121,3 +121,47 @@ test('«Открытия»: давно не слушанные и новые, н
   assert.equal(picks.find((p) => p.path === '/b').why, 'forgot');
   assert.deepEqual(discoverPicks(tracks, { plays, last }, { seed: 7, n: 30, now }), picks); // тот же день — та же подборка
 });
+
+// ---------- 2.2 ----------
+import { askParse, diaryFold, diarySum, metaNear, quoteOf, skyAlong, skyInit, skyWalk } from '../../src/js/pure.js';
+const R = (q, ctx) => { const a = askParse(q, ctx); return a && a.rules.map((r) => `${r.field} ${r.op} ${r.value}`.trim()); };
+test('поиск словами: настроение, годы, длина, отрицания', () => {
+  assert.deepEqual(R('грустное из 90-х без рэпа'), ['year gt 1989', 'year lt 2000', 'm_sad gt 56', 'fam not hiphop']);
+  assert.deepEqual(R('что-нибудь для тренировки до 4 минут'), ['duration lt 4', 'm_energy gt 56']);
+  assert.deepEqual(R('весёлый рок после 2010'), ['year gt 2010', 'm_joy gt 56', 'fam eq rock']);
+  assert.deepEqual(R('спокойная музыка без слов'), ['m_calm gt 56', 'm_inst gt 56']);
+  assert.deepEqual(R('не грустное'), ['m_sad lt 52']);
+  assert.deepEqual(R('давно не слушал'), ['last gt 90', 'plays gt 0']);
+  assert.deepEqual(R('sad songs from the 80s with female vocals'), ['year gt 1979', 'year lt 1990', 'm_sad gt 56', 'm_female gt 56']);
+  assert.equal(askParse('20 быстрых песен').limit, 20);
+  assert.equal(askParse('похоже на Кино', { artists: ['Кино', 'Киноман'] }).like, 'Кино');
+});
+test('поиск словами не мешает искать по названию', () => {
+  for (const q of ['неон', 'Последний трамвай', 'Звезда по имени Солнце', 'Night Drive', 'группа крови на рукаве', 'love will tear us apart']) assert.equal(askParse(q), null, q);
+});
+test('дневник: дни складываются и не теряются, когда история короче', () => {
+  const t = (d, h) => Math.floor(new Date(2026, 4, d, h).getTime() / 1000);
+  const a = diaryFold([{ p: 'a', t: t(1, 9) }, { p: 'a', t: t(1, 10) }, { p: 'b', t: t(1, 11) }, { p: 'b', t: t(2, 9) }], {}, () => 100);
+  assert.deepEqual(a['2026-05-01'], { n: 3, s: 300, top: [['a', 2], ['b', 1]] });
+  const b = diaryFold([{ p: 'b', t: t(1, 11) }, { p: 'b', t: t(2, 9) }, { p: 'c', t: t(2, 10) }], { ...a, '2026-05-02': { ...a['2026-05-02'], note: 'x' } }, () => 100);
+  assert.equal(b['2026-05-01'].n, 3); assert.equal(b['2026-05-02'].n, 2); assert.equal(b['2026-05-02'].note, 'x');
+  const s = diarySum(Object.entries(b), (p) => (p === 'a' ? 'A' : 'B'));
+  assert.equal(s.n, 5); assert.equal(s.best[0], '2026-05-01'); assert.equal(s.days, 2);
+});
+test('цитата — повторяющаяся строка, а не обрывок', () => {
+  assert.equal(quoteOf('[ar:X]\n[00:01.00]Мы едем в ночь без карты\n[00:02.00]и снова\n[00:03.00]Ты смотришь на огни города\n[00:05.00]Мы едем в ночь без карты'), 'Мы едем в ночь без карты');
+  assert.equal(quoteOf('да\nнет'), '');
+});
+test('карта: у каждой песни место, свои рядом, путь идёт по порядку', () => {
+  const T = Array.from({ length: 300 }, (_, i) => ({ path: `p${i}`, artist: `a${i % 20}`, genre: ['Rock', 'Jazz', 'Techno'][i % 3], album: 'x', track_no: i }));
+  const P = skyInit(T), d = (i, j) => Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]);
+  assert.ok(P.every((p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1])));
+  let own = 0, far = 0; for (let i = 0; i < 240; i++) { own += d(i, i + 60); far += d(i, i + 1); }
+  assert.ok(own < far * 0.35, `${own} ${far}`);
+  assert.equal(new Set(skyWalk(P, 5, 50)).size, 50);
+  assert.deepEqual(skyAlong([[0, 0], [5, 0.2], [2, 0.1], [3, 4]], [[0, 0], [6, 0]], 0.5), [0, 2, 1]);
+});
+test('похожие по тегам: свой жанр ближе чужого', () => {
+  const a = { artist: 'A', genre: 'Rock', year: '2001' }, near = metaNear(a, { artist: 'B', genre: 'Rock', year: '2003' }, { b: 140, k: 'Am' }, { b: 70, k: 'Am' }), far = metaNear(a, { artist: 'C', genre: 'Jazz', year: '1960' }, { b: 140, k: 'Am' }, { b: 101, k: 'F#' });
+  assert.ok(near.s > far.s + 0.3 && near.why === 'Тот же жанр');
+});

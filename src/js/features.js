@@ -1,5 +1,7 @@
 // Glow для ПК — features.js (часть интерфейса, вынесена из main.js).
 
+import { BK } from './bpmkey.js';
+import { moveDiary } from './diary.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { openModal } from './dialogs.js';
@@ -74,6 +76,10 @@ export function applyRelinks(pairs) {
     for (const [from, to] of m) if (o[from] !== undefined) { o[to] = o[from]; delete o[from]; }
   }
   for (const h of meta.history) h.p = mv(h.p);
+  moveDiary(m);
+  for (const [from, to] of m) if (BK.has(from)) { BK.set(to, BK.get(from)); BK.delete(from); }
+  if (S.orig) S.orig = S.orig.map(mv);
+  invoke('paths_moved', { pairs: pairs.map((x) => [x.from, x.to]) }).catch(() => {});
   for (const p of meta.playlists) p.tracks = p.tracks.map(mv);
   S.queue = S.queue.map(mv);
   saveMeta();
