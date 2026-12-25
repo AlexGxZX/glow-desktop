@@ -31,6 +31,7 @@ pub mod second;
 mod sinc;
 pub mod stems;
 pub mod structure;
+pub mod taste;
 pub mod vcore;
 mod vis;
 mod wave;
@@ -1772,6 +1773,12 @@ impl Info {
     pub fn codec(&self) -> &str {
         &self.codec
     }
+}
+
+/// Длина файла в секундах, если контейнер её знает.
+pub fn track_len(path: &str) -> Option<f64> {
+    let src = decode::open(Path::new(path)).ok()?;
+    Some(src.total_frames()? as f64 / src.rate() as f64)
 }
 
 /// Звук файла моно с частотой `rate_out` от `start` секунд, кусками (1.28, распознавание речи).

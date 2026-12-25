@@ -8,21 +8,30 @@
 .now.milk .now-body { pointer-events: none; }
 .now.milk-in .now-body { opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
 .now.milk #kino-fs { display: inline-flex; }
-.now.milk :is(.now-top, .now-bottom) { z-index: 4; }
+.now.milk.milk :is(.now-top, .now-bottom) { z-index: 4; }
 .now.milk.kino-idle { cursor: none; }
 .now.milk.kino-idle :is(.now-top, .now-bottom) { opacity: 0; }
 .now.milk :is(#lux, #ink, #ilight, .d-veil) { transition: opacity .45s; }
 .now.milk-in :is(#lux, #ink, #ilight, .d-veil) { opacity: 0; }
 /* Картина тёмная при любом стиле, поэтому подписи поверх неё всегда светлые. */
 .now:is(.milk, .milk-back) { --text: #f6f6f8; --muted: #c3c3cc; --text-rgb: 246 246 248; --surface: rgb(255 255 255 / .1); --line: rgb(255 255 255 / .16); }
-.now.milk::before, .now.milk::after { content: ''; position: absolute; left: 0; right: 0; height: 150px; z-index: 3; pointer-events: none; opacity: 1; transition: opacity .4s; }
-.now.milk::before { top: 0; background: linear-gradient(rgb(0 0 0 / .5), transparent); }
-.now.milk::after { bottom: 0; height: 210px; background: linear-gradient(transparent, rgb(0 0 0 / .62)); }
-.now.milk.kino-idle::before, .now.milk.kino-idle::after { opacity: 0; }
+/* Сверху затемнения нет: у кнопок своя тень. Снизу — только под плеером. inset и !important нужны из-за
+   раскладки «Кино» и стиля «Аниме»: у них своя тень на весь экран, и от неё здесь оставалась полоса с резким краем. */
+.now.milk::before { display: none !important; }
+.now.milk::after { content: '' !important; display: block !important; position: absolute; inset: auto 0 0 !important; width: auto; height: calc(var(--nb, 130px) + 110px); z-index: 3; pointer-events: none; opacity: 1; border: 0; transform: none; transition: opacity .4s; background: linear-gradient(transparent, rgb(0 0 0 / .22) 38%, rgb(0 0 0 / .6)) !important; }
+.now.milk .now-top .icon-btn svg { filter: drop-shadow(0 1px 3px rgb(0 0 0 / .8)); }
+.now.milk.kino-idle::after { opacity: 0; }
 .now.milk-back .now-meta, .now.milk-back .lyrics { text-shadow: 0 1px 14px rgb(0 0 0 / .7); }
 
 #milk-hud { display: none; }
-.now.milk #milk-hud { position: absolute; z-index: 5; left: 50%; bottom: 128px; translate: -50% 0; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 999px; background: rgb(12 12 16 / .55); border: 1px solid rgb(255 255 255 / .12); color: #f6f6f8; transition: opacity .4s; }
+.now.milk #milk-hud { position: absolute; z-index: 5; left: 50%; bottom: calc(var(--nb, 130px) + 10px); translate: -50% 0; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 999px; background: rgb(12 12 16 / .55); border: 1px solid rgb(255 255 255 / .12); color: #f6f6f8; transition: opacity .4s; }
+#milk-ear { display: none; }
+.now.milk #milk-ear.on { position: absolute; z-index: 5; left: 50%; bottom: calc(var(--nb, 130px) + 74px); translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px; border-radius: 999px; background: rgb(12 12 16 / .55); border: 1px solid rgb(255 255 255 / .12); color: #c3c3cc; font: 450 13px/18px var(--font); white-space: nowrap; transition: opacity .4s; }
+#milk-ear button { display: grid; place-items: center; min-height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .14); color: #fff; font: 550 13px/18px var(--font); cursor: pointer; }
+#milk-ear button:hover { background: rgb(255 255 255 / .24); }
+#milk-ear button[data-e="no"] { width: 28px; padding: 0; background: none; }
+#milk-ear button svg { width: 14px; height: 14px; }
+.now.milk.kino-idle #milk-ear { opacity: 0; pointer-events: none; }
 .now.milk.kino-idle #milk-hud { opacity: 0; pointer-events: none; }
 .mh-mid { width: 250px; text-align: center; display: grid; gap: 1px; min-width: 0; }
 .mh-mid b { font: 650 14px/18px var(--font); }
@@ -30,6 +39,8 @@
 #milk-hud .icon-btn.on { color: #fff; background: rgb(255 255 255 / .16); }
 #milk-now { display: none; }
 .now.milk:not(.kino) #milk-now { display: flex; z-index: 4; }
+/* Кнопки спрятались — подпись остаётся, чуть тише и выше. */
+.now.milk.kino-idle #milk-now.show { opacity: .8; translate: 0 -38px; }
 
 /* ---------- Свет по инструментам ---------- */
 #ilight { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

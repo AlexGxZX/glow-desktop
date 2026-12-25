@@ -59,3 +59,42 @@ test('MP4: коробки сходятся, кадры лежат там, куд
     assert.equal(f[d.getUint32(co[0] + 8)], i ? 100 : 1);
   });
 });
+
+// ---------- 2.2: понимание настроения ----------
+const EAR = (o) => ['angry', 'sad', 'joy', 'tender', 'dark', 'calm', 'energy', 'scream'].map((k) => Math.round((o[k] ?? 0.5) * 255));
+const run = (song, map = null, secs = 12, level = 0.8, t0 = 60) => { const s = new Soul().set(song, map); for (let t = 0; t < secs; t += 0.05) s.step({ t: t0 + t, dt: 0.05, level, play: 1 }); return s; };
+const loudMap = { en: Array(400).fill(230), hr: Array(400).fill(205), sections: [], drops: [] };
+
+test('фонк злой, а не грустный — и со «Слухом», и без него', () => {
+  const a = run(songSoul({ title: 'Demon pump', genre: 'Phonk', key: 'Cm', bpm: 130 }), loudMap);
+  assert.ok(a.out.angry > 0.45 && a.out.sad < 0.2, JSON.stringify(a.out));
+  assert.match(a.words(), /злость|ярость/);
+  const e = EAR({ angry: 0.82, sad: 0.15, joy: 0.35, dark: 0.7, energy: 0.8, calm: 0.2, scream: 0.6 });
+  const b = run(songSoul({ title: 'x', key: 'Cm', ear: { all: [...e, ...Array(14).fill(128)], line: { step: 5, n: 8, v: [].concat(...Array(40).fill(e)) } } }), loudMap);
+  assert.ok(b.out.angry > 0.5 && b.out.sad < 0.15, JSON.stringify(b.out));
+});
+test('подпись настроения не бывает пустой', () => {
+  for (const level of [0.1, 0.5, 0.95]) assert.ok(run(songSoul({ title: 'x' }), null, 6, level).words().length > 3);
+});
+test('спокойный минор грустит, громкий — нет', () => {
+  const q = { en: Array(400).fill(60), hr: Array(400).fill(90) }, x = songSoul({ title: 'x', key: 'Am', bpm: 72 });
+  assert.ok(run(x, q, 12, 0.3).out.sad > run(x, loudMap).out.sad + 0.12);
+});
+test('слух слышит, где песня сорвалась в крик', () => {
+  const calm = EAR({ angry: 0.45, sad: 0.7, energy: 0.4, calm: 0.6, scream: 0.3 }), wild = EAR({ angry: 0.9, sad: 0.2, energy: 0.9, calm: 0.1, scream: 0.92 });
+  const song = songSoul({ title: 'x', ear: { all: null, line: { step: 5, n: 8, v: [].concat(...Array(20).fill(calm), ...Array(20).fill(wild)) } } });
+  assert.ok(run(song, null, 8, 0.8, 30).out.rage < 0.15);
+  assert.ok(run(song, null, 8, 0.8, 140).out.rage > 0.6);
+});
+test('строка понимается целиком: эмоции важнее отдельных слов', () => {
+  const lines = [{ t: 60, end: 64, text: 'Не плачь, всё будет хорошо' }], emo = new Map([['Не плачь, всё будет хорошо', [0.8, 0.1, 0, 0.3, 0]]]);
+  const a = run(songSoul({ title: 'x', lines }), null, 2), b = run(songSoul({ title: 'x', lines, ear: { all: null, line: null, emo } }), null, 2);
+  assert.ok(b.out.joy > a.out.joy && b.out.sad < a.out.sad, JSON.stringify([a.out, b.out]));
+});
+test('под злую песню не выпадают нежные картины', () => {
+  let x = 5; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647, plan = new ScenePlan(MILK, rnd), seen = {};
+  const st = { rage: 0.3, sad: 0.05, angry: 0.8, tender: 0, joy: 0.1, dark: 0.5, energy: 0.8, hit: 0, themes: {} };
+  for (let i = 0; i < 60; i++) { const id = plan.pick(st); plan.go(id, 0); seen[id] = (seen[id] || 0) + 1; }
+  assert.ok(!['heart', 'jelly', 'aurora', 'snow'].some((k) => seen[k]), JSON.stringify(seen));
+  assert.ok(Object.keys(seen).length >= 5, JSON.stringify(seen));
+});

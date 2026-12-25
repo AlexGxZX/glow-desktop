@@ -23,11 +23,15 @@ import { renderDiscover } from './discover.js';
 import { capsuleHides } from './capsule.js';
 import { renderKnow } from './know.js';
 import { renderHome3d } from './world3d.js';
+import { forgetFilter } from './filter.js';
+import { closePeek } from './peek.js';
+import { drawPickbar } from './pickbar.js';
+import { renderSimilar } from './similar.js';
 
 // ================= Навигация =================
 
 export const VIEW_TITLES = {
-  tracks: 'Треки', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
+  tracks: 'Треки', similar: 'Похожие песни', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
   favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка', discover: 'Открытия', connect: 'Подключения', catalog: 'Каталог', wall: 'Стена обложек',
 };
 export const SMART = {
@@ -45,6 +49,7 @@ function syncSearch() {
 
 export function go(name, param = null, { replace = false } = {}) {
   if (!replace && (S.view.name !== name || S.view.param !== param)) S.back.push({ ...S.view, scroll: $('#content').scrollTop });
+  forgetFilter();
   if (S.back.length > 50) S.back.shift();
   const m = S.nowOpen ? null : beforeView(S.view, { name, param });
   if (name === 'settings') { S.setFold = new Set(); if (S.setGo) { S.setTab = S.setGo[0]; if (S.setGo[1]) S.setFold.add(S.setGo[1]); } S.setGo = null; } // заново вошли — блоки свёрнуты
@@ -59,14 +64,14 @@ export function goBack() {
   const v = S.back.pop();
   if (!v) return;
   const m = beforeView(S.view, v);
-  S.view = { name: v.name, param: v.param };
+  S.view = { name: v.name, param: v.param, flt: v.flt };
   syncSearch();
   render(v.scroll || 0);
   afterView(m);
 }
 
 /** Страницы «внутри» раздела: с них Esc уходит назад, а если возвращаться некуда — в сам раздел. */
-const INSIDE = { album: 'albums', artist: 'artists', genre: 'genres', folder: 'folders', search: 'tracks' };
+const INSIDE = { album: 'albums', artist: 'artists', genre: 'genres', folder: 'folders', search: 'tracks', similar: 'tracks' };
 export function leaveInside() {
   if (!INSIDE[S.view.name]) return false;
   if (S.back.length) goBack(); else go(INSIDE[S.view.name], null, { replace: true });
@@ -106,6 +111,10 @@ export function render(scroll = 0) {
   const c = $('#content');
   S.vl = null;
   S.viewList = [];
+  S.pick = new Set();
+  closePeek(true);
+  // Экран обновился сам (досканировали папку), пока человек пишет в фильтре: курсор остаётся в поле.
+  const inp = document.activeElement, caret = inp && inp.classList.contains('flt-in') ? inp.selectionStart : -1;
   const v = S.view;
   const libEmpty = !S.tracks.length;
   c.classList.toggle('wall-on', v.name === 'wall' && !libEmpty);
@@ -118,8 +127,11 @@ export function render(scroll = 0) {
     const fn = VIEWS[v.name] || VIEWS.tracks;
     fn(c, v.param);
   }
+  const inp2 = caret >= 0 && $('.flt-in', c);
+  if (inp2) { inp2.focus({ preventScroll: true }); inp2.setSelectionRange(caret, caret); }
   markSidebar();
   c.scrollTop = scroll;
+  drawPickbar();
   S.vl && S.vl.update(true);
 }
 
@@ -134,6 +146,7 @@ export const VIEWS = {
   wall(c) { renderWall(c); },
   home3d(c) { renderHome3d(c); },
   know(c, id) { renderKnow(c, id); },
+  similar(c, path) { renderSimilar(c, path); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);
     c.innerHTML = viewHead({

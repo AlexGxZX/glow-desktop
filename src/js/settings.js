@@ -48,7 +48,7 @@ import { SET_TABS, layoutSettings, applySettingsFilter, openSetTab, toggleAllFol
 import { INST, INST_NAMES } from './instr.js';
 import { placeInst } from './instlight.js';
 import { MILK, MILK_IDS } from './milkglsl.js';
-import { milkOffList, placeMilk } from './milkshow.js';
+import { milkOffList, milkTag, placeMilk } from './milkshow.js';
 import { COLS, colName, colsOn, flipCol } from './cols.js';
 import { WEATHER, applyWeather, fetchWeather, weatherText } from './weather.js';
 
@@ -310,6 +310,7 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Списки треков</div><div class="set-card">
       ${row('Столбцы в списке', 'Что показывать в строках. То же меню открывает правый щелчок по шапке списка. В узком окне лишнее прячется само', `<div class="chips col-chips">${COLS.map(([id]) => `<button class="chip${colsOn().includes(id) ? ' on' : ''}" data-col="${id}" aria-pressed="${colsOn().includes(id)}">${colName(id)}</button>`).join('')}${settings.trackCols ? `<button class="chip" data-col="">Как было</button>` : ''}</div>`)}
+      ${row('Кнопки-фильтры над списком', 'Любимые, без потерь, новые, жанр и годы одним нажатием. Ctrl+F ищет по открытому списку и без них', tog('listChips', settings.listChips !== false))}
       ${row('Почерк трека в списках', 'У каждой песни свой узор из её звука: в строках, на альбоме под мышкой и на карточке для сторис', tog('trackPrint', settings.trackPrint !== false))}
       ${row('Темп и тональность в списках', 'Рядом с исполнителем: «128 · 8A» (BPM и ключ Camelot)', tog('showBpm', settings.showBpm !== false))}
     </div></div>
@@ -339,6 +340,7 @@ export function renderSettings(c) {
     <div class="set-group"><div class="heading">Визуализатор</div><div class="set-card">
       ${row('Визуализатор на весь экран', 'Живая картина в цветах обложки. Слушает звук и читает настроение: по тональности, словам и крику в голосе. На экране плеера клавиша G', `<button class="btn" data-cmd="milk">${I.milk}Открыть</button>`)}
       ${row('Визуализатор вместо фона', 'Та же картина позади обложки', tog('milkBack', settings.backdrop === 'milk'))}
+      ${row('Что играет', 'Название и исполнитель в углу визуализатора, пока он открыт', tog('milkTag', settings.milkTag !== false))}
       ${row('Сцены', 'Ненужные можно убрать, Glow выбирает из оставшихся', `<div class="chips col-chips">${MILK_IDS.map((k) => `<button class="chip${(settings.milkOff || []).includes(k) ? '' : ' on'}" data-milkid="${k}" aria-pressed="${!(settings.milkOff || []).includes(k)}">${MILK[k].name}</button>`).join('')}</div>`)}
     </div></div>
 
@@ -643,6 +645,7 @@ export function afterSetting(key, rerender = true) {
   if (key === 'trackPrint') { renderWave(true); S.vl && S.vl.refresh(); }
   if (key === 'letters' || key === 'animations') dressTitle();
   if (key === 'lyrMood') moodLyrics();
+  if (key === 'milkTag') milkTag();
   if (key === 'bpmAuto') { if (settings.bpmAuto) scheduleBk(0); else stopBk(); }
   if (['instLight', 'instPower', 'instOff'].includes(key)) placeInst();
   if (key === 'backdrop' || key === 'instLight') placeMilk();

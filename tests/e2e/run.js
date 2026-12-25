@@ -3046,6 +3046,16 @@ await scenario('визуализатор: G, сцены, закрепить, в�
   await pg.keyboard.press('p');
   check(await inApp(pg, async () => (await import('./js/milkshow.js')).milkState().lock), 'сцена не закрепилась');
   await pg.screenshot({ path: path.join(shots, 'milk.png') });
+  // 2.2: у «Кино» и пейзажей не остаётся полосы сверху, плеер поверх картины, табличка над полосой трека, название видно всегда.
+  for (const id of ['aurora', 'halo', 'anime']) {
+    const r = await inApp(pg, async (id) => {
+      const { settings } = await import('./js/state.js'); settings.style = id; (await import('./js/settings.js')).afterSetting('style');
+      await new Promise((r) => setTimeout(r, 900));
+      const n = document.querySelector('#now'), q = (x) => n.querySelector(x).getBoundingClientRect();
+      return { top: parseFloat(getComputedStyle(n, '::after').top), z: getComputedStyle(n.querySelector('.now-bottom')).zIndex, hud: q('#milk-hud').bottom, bar: q('.now-bottom').top, tag: q('#milk-now').width > 0 && n.querySelector('#milk-now').classList.contains('show') };
+    }, id);
+    check(r.top > 400 && r.z === '4' && r.hud <= r.bar && r.tag, `визуализатор в стиле ${id}: ${JSON.stringify(r)}`);
+  }
   await pg.keyboard.press('Escape');
   await sleep(600);
   check(await inApp(pg, async () => { const { S } = await import('./js/state.js'); return S.nowOpen && !(await import('./js/milkshow.js')).milkOn(); }), 'Esc закрыл не визуализатор');

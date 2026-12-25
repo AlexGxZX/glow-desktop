@@ -2,6 +2,7 @@
 // (Настройки → Дизайн → Фон). Рисует milk.js, слушает live.js, картины подбирает ScenePlan из soul.js.
 
 import { art } from './art.js';
+import { EAR, earLoad, onEar } from './ear.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { kinoFs, kinoOn, wakeUi } from './kinetic.js';
@@ -104,7 +105,7 @@ function loop(now) {
   M.last = now;
   const f = listen(now), e = M.eng, t = curTrack();
   fit(); dress();
-  if ((t && t.path) !== M.path) { M.path = t && t.path; M.plan.reset(); M.plan.at = M.plan.clock - 8; tag(t); }
+  if ((t && t.path) !== M.path) { M.path = t && t.path; M.plan.reset(); M.plan.at = M.plan.clock - 8; milkTag(); }
   // Программы готовятся по одной, заранее: первая — сразу, ярость — следующими.
   if (M.line.length && M.n % 6 === 3 && e.prep(M.line[0])) M.line.shift();
   M.n++;
@@ -135,21 +136,49 @@ function hud() {
   const tg = document.createElement('div');
   tg.id = 'milk-now'; tg.className = 'k-now'; tg.dataset.noi18n = '';
   tg.innerHTML = '<span class="k-art"></span><div><b></b><span></span></div>';
-  $('.now-bottom').before(tg, el);
-  name(); tag(curTrack());
+  const nb = $('.now-bottom');
+  nb.before(tg, el);
+  // Табличка стоит над плеером, какой бы высоты он ни был в этом стиле.
+  new ResizeObserver(() => $('#now').style.setProperty('--nb', `${nb.offsetHeight}px`)).observe(nb);
+  name(); milkTag();
+  const ask = document.createElement('div');
+  ask.id = 'milk-ear'; ask.dataset.noi18n = '';
+  ask.onclick = (ev) => { const b = ev.target.closest('[data-e]'); if (!b) return; if (b.dataset.e === 'no') { settings.earAsk = false; saveSettings(); offer(); } else earLoad(); };
+  el.before(ask);
+  onEar(offer); offer();
+}
+/** Без моделей настроение угадывается грубо: предложить скачать их прямо здесь, один раз. */
+function offer() {
+  const el = $('#milk-ear');
+  if (!el) return;
+  const on = EAR.mb > 0 && !EAR.ready && (EAR.busy || settings.earAsk !== false);
+  el.classList.toggle('on', on);
+  if (!on) return;
+  const html = EAR.busy ? `<span>${esc(tl('Скачиваю слух'))}: ${Math.round(EAR.done / 1e6)} / ${EAR.mb} ${esc(tl('МБ'))}</span><button data-e="load">${esc(tl('Отменить'))}</button>`
+    : `<span>${esc(tl('Glow может понимать настроение песни нейросетью'))}</span><button data-e="load">${esc(tl('Скачать'))} · ${EAR.mb} ${esc(tl('МБ'))}</button><button data-e="no" title="${esc(tl('Не предлагать'))}">${I.close}</button>`;
+  if (el.innerHTML !== html) el.innerHTML = html;
 }
 function name() { const b = $('#milk-hud b'), id = M.eng && M.eng.now && M.eng.now.id; if (b && id) b.textContent = tl(MILK[id].name); }
-let tagT = 0;
-function tag(t) {
-  const el = $('#milk-now');
-  if (!el || !t) return;
-  el.querySelector('.k-art').style.backgroundImage = t.cover ? `url("${picSrc(t.cover, 128)}")` : 'none';
-  el.querySelector('b').textContent = t.title;
-  el.querySelector('b + span').textContent = t.artist || UNKNOWN_ARTIST;
-  clearTimeout(tagT);
-  el.classList.add('show');
-  tagT = setTimeout(() => el.classList.remove('show'), 6000);
+/** Что играет: название и исполнитель стоят на экране всё время (можно скрыть в настройках). */
+export function milkTag() {
+  const el = $('#milk-now'), t = curTrack();
+  if (!el) return;
+  if (!t || settings.milkTag === false) { el.classList.remove('show'); return; }
+  const key = [t.path, t.title, t.artist, t.cover].join('|');
+  if (key === tagKey && el.classList.contains('show')) return;
+  // Новая песня: прежняя подпись гаснет, потом появляется новая.
+  const put = () => {
+    if (key !== tagKey) return;
+    el.querySelector('.k-art').style.backgroundImage = t.cover ? `url("${picSrc(t.cover, 128)}")` : 'none';
+    el.querySelector('b').textContent = t.title;
+    el.querySelector('b + span').textContent = t.artist || UNKNOWN_ARTIST;
+    el.classList.add('show');
+  };
+  const swap = el.classList.contains('show');
+  tagKey = key;
+  if (swap) { el.classList.remove('show'); setTimeout(put, 420); } else put();
 }
+let tagKey = '';
 
 export function lockMilk(on = !M.lock) {
   M.lock = on;

@@ -2,6 +2,7 @@
 // отсюда, поэтому считается он один раз, а чувства и смысл песни (soul.js) у них общие.
 
 import { keyOf, bpmOf } from './bpmkey.js';
+import { EAR, earOf } from './ear.js';
 import { INST_ZERO, Instruments } from './instr.js';
 import { Soul, songSoul } from './soul.js';
 import { mapNow, songTime } from './songmap.js';
@@ -13,12 +14,12 @@ const V = { inst: null, soul: null, at: 0, id: null, key: '', f: { inst: INST_ZE
 /** Всё, что известно о песне, для soul.js. */
 export function songFacts(t) {
   const ly = S.lyrics && S.lyricsFor === (t && t.path) ? S.lyrics : null;
-  return { title: t?.title || '', album: t?.album || '', genre: t?.genre || '', key: keyOf(t), bpm: bpmOf(t), lines: ly ? ly.lines.map((l) => ({ t: ly.synced ? l.t : -1, end: l.end, text: l.text })) : [] };
+  return { title: t?.title || '', album: t?.album || '', genre: t?.genre || '', key: keyOf(t), bpm: bpmOf(t), ear: t ? earOf(t.path) : null, lines: ly ? ly.lines.map((l) => ({ t: ly.synced ? l.t : -1, end: l.end, text: l.text })) : [] };
 }
 
 function tune() {
   const t = curTrack(), m = mapNow();
-  const key = `${t ? t.path : ''}|${S.lyrics && S.lyricsFor === (t && t.path) ? S.lyrics.lines.length : 0}|${m ? (m.hr ? 2 : 1) : 0}|${keyOf(t)}|${bpmOf(t)}`;
+  const key = `${t ? t.path : ''}|${S.lyrics && S.lyricsFor === (t && t.path) ? S.lyrics.lines.length : 0}|${m ? (m.hr ? 2 : 1) : 0}|${keyOf(t)}|${bpmOf(t)}|${EAR.ver}`;
   if (key === V.key) return;
   // Тот же трек, просто узнали о нём больше: плавно, без сброса слуха.
   const same = V.key.split('|')[0] === key.split('|')[0], s = V.soul, keep = same ? [s.hi, s.lo, s.fl, s.base, s.age, s.armed] : null;

@@ -84,6 +84,7 @@ export function trackMenu(e, t, ctx = {}) {
     ${t.ym ? ymTrackMenuItems(t) : `${t._album ? `<button class="mi" data-m="album">${I.album}Перейти к альбому</button>` : ''}
     <button class="mi" data-m="artist">${I.artist}Перейти к исполнителю</button>
     ${settings.ymOn && ymSignedIn() ? `<button class="mi" data-m="ym-find">${I.ymwave}Найти в Яндекс Музыке</button>` : ''}`}
+    ${t.ym || t.missing || !S.byPath.has(t.path) ? '' : `<button class="mi" data-m="similar">${I.smart}Похожие песни</button>`}
     ${t.ym ? '' : `<button class="mi" data-m="tags">${I.edit}Изменить название и обложку…</button>${t.missing ? '' : `${motionMenu(t)}<button class="mi" data-m="kar-prep">${I.mic}Подготовить для караоке</button>`}`}
     <button class="mi" data-m="lyrics">${I.lyrics}Текст песни…</button>
     ${t.ym || t.missing || !S.byPath.has(t.path) || S.external.has(t.path) ? '' : `<button class="mi" data-m="capsule">${I.timer}В капсулу времени…</button>`}
@@ -108,6 +109,7 @@ export function trackMenu(e, t, ctx = {}) {
     else if (cmd.startsWith('rate:')) setRating(t.path, +cmd.slice(5));
     else if (cmd === 'album') go('album', t._album);
     else if (cmd === 'artist') go('artist', t.artist || UNKNOWN_ARTIST);
+    else if (cmd === 'similar') go('similar', t.path);
     else if (cmd === 'lyrics') lyricsEditor(t);
     else if (cmd === 'card') openCard(t);
     else if (cmd === 'shoot') openClipMaker(t);

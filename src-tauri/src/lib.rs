@@ -32,6 +32,7 @@ mod clip;
 mod cast;
 mod cue;
 mod desktop;
+mod ear;
 mod game;
 mod genius;
 mod lyrdb;
@@ -1822,6 +1823,18 @@ pub fn run() {
             net::lyrics_translate,
             net::lyrics_candidates,
             audio::bpmkey::audio_bpmkey,
+            audio::taste::taste_todo,
+            audio::taste::taste_get,
+            audio::taste::taste_near,
+            audio::taste::taste_map,
+            ear::ear_status,
+            ear::ear_download,
+            ear::ear_cancel,
+            ear::ear_delete,
+            ear::ear_all,
+            ear::ear_get,
+            ear::ear_line,
+            ear::ear_text,
             motion::motion_cover,
             motion::pick_motion,
             video::video_scan,

@@ -482,7 +482,7 @@ fn preload(lib: &Path) {
     }
 }
 
-fn env() -> Result<&'static ort::environment::Environment, String> {
+pub(crate) fn env() -> Result<&'static ort::environment::Environment, String> {
     static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
     ENV.get_or_init(|| {
         let lib = runtime_lib().ok_or("в этой сборке Glow нет ONNX Runtime (папка onnx)")?;

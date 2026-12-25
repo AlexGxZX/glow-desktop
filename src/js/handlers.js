@@ -50,6 +50,10 @@ import { undoLast } from './undo.js';
 import { setGlowMode } from './start.js';
 import { glideBy, glideGoal, glideTo } from './glide.js';
 import { deletePlaylist, removeFromPlaylist } from './sidebar.js';
+import { initFilter, openFilter } from './filter.js';
+import { closePeek, gridPicked, openPeek, peekKey, selectCard } from './peek.js';
+import { drawPickbar } from './pickbar.js';
+import { initPanel, panelTab } from './panel.js';
 
 /** Мини-плеер из быстрого поиска (1.38). */
 export const openMiniPlayer = () => setMini(true);
@@ -90,6 +94,10 @@ export function bindUi() {
     if (e.key === 'Escape') { clearTimeout(S.searchT); e.target.value = ''; e.target.blur(); e.stopPropagation(); if (S.view.name === 'search') goBack(); }
     if (e.key === 'Enter' && S.view.name === 'search' && S.viewList.length) playTracks(S.viewList, 0);
   });
+
+  initFilter();
+  // Enter или ↓ в поле фильтра: дальше стрелками по списку.
+  S.onFilterDown = () => { if (S.vl && S.vl.grid) selectCard(0); else walkList(1); };
 
   // Контент
   const content = $('#content');
@@ -146,7 +154,7 @@ export function bindUi() {
       if (!a) return;
       const paths = a.tracks.map((t) => t.path);
       const pls = meta.playlists.map((p) => `<button class="mi" data-m="pl:${esc(p.id)}">${I.playlist}<span class="grow">${esc(p.name)}</span></button>`).join('');
-      showMenu(`<button class="mi" data-m="play">${I.play}Слушать альбом</button><button class="mi" data-m="next">${I.next}Играть следующим</button><button class="mi" data-m="queue">${I.queue}Добавить в очередь</button>
+      showMenu(`<button class="mi" data-m="play">${I.play}Слушать альбом</button>${card.dataset.gi !== undefined ? `<button class="mi" data-m="peek">${I.eye}Быстрый взгляд</button>` : ''}<button class="mi" data-m="next">${I.next}Играть следующим</button><button class="mi" data-m="queue">${I.queue}Добавить в очередь</button>
         <div class="submenu"><button class="mi">${I.playlist}<span class="grow">В плейлист</span>${I.right}</button><div class="menu"><button class="mi" data-m="pl-new">${I.plus}Новый плейлист</button>${pls}</div></div>
         <div class="mi-sep"></div><button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="tags">${I.edit}Изменить альбом и обложку…</button>${a.tracks[0].ym ? '' : `${motionMenu(a.tracks[0], true)}<button class="mi" data-m="kar-prep">${I.mic}Подготовить для караоке</button>`}`,
       e.clientX, e.clientY, (cmd) => {
@@ -154,6 +162,7 @@ export function bindUi() {
         else if (cmd === 'tags') tagEditor(a.tracks, true);
         else if (cmd === 'kar-prep') prepareKaraoke(a.tracks);
         else if (cmd.startsWith('mo-')) motionCmd(cmd, a.tracks[0]);
+        else if (cmd === 'peek') openPeek(+card.dataset.gi);
         else if (cmd === 'play') playTracks(a.tracks, 0);
         else if (cmd === 'next') playNext(paths);
         else if (cmd === 'queue') addToQueue(paths);
@@ -204,6 +213,7 @@ export function bindUi() {
   $('#b-queue').onclick = () => toggleQueue();
   $('#queue-close').onclick = () => toggleQueue(false);
   $('#queue-clear').onclick = clearQueue;
+  $('#queue').addEventListener('click', (e) => { const b = e.target.closest('[data-ptab]'); if (b) panelTab(b.dataset.ptab); });
   $('#b-eq').onclick = openEq;
   $('#b-lyrics').onclick = () => { if (curTrack()) openNow('lyrics'); };
   $('#b-mute').onclick = () => toggleMute();
@@ -272,7 +282,7 @@ export function bindUi() {
   });
   $('#now-cover').addEventListener('wheel', (e) => { e.preventDefault(); e.deltaY > 0 ? next() : prev(); }, { passive: false });
 
-  initKino(); initMilk();
+  initKino(); initMilk(); initPanel();
   $('#now-clip').onclick = () => openClipMaker();
 
   // Мини-плеер: клик по обложке — открыть обычное окно с экраном воспроизведения.
@@ -321,6 +331,7 @@ export function selectRow(i, { add = false, range = false } = {}) {
     S.selFrom = i;
   } else { S.sel = S.selFrom = i; S.pick = new Set(i >= 0 ? [i] : []); }
   for (const r of $$('.vlist > .row', $('#content'))) r.classList.toggle('sel', S.pick.has(+r.dataset.i));
+  drawPickbar();
 }
 /** Выделенные треки по порядку на экране; без выделения — пусто. */
 const pickedRows = () => [...S.pick].filter((i) => S.viewList[i]).sort((a, b) => a - b);
@@ -356,7 +367,7 @@ export function walkList(step, edge = false, range = false) {
   if (range && S.selFrom < 0) S.selFrom = i;
   selectRow(i, { range });
   // Сверху строку закрывает шапка списка, снизу у стеклянной панели — сама панель.
-  const head = $('.tl-head', c), up = (head ? head.offsetHeight : 0) + 6, bar = $('#playerbar').getBoundingClientRect().top;
+  const head = $('.tl-head', c), bar0 = $('.flt:is(.on, .find)', c), up = (head ? head.offsetHeight : 0) + (bar0 ? bar0.offsetHeight : 0) + 6, bar = $('#playerbar').getBoundingClientRect().top;
   const low = Math.min(c.clientHeight, bar - b.top) - 8, left = c.scrollTop;
   const from = glideGoal(c) - left, y = top + i * ROW - from;
   if (y < up) glideTo(c, left + from + y - up, { near: 1.5 });
@@ -571,14 +582,19 @@ export function onKey(e) {
     if (S.nowOpen) { closeNow(); return; }
     if (S.mini) return;
     if (typing) e.target.blur();
-    else if (S.sel >= 0) selectRow(-1);
+    else if (closePeek()) return;
+    else if (S.sel >= 0 || S.pick.size) selectRow(-1);
+    else if (gridPicked()) selectCard(-1);
     else if (!settingsBack()) leaveInside();
     return;
   }
-  if (typing || topModal()) return;
+  const ctrlF = e.ctrlKey && !e.altKey && e.code === 'KeyF';
+  if ((typing && !(ctrlF && e.target.classList.contains('flt-in'))) || topModal()) return;
+  if (peekKey(e)) return;
   if (e.altKey && (e.code === 'ArrowLeft' || e.code === 'Backspace')) { e.preventDefault(); if (S.nowOpen) closeNow(); else goBack(); return; }
   const k = e.key.toLowerCase();
-  if (e.ctrlKey && (k === 'f' || k === 'а')) { e.preventDefault(); $('#search').focus(); $('#search').select(); return; }
+  // Ctrl+F — по открытому списку, а на страницах без списка или ещё раз из поля — общий поиск.
+  if (e.ctrlKey && (k === 'f' || k === 'а')) { e.preventDefault(); if (!e.shiftKey && openFilter()) return; $('#search').focus(); $('#search').select(); return; }
   if (e.ctrlKey && !e.shiftKey && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; }
   if (e.ctrlKey && (k === 'b' || k === 'и')) { e.preventDefault(); toggleNav(); return; }
   // Выделить весь список.

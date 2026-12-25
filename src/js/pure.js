@@ -1340,3 +1340,42 @@ export function moveItems(list, idxs, to) {
 
 /** Встроенная или программная графика по имени из WebGL: такой полной версии 3D-дома не потянуть. */
 export const weakGpu = (name) => /swiftshader|llvmpipe|basic render|intel(?!.*\barc\b.*\b[ab]\d{3})|radeon(\(tm\))? graphics|vega \d{1,2} graphics|geforce (mx|gt |9\d{2}m)/i.test(String(name || ''));
+
+// ================= Медиатека (2.2) =================
+
+/** Файл без потерь: по формату, а M4A — ещё и по битрейту (внутри бывает ALAC). */
+export function losslessTrack(t) {
+  const f = String((t && t.format) || '').toUpperCase();
+  if (/FLAC|ALAC|WAV|AIFF|APE|WV|WAVPACK|DSD|DSF|DFF|TTA/.test(f)) return true;
+  return /M4A|MP4/.test(f) && (t.bitrate || 0) > 500;
+}
+
+// ================= Похожие песни (2.2) =================
+
+const splitArtists = (s) => String(s || '').toLocaleLowerCase().split(/\s*(?:,|;|&|\/|\bfeat\.?|\bft\.?|\bx\b)\s*/).filter(Boolean);
+
+/**
+ * Похожесть двух песен по тегам, темпу и тональности: { s: 0…1, why }. bkA и bkB — { b: темп, k: тональность } из разбора или undefined.
+ * why — самая весомая причина словами.
+ */
+export function metaNear(a, b, bkA, bkB) {
+  const list = [];
+  const A = splitArtists(a.artist), B = splitArtists(b.artist);
+  if (A.length && A.some((x) => B.includes(x))) list.push([0.3, 'Тот же исполнитель']);
+  const ga = String(a.genre || '').trim().toLocaleLowerCase(), gb = String(b.genre || '').trim().toLocaleLowerCase();
+  const fa = genreFamily(ga);
+  if (ga && ga === gb) list.push([0.34, 'Тот же жанр']);
+  else if (fa && fa === genreFamily(gb)) list.push([0.22, 'Близкий жанр']);
+  const ta = (bkA && bkA.b) || 0, tb = (bkB && bkB.b) || 0;
+  if (ta > 0 && tb > 0) {
+    // 70 и 140 ударов — один и тот же шаг.
+    const d = Math.min(...[0.5, 1, 2].map((k) => Math.abs(Math.log2(ta * k / tb))));
+    if (d < 0.12) list.push([0.2 * (1 - d / 0.12), 'Близкий темп']);
+  }
+  const ka = bkA && bkA.k, kb = bkB && bkB.k;
+  if (ka && kb && keyCompat(ka, kb) >= 0.85) list.push([0.1, 'Подходит по тональности']);
+  const ya = +a.year || 0, yb = +b.year || 0;
+  if (ya && yb && Math.abs(ya - yb) < 9) list.push([0.12 * (1 - Math.abs(ya - yb) / 9), 'Те же годы']);
+  list.sort((x, y) => y[0] - x[0]);
+  return { s: Math.min(1, list.reduce((x, y) => x + y[0], 0)), why: list.length ? list[0][1] : '' };
+}

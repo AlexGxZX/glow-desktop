@@ -70,7 +70,7 @@ export const MILK = {
     draw: [['arms', { n: 44, arms: 3, hue: 0 }], ['ring', { r: 0.13, amp: 0.1, w: 0.008, hue: 0.65 }], ['stars', { n: 8 }]],
   },
   threads: {
-    name: 'Нити', mood: 'mid', tags: { city: 0.3, joy: 0.2 }, keep: 0.962,
+    name: 'Нити', mood: 'mid', tags: { city: 0.3, joy: 0.2, angry: 0.2 }, keep: 0.962,
     flow: 'p.y = p.y*(1.-.004*K) - .0065*K*sign(p.y)*(.35+.9*bass); p.x *= 1.-.0012*K;',
     comp: 'c = c+glow(p)*.7;',
     draw: [['wave', { amp: 0.62, w: 0.006, y: 0, hue: 0, span: 1.05 }], ['wave', { amp: 0.42, w: 0.005, y: 0, hue: 0.33, span: 1.05, rev: true }], ['wave', { amp: 0.24, w: 0.005, y: 0, hue: 0.66, span: 1.05 }]],
@@ -92,7 +92,7 @@ export const MILK = {
     draw: [['ring', { r: 0.4, amp: 0.3, w: 0.03, hue: 0 }], ['blob', { n: 6, r: 0.8, size: 0.09, hue: 0.35 }]],
   },
   shards: {
-    name: 'Осколки обложки', mood: 'mid', tags: { broken: 1, love: 0.2 }, keep: 0.976,
+    name: 'Осколки обложки', mood: 'mid', tags: { broken: 1, love: 0.1, angry: 0.4 }, keep: 0.976,
     flow: 'float a = atan(p.y,p.x), r = length(p); float n = 6.; float w = floor(a/(2.*PI)*n+.5)/n*2.*PI; p -= vec2(cos(w),sin(w))*.0072*K*(.5+1.1*bass); p = rot(.0016*K)*p*(1.-.003*K);',
     comp: 'c = c*.95+glow(p)*.3;',
     draw: [['cover', { r: 0.34, hue: 0 }], ['ring', { r: 0.5, amp: 0.1, w: 0.006, hue: 0.4 }]],
@@ -106,7 +106,7 @@ export const MILK = {
     draw: [['arms', { n: 30, arms: 2, hue: 0.1, far: 1.25 }], ['wave', { amp: 0.14, w: 0.01, y: 0, hue: 0.55, span: 1.1 }]],
   },
   tunnel: {
-    name: 'Тоннель', mood: 'loud', tags: { road: 0.6, dark: 0.4, night: 0.3, city: 0.3 }, keep: 0.972,
+    name: 'Тоннель', mood: 'loud', tags: { road: 0.6, dark: 0.4, night: 0.3, city: 0.3, angry: 0.6 }, keep: 0.972,
     flow: 'float r = length(p); p = rot(.006*K*sin(S*.31+r*1.5))*p*(1.-K*(.013+.016*bass)) ; p += vec2(sin(S*.4),cos(S*.33))*.0022*K;',
     comp: 'float r = length(p); c = c*1.02+glow(p)*.5; c *= smoothstep(.0,.16,r)*.85+.15;',
     draw: [['ring', { r: 0.13, amp: 0.13, w: 0.009, hue: 0, by: 'kick' }], ['poly', { n: 4, r: 0.2, w: 0.007, hue: 0.5, spin: 1.1 }]],
@@ -118,7 +118,7 @@ export const MILK = {
     draw: [['burst', { n: 46, hue: 0 }], ['ring', { r: 0.15, amp: 0.2, w: 0.01, hue: 0.3 }]],
   },
   star: {
-    name: 'Неоновая звезда', mood: 'loud', tags: { party: 0.8, sky: 0.4, joy: 0.6 }, keep: 0.968,
+    name: 'Неоновая звезда', mood: 'loud', tags: { party: 0.8, sky: 0.4, joy: 0.6, angry: 0.15 }, keep: 0.968,
     flow: 'p = rot(K*.0052*sin(S*.27))*p*(1.-K*(.0095+.014*bass));',
     comp: 'c = c+glow(p)*.75;',
     draw: [['star', { n: 5, r: 0.4, w: 0.012, hue: 0, spin: 0.5 }], ['star', { n: 5, r: 0.22, w: 0.008, hue: 0.45, spin: -0.8 }], ['stars', { n: 10 }]],
@@ -135,7 +135,7 @@ export const MILK = {
     draw: [['wave', { amp: 0.34, w: 0.007, y: 0.14, hue: 0.7, span: 1.1, up: true }], ['stars', { n: 6, top: true }]],
   },
   coral: {
-    name: 'Коралл', mood: 'loud', tags: { sea: 0.6, war: 0.2, angry: 0.3 }, keep: 0.99,
+    name: 'Коралл', mood: 'loud', tags: { sea: 0.6, war: 0.2, angry: 0.5 }, keep: 0.99,
     // картинка сама отталкивается от своего размытия — растут узоры, как у коралла
     flow: 'p = rot(.0013*K)*p*(1.-.0038*K*(.6+.9*bass));',
     paint: 'vec3 g = glow(p); float a0 = lum(c), g0 = lum(g); c += (g/max(g0,.02))*clamp(a0-g0,-.5,.5)*(.055+.035*kick)*K; c -= .006*K; c = max(c,0.); c *= min(1.,.72/max(lum(c),.001));',

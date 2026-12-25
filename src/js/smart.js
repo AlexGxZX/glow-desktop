@@ -7,7 +7,7 @@ import { saveSidebar } from './sidebar.js';
 import { S, favs, meta, saveMeta, settings } from './state.js';
 import { $, coll, esc, norm, shuffleArr, tracksWord } from './util.js';
 import { bpmOf, keyOf } from './bpmkey.js';
-import { camelot, keyCompat, normKey } from './pure.js';
+import { camelot, keyCompat, losslessTrack, normKey } from './pure.js';
 import { go } from './views.js';
 
 // ================= Умные подборки по правилам =================
@@ -18,6 +18,8 @@ export const SMART_FIELDS = {
   year: ['Год', 'num'], rating: ['Оценка', 'num'], plays: ['Прослушиваний', 'num'],
   added: ['Добавлен, дней назад', 'num'], last: ['Слушал, дней назад', 'num'], duration: ['Длительность, мин', 'num'],
   favorite: ['В избранном', 'bool'],
+  // 2.2: то, что умеют кнопки-фильтры и поиск словами.
+  any: ['Название, исполнитель или альбом', 'text'], lossless: ['Без потерь', 'bool'],
   // 1.34: темп и тональность (тональность: «Am» или «8A»; «сочетается с» — соседние по кругу Camelot).
   bpm: ['Темп, BPM', 'num'], key: ['Тональность', 'key'],
 };
@@ -39,6 +41,8 @@ export function smartValue(t, f) {
     case 'last': return meta.last[t.path] ? (now - meta.last[t.path]) / 86400 : 1e9;
     case 'duration': return (t.duration || 0) / 60;
     case 'favorite': return favs.has(t.path);
+    case 'any': return t._s || `${t.title} ${t.artist} ${t.album}`;
+    case 'lossless': return losslessTrack(t);
     case 'bpm': return bpmOf(t);
     case 'key': return keyOf(t);
     default: return t[f] || '';
@@ -85,6 +89,16 @@ export function ruleText(r) {
   const op = SMART_OPS[type][r.op] || '';
   return type === 'bool' || r.op === 'minor' || r.op === 'major' ? `${label}: ${op}` : `${label} ${op} ${r.value}`;
 }
+
+/** Новая подборка сразу появляется в меню, в группе «Подборки». */
+function putSmart(sl) {
+  sl.id = 's' + Date.now().toString(36);
+  meta.smartLists.push(sl);
+  const g = settings.sidebar.groups.find((x) => x.id === 'smart') || settings.sidebar.groups[0];
+  g.items.push({ id: `pin:smartx:${sl.id}`, view: 'smartx', param: sl.id, label: sl.name });
+}
+/** Готовые правила (кнопки-фильтры, поиск словами) → подборка. */
+export function saveSmart(sl) { putSmart(sl); saveMeta(); saveSidebar(); return sl.id; }
 
 export function smartEditor(id = null) {
   const old = id ? meta.smartLists.find((x) => x.id === id) : null;
@@ -138,13 +152,7 @@ export function smartEditor(id = null) {
   $('#sm-save', el).onclick = () => {
     sl.name = sl.name.trim() || 'Подборка';
     if (old) Object.assign(old, sl);
-    else {
-      sl.id = 's' + Date.now().toString(36);
-      meta.smartLists.push(sl);
-      // Новая подборка сразу появляется в меню, в группе «Подборки».
-      const g = settings.sidebar.groups.find((x) => x.id === 'smart') || settings.sidebar.groups[0];
-      g.items.push({ id: `pin:smartx:${sl.id}`, view: 'smartx', param: sl.id, label: sl.name });
-    }
+    else putSmart(sl);
     saveMeta();
     saveSidebar();
     m.close();

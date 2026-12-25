@@ -25,6 +25,8 @@ import { applyEra } from './eras.js';
 import { applyAlive } from './alive.js';
 import { rgBoost } from './pure.js';
 import { glideTo } from './glide.js';
+import { filterItems, filterNone } from './filter.js';
+import { drawPickbar } from './pickbar.js';
 
 // ================= Тема =================
 
@@ -236,8 +238,20 @@ export function keepPics(from, to) {
 }
 
 /** Сетка карточек (1.39.4): в разметке только видимые ряды и запас вокруг, остальное место держат отступы. */
-export function mountGrid(box, items, card) {
+export function mountGrid(box, all, plain, text = (x) => `${x.name || folderName(x.path)} ${x.artist || ''}`) {
   const content = $('#content');
+  // 2.2: Ctrl+F отбирает карточки; сетка при этом рисуется заново в чистом блоке.
+  const f = filterItems(box, all, 'grid', () => {
+    const next = box.cloneNode(false);
+    next.style.padding = '';
+    box.replaceWith(next);
+    mountGrid(next, all, plain, text);
+  }, text);
+  const items = f.items;
+  S.gsel = -1;
+  if (f.none) { box.innerHTML = filterNone(); S.vl = { update() {}, refresh() {}, box, all }; return; }
+  // Номер карточки — для стрелок (peek.js).
+  const card = (x, i) => plain(x).replace(/class="([^"]*)"/, (_, c) => `class="${c}${i === S.gsel ? ' gsel' : ''}" data-gi="${i}"`);
   let first = 0, last = 0, cols = 1, pitch = 0, padT = 0, padB = 0, busy = false;
   const pads = (a, b) => { padT = a; padB = b; box.style.paddingTop = `${a}px`; box.style.paddingBottom = `${b}px`; };
   const measure = () => {
@@ -253,7 +267,7 @@ export function mountGrid(box, items, card) {
     if (!box.isConnected || busy) return;
     busy = true;
     try {
-      if (!last && items.length) { slide(box, [0, 0], [0, Math.min(items.length, 24)], (i) => card(items[i]), false); last = Math.min(items.length, 24); }
+      if (!last && items.length) { slide(box, [0, 0], [0, Math.min(items.length, 24)], (i) => card(items[i], i), false); last = Math.min(items.length, 24); }
       if (force) measure();
       if (!pitch) return;
       const vh = content.clientHeight, top = box.getBoundingClientRect().top - content.getBoundingClientRect().top;
@@ -265,7 +279,7 @@ export function mountGrid(box, items, card) {
       const b = Math.max(a + 1, Math.min(rows, Math.ceil((vh - top) / pitch) + more));
       const start = a * cols, end = Math.min(items.length, b * cols);
       if (!force && start === first && end === last) return;
-      slide(box, [first, last], [start, end], (i) => card(items[i]), force);
+      slide(box, [first, last], [start, end], (i) => card(items[i], i), force);
       first = start; last = end;
       pads(a * pitch, Math.max(0, rows - b) * pitch);
     } finally { busy = false; }
@@ -282,7 +296,13 @@ export function mountGrid(box, items, card) {
     update(true);
     if (i > 0) { content.scrollTop = off + Math.floor(i / cols) * pitch + (c0 === cols ? (i / cols % 1) * pitch : 0); update(); }
   });
-  S.vl = { update, refresh: () => update(true), box };
+  // Для стрелок: где карточка на экране, сколько их в ряду и какая первой видна целиком.
+  const grid = {
+    items, cols: () => cols,
+    place: (i) => ({ top: box.getBoundingClientRect().top + Math.floor(i / cols) * pitch, height: pitch - (parseFloat(getComputedStyle(box).rowGap) || 0) }),
+    seen: () => Math.max(0, Math.ceil((content.getBoundingClientRect().top - box.getBoundingClientRect().top) / (pitch || 1))) * cols,
+  };
+  S.vl = { update, refresh: () => update(true), box, grid, all };
   update(true);
   ro.observe(box);
 }
@@ -296,7 +316,15 @@ export function shiftRows(from, dir) {
   }
 }
 
-export function mountList(host, items, ctx = {}) {
+export function mountList(host, all, ctx0 = {}) {
+  // 2.2: кнопки-фильтры и Ctrl+F. Дальше список живёт с отобранными песнями, «Слушать» играет их же.
+  const f = filterItems(host, all, 'list', () => mountList(host, all, ctx0));
+  const items = f.items, ctx = { ...ctx0 };
+  if (f.on) {
+    const keep = new Set(items);
+    if (ctx.idx) ctx.idx = ctx.idx.filter((_, i) => keep.has(all[i]));
+    ctx.own = false;
+  }
   S.viewList = items;
   S.viewCtx = ctx;
   S.sel = S.selFrom = -1;
@@ -307,6 +335,8 @@ export function mountList(host, items, ctx = {}) {
   const lay = () => { ctx.cols = fitCols(width(), colsOn(), !!ctx.third); host.style.setProperty('--cols', ctx.cols.tpl); return ctx.cols; };
   const head = () => `<div class="tl-n" title="${esc(tl('Выбрать столбцы'))}"><span>#</span><button class="tl-cols" data-cols>${I.columns}</button></div><div>Название</div>${ctx.cols.ids.map((id) => (id === 'own' ? `<div>${ctx.third === 'played' ? 'Когда' : 'Почему'}</div>` : `<div class="th-${id}">${colHead(id)}</div>`)).join('')}`;
   lay();
+  drawPickbar();
+  if (f.none) { host.innerHTML = filterNone(); S.vl = { update() {}, refresh() {}, box: host.firstElementChild, count: 0, all }; return; }
   host.innerHTML = `<div class="tl-head overline">${head()}</div>
     <div class="vlist" style="height:${count * ROW}px"></div>`;
   const box = host.querySelector('.vlist');
@@ -324,7 +354,7 @@ export function mountList(host, items, ctx = {}) {
   };
   // Столбцы сменились или список стал другой ширины.
   const recols = () => { const was = ctx.cols.ids.join(); if (!box.isConnected || lay().ids.join() === was) return; host.querySelector('.tl-head').innerHTML = head(); update(true); };
-  S.vl = { update, refresh: () => { recols(); update(true); }, recols, box, count };
+  S.vl = { update, refresh: () => { recols(); update(true); }, recols, box, count, all };
   update(true);
   const ro = new ResizeObserver(() => { if (box.isConnected) recols(); else ro.disconnect(); });
   ro.observe(host);

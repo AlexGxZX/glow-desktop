@@ -1,5 +1,7 @@
 // Glow для ПК — player.js (часть интерфейса, вынесена из main.js).
 
+import { readWords } from './ear.js';
+import { drawPanel, panelLine } from './panel.js';
 import { genreTrack } from './genrestyle.js';
 import { t as tl } from './i18n.js';
 import { eqActive } from './peq.js';
@@ -728,12 +730,15 @@ export async function loadLyrics(force = false) {
   S.lyrics = parseLrc(text || '');
   if (S.lyrics && S.lyrics.synced) for (const l of S.lyrics.lines) l.ws = l.words ? wordEnds(l) : estimateWords(l);
   S.lyricsFor = t.path;
+  readWords();
   if (settings.lyrTranslate) translateLyrics();
   $('#b-lyrics').classList.toggle('on', !!S.lyrics);
   if (S.nowOpen && settings.nowSide === 'lyrics') renderNowRight();
+  drawPanel();
 }
 
 export function updateLyricsLine(force = false) {
+  panelLine();
   if (!S.nowOpen || !S.lyrics || !S.lyrics.synced) return;
   const box = $('#ly');
   if (!box) return;
@@ -829,6 +834,7 @@ export function toggleQueue(force) {
     fadeHide(q, 200);
   }
   renderQueue();
+  drawPanel();
   updateButtons();
   setTimeout(() => S.vl && S.vl.update(true), 0);
 }

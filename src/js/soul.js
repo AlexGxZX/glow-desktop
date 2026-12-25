@@ -3,6 +3,8 @@
 // По этому визуализатор и клип выбирают картину и меняют её характер. Всё считается на компьютере, без интернета.
 //
 // Откуда берётся:
+//   слух     — нейросеть (ear.js, 2.2), если её скачали: настроение по звуку через каждые 5 с и эмоции строк;
+//              тогда она главная, а остальное только уточняет;
 //   звук     — ярость (плотный шум в середине, как крик и дисторшн, на фоне того, как песня звучит обычно);
 //   нотная часть — тональность и темп; карта трека — громкость и части;
 //   смысл    — слова рядом с текущей строкой, вся песня целиком, название и жанр.
@@ -35,7 +37,7 @@ export function themesOf(text) {
 }
 // Что образ говорит о чувстве.
 const TONE = {
-  love: { tender: 0.8 }, rain: { sad: 0.8 }, alone: { sad: 0.9 }, death: { dark: 0.9, sad: 0.25 }, war: { angry: 1, dark: 0.3 }, party: { joy: 0.9 },
+  love: { tender: 0.8 }, rain: { sad: 0.8 }, alone: { sad: 0.9 }, death: { dark: 0.8, sad: 0.1 }, war: { angry: 1, dark: 0.3 }, party: { joy: 0.9 },
   summer: { joy: 0.6 }, broken: { sad: 0.6 }, night: { dark: 0.35 }, fire: { angry: 0.3 }, winter: { sad: 0.3 }, dream: { tender: 0.35 }, sky: { joy: 0.2 },
 };
 const GENRE = {
@@ -44,14 +46,39 @@ const GENRE = {
 };
 const GENRE_THEME = { synthwave: { road: 0.7, city: 0.5 }, ambient: { sky: 0.4, dream: 0.4 }, metal: { fire: 0.5, death: 0.4 }, disco: { party: 0.7 }, classical: { dream: 0.4 }, electronic: { party: 0.3 }, ost: { sky: 0.3 }, punk: { war: 0.3 }, chip: { party: 0.3 } };
 
+// Жанры, где злость — норма, даже если песня ровная и крика «на фоне тишины» в ней нет.
+const ROUGH = /phonk|фонк|drill|дрилл|trap ?metal|трэп-?метал|horror ?core|hard ?core|хардкор|hard ?style|gabber|industrial|индастриал|death|black metal|thrash|rage/i;
+const CALMG = /ambient|эмбиент|lo-?fi|chill|acoustic|акуст|piano|classic|класси/i;
+// Слух: 0,5 — как у обычной песни, поэтому чувство начинается заметно выше.
+const felt = (x) => ss(0.5, 0.86, x);
+export const EAR_FEELS = ['angry', 'sad', 'joy', 'tender', 'dark', 'calm', 'energy', 'scream'];
+/** Восемь чисел слуха в момент t: между замерами — плавно. line — { step, n, v } от ядра. */
+export function earLine(line, t) {
+  const n = line && line.n, k = n ? line.v.length / n : 0;
+  if (!k) return null;
+  // Окно длиной 10 с: замер i относится к его середине.
+  const x = clamp((t - 5) / line.step, 0, k - 1), i = Math.floor(x), f = x - i, j = Math.min(k - 1, i + 1), o = {};
+  EAR_FEELS.forEach((id, a) => { o[id] = (line.v[i * n + a] * (1 - f) + line.v[j * n + a] * f) / 255; });
+  return o;
+}
+/** Чувства из чисел слуха. Сильное гасит противоположное: злая песня не «нежная», весёлая — не «мрачная». */
+export function earFeel(e) {
+  const o = { angry: felt(Math.max(e.angry, e.scream * 0.95)), sad: felt(e.sad), joy: felt(e.joy), tender: felt(e.tender), dark: felt(e.dark) };
+  o.sad *= 1 - 0.8 * o.angry; o.tender *= 1 - 0.9 * o.angry; o.joy *= 1 - 0.5 * o.angry;
+  o.dark = Math.max(o.dark * (1 - 0.6 * o.joy), 0.3 * o.angry);
+  return o;
+}
+
 const zero = () => ({ sad: 0, angry: 0, tender: 0, joy: 0, dark: 0 });
 const addTone = (o, th, w) => { for (const k in th) for (const f in TONE[k] || {}) o[f] += TONE[k][f] * Math.min(2, th[k]) * w; };
 
 /**
  * Песня целиком. x: { title, album, genre, key («Am»), bpm, lines: [{t, text, end}] }.
+ * ear — { all: 22 числа, line, emo } из ear.js или null.
  * lines без времени тоже годятся: тогда смысл один на всю песню.
  */
-export function songSoul({ title = '', album = '', genre = '', key = '', bpm = 0, lines = [] } = {}) {
+export function songSoul({ title = '', album = '', genre = '', key = '', bpm = 0, lines = [], ear = null } = {}) {
+  const heard = ear && (ear.all || ear.line), emo = ear && ear.emo;
   const feel = zero(), themes = {}, L = [], fam = genreFamily(genre);
   const name = themesOf(title), rec = themesOf(album);
   addTone(feel, name, 0.5); addTone(feel, rec, 0.15);
@@ -62,21 +89,35 @@ export function songSoul({ title = '', album = '', genre = '', key = '', bpm = 0
   for (const q of lines || []) {
     const s = q && q.text; if (!s || !/\p{L}/u.test(s)) continue;
     n++;
-    const th = themesOf(s), mood = lineMood(s, 0.72);
+    const th = themesOf(s), mood = lineMood(s, 0.72), em = emo && emo.get(s.trim());
     for (const k in th) all[k] = (all[k] || 0) + 1;
-    addTone(tone, th, 1); if (mood === 'scream') tone.angry += 1; else if (mood) tone[mood] += 1;
-    if (q.t >= 0) L.push({ t: q.t, e: q.end > q.t ? q.end : q.t + 4, th, mood });
+    // Понимать фразу целиком надёжнее, чем искать в ней слова: «не плачь» — не грусть.
+    const say = em ? { joy: Math.max(em[0], em[3] * 0.6), sad: em[1], angry: em[2], dark: em[4] * 0.8, tender: th.love ? 0.5 * (1 - em[2]) : 0 } : null;
+    if (say) for (const k in say) tone[k] += say[k] * 0.8;
+    else { addTone(tone, th, 1); if (mood === 'scream') tone.angry += 1; else if (mood) tone[mood] += 1; }
+    if (q.t >= 0) L.push({ t: q.t, e: q.end > q.t ? q.end : q.t + 4, th, mood, say });
   }
   if (n) {
     for (const k in all) themes[k] = (themes[k] || 0) + Math.min(1, all[k] / n * 6);
     for (const f of FEELS) feel[f] += Math.min(0.6, tone[f] / n * 2.2);
   }
-  const g = GENRE[fam] || {};
-  for (const f in g) feel[f] += g[f];
-  if (/m$/.test(key)) { feel.sad += 0.22; feel.dark += 0.12; } else if (key) feel.joy += 0.16;
-  if (bpm > 0) { feel.sad += 0.14 * ss(100, 70, bpm); feel.joy += 0.14 * ss(108, 128, bpm); }
-  for (const f of FEELS) feel[f] = clamp(feel[f], 0, 0.85);
-  return { feel, themes, lines: L, fam, hard: fam === 'metal' || fam === 'punk' };
+  const rough = ROUGH.test(genre), minor = /m$/.test(key);
+  if (heard) {
+    // Слух уже слышал песню: слова только подправляют, тональность и жанр больше не гадают.
+    for (const f of FEELS) feel[f] *= f === 'tender' ? 0.5 : 0.6;
+    const e = ear.all ? earFeel(Object.fromEntries(EAR_FEELS.map((k, i) => [k, ear.all[i] / 255]))) : zero();
+    for (const f of FEELS) feel[f] = clamp(e[f] * 0.85 + feel[f] * (0.4 + 0.6 * e[f]), 0, 0.95);
+  } else {
+    const g = GENRE[fam] || {};
+    for (const f in g) feel[f] += g[f];
+    if (rough) { feel.angry += 0.5; feel.dark += 0.25; }
+    // Минор сам по себе не грусть: грустит только спокойный минор, это решает step по громкости.
+    if (minor) feel.dark += 0.08; else if (key) feel.joy += 0.16;
+    if (bpm > 0 && !rough) { feel.sad += 0.14 * ss(100, 70, bpm); feel.joy += (minor ? 0.05 : 0.14) * ss(108, 128, bpm); }
+    if (rough) { feel.sad *= 0.3; feel.tender *= 0.3; feel.joy *= 0.5; }
+    for (const f of FEELS) feel[f] = clamp(feel[f], 0, 0.85);
+  }
+  return { feel, themes, lines: L, fam, minor: minor && !heard && !rough, soft: CALMG.test(genre), ear: ear && ear.line ? ear.line : null, hard: fam === 'metal' || fam === 'punk' || rough };
 }
 
 /** Обычная для песни резкость, дБ, из карты трека (hr — через 0,5 с, 0…255 ↔ −60…0 дБ) или null. */
@@ -107,6 +148,8 @@ export class Soul {
   set(song, map) {
     const was = this.song;
     this.song = song || songSoul(); this.map = map || null; this.use = usualHarsh(map);
+    // Песня резкая от начала до конца: «на фоне обычного» ярости не слышно, но она злая вся.
+    this.raw = this.use === null || this.song.soft ? 0 : ss(-15, -9, this.use);
     if (!was || !song || was !== song) { this.hi = -90; this.lo = -60; this.fl = -9; this.base = null; this.age = 0; this.armed = true; this.ti = 0; }
     return this;
   }
@@ -139,6 +182,9 @@ export class Soul {
       rage *= this.use === null ? 0.9 * ss(-17, -11, x) : ss(-23, -14, x) * heldAt(m.hr, usual, t);
       if (S.hard) rage = Math.max(rage, 0.62 * ss(-19, -12, x) * ss(0.25, 0.6, level));
     }
+    const E = earLine(S.ear, t), ef = E && earFeel(E);
+    // Слух узнаёт крик и злость сам, даже если песня такая вся; громкость решает, звучит ли это прямо сейчас.
+    if (E && level > 0.05 && play > 0.5) rage = Math.max(rage * (0.45 + 0.55 * ss(0.4, 0.62, Math.max(E.scream, E.angry))), 0.92 * ss(0.6, 0.86, E.scream) * ss(0.5, 0.78, E.angry), 0.5 * ss(0.72, 0.92, E.angry) * ss(0.5, 0.75, E.energy));
     // Слова рядом: строка, что звучит, и немного до и после неё.
     const near = zero(), th = {};
     let shout = 0;
@@ -147,8 +193,9 @@ export class Soul {
       const d = t < q.t ? (q.t - t) / 3 : t > q.e ? (t - q.e) / 14 : 0;
       if (d >= 1) continue;
       const w = (1 - d) ** 1.5;
-      addTone(near, q.th, 0.5 * w);
-      if (q.mood === 'scream') shout = Math.max(shout, w); else if (q.mood) near[q.mood] += 0.45 * w;
+      if (q.say) for (const k in q.say) near[k] = Math.max(near[k], q.say[k] * 0.7 * w);
+      else { addTone(near, q.th, 0.5 * w); if (q.mood && q.mood !== 'scream') near[q.mood] += 0.45 * w; }
+      if (q.mood === 'scream') shout = Math.max(shout, w);
       for (const k in q.th) th[k] = Math.max(th[k] || 0, w * 1.6);
     }
     for (const k in S.themes) th[k] = (th[k] || 0) + S.themes[k];
@@ -157,13 +204,18 @@ export class Soul {
     rage = clamp(rage + 0.25 * near.angry * rage);
     const slow = (k, x, up, dn) => { o[k] += (x - o[k]) * (1 - Math.exp(-dt / (x > o[k] ? up : dn))); };
     slow('rage', rage, 0.12, 0.9);
-    const calm = 1 - ss(0.35, 0.85, en), loud = 1 - calm, f = S.feel, R = o.rage;
+    let f = S.feel;
+    // По секундам слух знает больше, чем про песню в целом.
+    if (ef) { const g = f; f = {}; for (const k of FEELS) f[k] = ef[k] * 0.7 + g[k] * 0.3; }
+    const calm = 1 - ss(0.35, 0.85, en), loud = 1 - calm, R = o.rage;
+    if (S.minor) { f = { ...f, sad: f.sad + 0.26 * calm, dark: f.dark + 0.05 * loud }; }
+    if (this.raw && !ef) f = { ...f, angry: f.angry + 0.5 * this.raw * loud, sad: f.sad * (1 - 0.7 * this.raw), tender: f.tender * (1 - this.raw) };
     slow('sad', clamp((f.sad + near.sad) * (0.65 + 0.55 * calm) * (1 - 0.8 * R)), 1.6, 2.2);
     slow('angry', clamp((f.angry + near.angry) * (0.35 + 0.75 * loud) + 0.6 * R), 0.6, 2);
     slow('tender', clamp((f.tender + near.tender) * (0.7 + 0.4 * calm) * (1 - R)), 1.6, 2.2);
     slow('joy', clamp((f.joy + near.joy) * (0.45 + 0.75 * loud) * (1 - R) * (1 - 0.6 * f.dark)), 1.6, 2.2);
     slow('dark', clamp(f.dark + near.dark + 0.35 * R), 1.6, 2.2);
-    slow('energy', clamp(en * 0.75 + 0.25 * level * 1.3 + 0.4 * R), 0.4, 1.2);
+    slow('energy', clamp((E ? en * 0.5 + 0.4 * ss(0.25, 0.75, E.energy * 0.6 + (1 - E.calm) * 0.4) : en * 0.75) + 0.25 * level * 1.3 + 0.4 * R), 0.4, 1.2);
     o.hit = 0;
     if (this.armed && o.rage > 0.55) { this.armed = false; o.hit = 1; } else if (o.rage < 0.2) this.armed = true;
     o.k = d.k; o.build = d.build; o.themes = th;
@@ -172,7 +224,12 @@ export class Soul {
 
   /** Коротко словами для подсказки: «грусть, темнота · дождь и слёзы». */
   words() {
-    const o = this.out, a = ['rage', 'sad', 'tender', 'joy', 'dark'].filter((k) => o[k] > 0.28).sort((x, y) => o[y] - o[x]).slice(0, 2).map((k) => FEEL_NAMES[k]);
+    const o = this.out, v = { rage: o.rage, sad: o.sad, angry: o.rage > 0.45 ? 0 : o.angry, tender: o.tender, joy: o.joy, dark: o.dark };
+    const l = Object.keys(v).filter((k) => v[k] > 0.28).sort((x, y) => v[y] - v[x]);
+    // Второе слово — только если оно почти так же заметно: иначе подпись спорит сама с собой.
+    const a = l.filter((k, i) => i < 2 && v[k] > v[l[0]] * 0.55).map((k) => FEEL_NAMES[k]);
+    // Ни одно чувство не выделяется — скажем хотя бы, как песня движется.
+    if (!a.length) a.push(o.energy > 0.68 ? 'драйв' : o.energy < 0.36 ? 'спокойствие' : 'ровное настроение');
     const b = Object.entries(o.themes).filter((x) => x[1] >= 0.6).sort((x, y) => y[1] - x[1]).slice(0, 2).map((x) => THEME_NAMES[x[0]]);
     return [a.join(', '), b.join(', ')].filter(Boolean).join(' · ');
   }
@@ -194,6 +251,8 @@ export function pickScene(scenes, st, recent, rnd, off = []) {
     if (P.mood === 'rage') { if (!rage && !(st.angry > 0.75 && st.energy > 0.7)) return -9; } else if (rage && !T.rage) return -4;
     let s = -1.7 * Math.abs(E[P.mood] - en);
     for (const k in T) { const v = k in st && typeof st[k] === 'number' ? st[k] : Math.min(1.6, st.themes[k] || 0); s += T[k] * v * 1.15; }
+    // Картина не о том: нежная под злую песню, мёртвая под весёлую.
+    s -= 0.9 * ((T.tender || 0) + (T.love || 0) + (T.sad || 0) * 0.6 + (T.dream || 0) * 0.4) * st.angry + 0.7 * ((T.death || 0) + (T.sad || 0) + (T.alone || 0) * 0.6) * st.joy + 0.7 * ((T.party || 0) + (T.angry || 0) + (T.joy || 0) * 0.6) * st.sad;
     const i = recent.lastIndexOf(id);
     if (i >= 0) s -= 1.9 / (recent.length - i) ** 0.7;
     return s;

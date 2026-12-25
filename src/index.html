@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="two.css" />
   <link rel="stylesheet" href="scapes.css" />
   <link rel="stylesheet" href="show.css" />
+  <link rel="stylesheet" href="library.css" />
 </head>
 <body class="style-aura">
   <div id="bg-art" aria-hidden="true"></div>
@@ -57,11 +58,13 @@
 
     <aside id="queue" class="queue hidden">
       <div class="queue-head">
-        <div class="heading">Очередь</div>
-        <button class="btn-text" id="queue-clear">Очистить</button>
-        <button class="icon-btn" id="queue-close" data-icon="close" title="Закрыть очередь (Q)"></button>
+        <div class="pn-tabs" role="tablist"><button role="tab" data-ptab="queue">Очередь</button><button role="tab" data-ptab="text">Текст</button><button role="tab" data-ptab="info">О треке</button></div>
+        <button class="icon-btn" id="queue-clear" data-icon="trash" title="Очистить очередь"></button>
+        <button class="icon-btn" id="queue-close" data-icon="close" title="Закрыть панель (Q)"></button>
       </div>
       <div id="queue-list" class="queue-list"></div>
+      <div id="panel-text" class="pn-body"></div>
+      <div id="panel-info" class="pn-body"></div>
     </aside>
 
     <footer class="playerbar" id="playerbar">

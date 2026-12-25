@@ -40,6 +40,8 @@ export const DEFAULTS = {
   karVoice: 0, karSolo: false, karCompute: 'auto', karCacheGb: '10', asrCompute: 'auto',
   mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true, seekLook: '',
   autoContinue: true, gapless: true, replayGain: 'track', rgPreamp: 0, resume: true,
+  // 2.2: кнопки-фильтры над списком; вкладка правой панели (queue | text | info).
+  listChips: true, panelTab: 'queue',
   volume: 0.8, muted: false, sort: 'title', sorts: {}, navOffer: false, bareWas: null,
   // Мини-плеер (1.32): скин (classic — прежний вид), масштаб, поверх окон, экран DISP.
   miniSkin: 'classic', miniScale: 1, miniTop: true, miniDisp: 0, miniSkinHint: false,
@@ -55,7 +57,7 @@ export const DEFAULTS = {
   // Подсказки (1.33): всплывашки, значки «?», точки «новое»; tipsTour — тур предложен; tipsSeen — погашенные точки.
   // 2.1: свет по инструментам и какие огни погашены; какие картины визуализатора не показывать.
   clipLook: 'show', clipSize: 'story', clipLen: 30, clipFps: 30, clipWords: true, clipMade: 0, trackCols: null,
-  instLight: false, instPower: 0.8, instOff: [], milkOff: [],
+  instLight: false, instPower: 0.8, instOff: [], milkOff: [], milkTag: true, earAsk: true,
   tipsHover: true, tipsHelp: true, tipsNew: true, tipsTour: false, tipsSeen: null,
   // 1.40: welcome — «ask», пока новичок не выбрал режим; setMode — настройки simple | fine; tipsGuide — знакомство с функциями по ходу дела.
   // Здесь значения для тех, кто обновился: у них ничего не меняется.
@@ -136,7 +138,7 @@ export const S = {
   tracks: [], byPath: new Map(), albums: [], albumByKey: new Map(), artists: [], artistByName: new Map(),
   genres: [], folders: [],
   queue: [], qi: -1, orig: null, shuffle: false, repeat: 'off',
-  view: { name: 'tracks', param: null }, back: [], viewList: [], viewCtx: {}, vl: null, sel: -1, pick: new Set(), selFrom: -1,
+  view: { name: 'tracks', param: null }, back: [], viewList: [], viewCtx: {}, vl: null, sel: -1, gsel: -1, pick: new Set(), selFrom: -1,
   palette: null, theme: null,
   lyrics: null, lyricsFor: null, lyIdx: -1,
   sleep: null, scanning: false,

@@ -34,6 +34,8 @@ import { initHoliday } from './newyear.js';
 import { initMaps } from './songmap.js';
 import { initPrint } from './print.js';
 import { initMood } from './mood.js';
+import { initEar } from './ear.js';
+import { scheduleTaste } from './similar.js';
 import { initDj } from './djui.js';
 import { initStage, placeStage } from './stage.js';
 import { initStart, markFresh } from './start.js';
@@ -117,7 +119,7 @@ export function bindScrollHead() {
   const upd = () => {
     const title = $('.view-head .display', c);
     // В настройках вместо шапки прилипают вкладки.
-    const show = c.scrollTop > 180 && !!title && !c.querySelector('.set-tabs');
+    const show = c.scrollTop > 180 && !!title && !c.querySelector('.set-tabs, .flt.on, .flt.find');
     head.classList.toggle('show', show);
     if (show) {
       $('#sh-title').textContent = title.textContent;
@@ -207,6 +209,8 @@ export async function init() {
   initMaps();
   initPrint(renderWave);
   initMood();
+  initEar(); // настроение по звуку и словам (2.2)
+  scheduleTaste(60000);
   initDj(); // темп и тональность (1.34)
   setLibrary(lib || []);
   render();

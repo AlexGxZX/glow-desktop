@@ -120,6 +120,14 @@
         }
         // 1.38: караоке — модель «скачивается» по шагам, голос «отделяется» по запросу теста.
         if (cmd === 'world3d_open' || cmd === 'world3d_close') { (window.__w3d ||= []).push([cmd, args]); return null; }
+        // 2.2: «Слух». Без sessionStorage 'ear' модели не скачаны; ключ 'earAll' — { путь: 22 числа }.
+        if (cmd === 'ear_status') return { ready: !!sessionStorage.getItem('ear'), mb: 109, have: 0 };
+        if (cmd === 'ear_download') { for (const d of [0.3, 1]) { window.__glowEmit('ear-progress', { done: 109e6 * d, total: 109e6 }); await new Promise((r) => setTimeout(r, 80)); } sessionStorage.setItem('ear', '1'); return null; }
+        if (cmd === 'ear_delete') { sessionStorage.removeItem('ear'); return null; }
+        if (cmd === 'ear_all') return JSON.parse(sessionStorage.getItem('earAll') || '{}');
+        if (cmd === 'ear_get') return Array(22).fill(0).map((_, i) => ([215, 40, 60, 40, 190, 30, 215, 170][i] ?? 120));
+        if (cmd === 'ear_line') return { step: 5, n: 8, v: [].concat(...Array(40).fill([215, 40, 60, 40, 190, 30, 215, 170])) };
+        if (cmd === 'ear_text') return args.lines.map((s) => (/груст|sad/i.test(s) ? [5, 200, 10, 5, 20] : [10, 20, 200, 20, 20]));
         if (cmd === 'asr_models') return ['lite', 'fast', 'best'].map((id, i) => ({ id, mb: [78, 190, 547][i], have: (window.__asr ||= []).includes(id) }));
         if (cmd === 'asr_download') { window.__asr.push(args.id); return null; }
         if (cmd === 'asr_delete') { window.__asr = window.__asr.filter((x) => x !== args.id); return null; }

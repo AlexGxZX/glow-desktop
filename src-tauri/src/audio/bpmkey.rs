@@ -39,7 +39,7 @@ pub struct BpmKey {
 
 static BUSY: Mutex<()> = Mutex::new(());
 
-fn file_stamp(path: &str) -> (u64, u64) {
+pub(crate) fn file_stamp(path: &str) -> (u64, u64) {
     let p = Path::new(crate::cue::file_part(path));
     let m = fs::metadata(p).ok();
     let mtime = m
