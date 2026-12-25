@@ -164,6 +164,10 @@ if (process.env.GLOW_LOOKS) {
 
 const mod = (pg, file, fn, arg) => pg.evaluate(`(async (a) => (${fn})(await import('./js/${file}.js'), a))(${JSON.stringify(arg ?? null)})`);
 
+// Тестовая песня длится 12 секунд. На медленной машине она кончается посреди проверки, и всё сбивает следующая:
+// перед долгими шагами возвращаем её в начало.
+const rewind = (pg) => pg.evaluate(async () => { (await import('./js/state.js')).engine.seek(0); });
+
 await scenario('медиатека загружается, трек играет', async (pg) => {
   check(await pg.$$eval('.row', (r) => r.length) > 5, 'нет строк в списке треков');
   await pg.dblclick('.row[data-i="0"]');
@@ -583,6 +587,7 @@ await scenario('игровой режим: своя клавиша, всплыв
   const hk = await pg.evaluate(() => window.__glowHotkeys);
   check(hk.on && hk.keys.like === 'Ctrl+Alt+KeyF' && hk.keys.play === 'Ctrl+Alt+Space', 'клавиша не ушла в Rust: ' + JSON.stringify(hk));
   check((await pg.textContent('[data-cmd="hk-set"][data-key="like"]')).includes('Ctrl+Alt+F'), 'подпись клавиши не обновилась');
+  await rewind(pg);
   await pg.click('[data-cmd="game-test"]');
   const ov = await pg.evaluate(() => window.__glowOverlay);
   check(ov && ov.mode === 'test' && ov.payload.kind === 'track' && ov.payload.title, 'всплывашка не вызвана: ' + JSON.stringify(ov));
@@ -3055,6 +3060,7 @@ await scenario('визуализатор: G, сцены, закрепить, в�
   await pg.screenshot({ path: path.join(shots, 'milk.png') });
   // 2.2: у «Кино» и пейзажей не остаётся полосы сверху, плеер поверх картины, табличка над полосой трека, название видно всегда.
   for (const id of ['aurora', 'halo', 'anime']) {
+    await rewind(pg);
     const r = await inApp(pg, async (id) => {
       const { settings } = await import('./js/state.js'); settings.style = id; (await import('./js/settings.js')).afterSetting('style');
       await new Promise((r) => setTimeout(r, 900));
