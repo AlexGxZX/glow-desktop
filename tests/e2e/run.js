@@ -738,7 +738,8 @@ await scenario('подсказки: всплывашки, «?», тур, точ�
   check(await pg.waitForSelector('.help-pop', { state: 'detached', timeout: 1500 }).then(() => true, () => false), '«?» не закрылся по Esc');
   await pg.click('[data-settab="system"]');
   await pg.click('[data-setpage="tips"]');
-  await sleep(150);
+  await sleep(3500); // к этому времени мог бы прийти вопрос про короткое меню
+  check(!(await pg.$('.tips-offer')), 'второй вопрос сразу после тура');
   await pg.click('[data-cmd="tips-tour"]');
   await pg.waitForSelector('.tour', { timeout: 1500 });
   const n = await pg.textContent('.tour-n');
@@ -2310,6 +2311,10 @@ await scenario('меню скрыто: списки и настройки по �
 await scenario('короткое меню предлагается один раз (2.1.1)', async (pg) => {
   await pg.waitForSelector('.tips-offer.on', { timeout: 9000 });
   check(/короче/.test(await pg.textContent('.tips-offer .heading')), 'предложено не то');
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.waitForSelector('.tips-offer', { state: 'detached', timeout: 3000 });
+  await pg.reload(); // без ответа вопрос приходит при следующем запуске
+  await pg.waitForSelector('.tips-offer.on', { timeout: 9000 });
   const n = () => pg.$$eval('#sidebar .nav[data-view]', (e) => e.filter((x) => x.checkVisibility({ visibilityProperty: true })).length);
   const was = await n();
   await pg.click('[data-offer="yes"]');

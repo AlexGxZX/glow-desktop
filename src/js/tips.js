@@ -460,6 +460,7 @@ export function endTour() {
 }
 
 let offerEl = null;
+let tourAsked = false; // тур уже предлагали в этом запуске
 /** Меню длинное и человек его не настраивал: плейлисты уезжают за край. */
 const longNav = () => settings.sidebar.mode === 'full' && !settings.sidebar.more && settings.sidebar.groups.filter((g) => !g.hidden).reduce((n, g) => n + g.items.filter((it) => !it.hidden).length, 0) >= 16;
 function closeOffer() { if (offerEl) { offerEl.remove(); offerEl = null; } }
@@ -468,6 +469,7 @@ function closeOffer() { if (offerEl) { offerEl.remove(); offerEl = null; } }
 export function offerTour() {
   if (settings.welcome === 'ask') return; // сначала выбор режима (1.40), тур — после него
   if (settings.tipsTour || offerEl || S.mini || tour || window.__GLOW_NO_TOUR) return;
+  tourAsked = true;
   const fresh = settings.tipsGuide || !settings.folders.length;
   offerEl = document.createElement('div');
   offerEl.className = 'tips-offer';
@@ -488,11 +490,13 @@ export function offerTour() {
   requestAnimationFrame(() => offerEl && offerEl.classList.add('on'));
 }
 
-/** Один раз предлагаем короткое меню тем, кто слушает давно (2.1.1). Само ничего не меняется. */
+/** Один раз предлагаем короткое меню тем, кто слушает давно (2.1.1). Само ничего не меняется.
+    Не сразу после тура и не поверх настроек: тогда вопрос ждёт следующего запуска. */
 export function offerShortNav() {
-  if (settings.navOffer || settings.welcome === 'ask' || !settings.tipsTour || offerEl || tour || S.mini || S.nowOpen || S.navEdit || window.__GLOW_NO_TOUR || document.querySelector('.modal-back') || !longNav()) return;
+  if (settings.navOffer || tourAsked || S.view.name === 'settings' || settings.welcome === 'ask' || !settings.tipsTour || offerEl || tour || S.mini || S.nowOpen || S.navEdit || window.__GLOW_NO_TOUR || document.querySelector('.modal-back') || !longNav()) return;
   offerEl = document.createElement('div');
   offerEl.className = 'tips-offer';
+  offerEl.dataset.kind = 'nav';
   offerEl.setAttribute('role', 'dialog');
   offerEl.innerHTML = '<div class="heading">Сделать меню короче?</div><div class="caption">Главное останется на виду, остальное спрячется под «Ещё», а плейлисты поднимутся выше. Вернуть можно в Настройках → Медиатека.</div><div class="tour-act"><button class="btn-text" data-offer="no">Не сейчас</button><span class="spacer"></span><button class="btn primary" data-offer="yes">Сделать короче</button></div>';
   offerEl.addEventListener('click', (e) => {
@@ -514,6 +518,7 @@ function scheduleScan() {
   scanQueued = true;
   requestAnimationFrame(() => {
     scanQueued = false;
+    if (offerEl && offerEl.dataset.kind === 'nav' && S.view.name === 'settings') closeOffer();
     if (settings.tipsHelp !== false) decorateHelp(document.body);
     markNew();
   });
