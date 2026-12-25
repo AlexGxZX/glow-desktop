@@ -1727,6 +1727,8 @@ await scenario('очередь: перенос мышью, удаление и �
     p.playTracks(l.slice(0, 14), 0); p.toggleQueue(true);
   });
   await sleep(500);
+  // Тестовая песня длится 12 секунд: на медленной машине она успевала кончиться сама посреди проверки.
+  await pg.evaluate(async () => { (await import('./js/state.js')).engine.pause(); });
   const names = () => pg.evaluate(async () => { const { S } = await import('./js/state.js'); return { q: [...S.queue], dom: [...document.querySelectorAll('#queue-list .q-item')].map((x) => +x.dataset.qi), qi: S.qi }; });
   const at = (i) => pg.evaluate((i) => { const r = document.querySelector(`#queue-list [data-qi="${i}"]`).getBoundingClientRect(); return [r.left + 90, r.top + r.height / 2, r.height]; }, i);
   const a = await names();
