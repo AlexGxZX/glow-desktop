@@ -256,3 +256,24 @@ test('караоке: следующая песня считается не ср
   assert.equal(stemsSoon(200, 240, 1), true); // медленной нужна вся песня
   assert.equal(stemsSoon(10, 0, 0), true);
 });
+
+test('радио: числа в английских названиях — английскими словами, на экране как есть (2.2.4)', async () => {
+  const { sayName, hostLine } = await import('../../src/js/radiotext.js');
+  for (const [name, want, near] of [
+    ['4 Non Blondes', 'four Non Blondes'], ['4NonBlondes', 'four NonBlondes'], ['38 Special', 'thirty eight Special'], ['blink-182', 'blink one eighty two'],
+    ['U2', 'U two'], ['2Pac', 'two Pac'], ['50 Cent', 'fifty Cent'], ['The 1975', 'The nineteen seventy five'], ['Sum 41', 'Sum forty one'],
+    ['505', 'five oh five', 'Arctic Monkeys'], ['1979', 'nineteen seventy nine', 'The Smashing Pumpkins'], ['2004', '2004', 'Сплин'], ['99', '99', ''],
+    ['21st Century', 'twenty first Century'], ['20th Century Boy', 'twentieth Century Boy'], ['The B-52s', 'The B fifty twos'], ["80's", 'eighties', 'Queen'],
+    ['Mambo No.5', 'Mambo number five'], ['Part 2', 'Part two'], ['Brick Pt. 2', 'Brick part two'], ['2step', 'two step'], ['Year 2000', 'Year two thousand'], ['2001', 'two thousand one', 'Dr. Dre'],
+    ['10,000 Days', 'ten thousand Days'], ['24/7', 'twenty four seven', 'Kygo'], ['3.5 Miles', 'three point five Miles'], ['007', 'oh oh seven', 'Duran'], ['100% Pure', 'one hundred percent Pure'],
+    ['7Б', '7Б'], ['5\'nizza', 'Пятница'], ['3 сентября', '3 сентября', 'Shufutinsky'], ['Сектор 5 Remix', 'Сектор five Remix'], ['Remix 5 Сектор', 'Remix 5 Сектор'], ['Кукрыниксы', 'Кукрыниксы'],
+  ]) assert.equal(sayName(name, near), want, name);
+  const { sayRu } = await import('../../src/js/radiotext.js');
+  for (const [a, b] of [['1 год', 'один год'], ['17 раз', 'семнадцать раз'], ['22 раза', 'двадцать два раза'], ['2 минуты', 'две минуты'], ['21 минута', 'двадцать одна минута'], ['в 1981 год.', 'в тысяча девятьсот восемьдесят первый год.'],
+    ['в 2000 год', 'в двухтысячный год'], ['в 2010 год', 'в две тысячи десятый год'], ['в 1990 год', 'в тысяча девятьсот девяностый год'], ['в 1900 год', 'в тысяча девятисотый год'], ['3 сентября', 'третье сентября'], ['90-е', 'девяностые'], ['5-й элемент', 'пятый элемент'], ['7Б', 'семь Б'],
+    ['«2004», Сплин', '«две тысячи четыре», Сплин'], ['100 лет', 'сто лет'], ['2 дня', 'два дня'], ['Пятница', 'Пятница'], ['1 000 дней', 'тысяча дней']]) assert.equal(sayRu(a), b, a);
+  const r = hostLine('what', { t: '505', a: '4 Non Blondes' });
+  assert.equal(r.text, 'Сейчас играет «505», 4 Non Blondes.');
+  assert.equal(r.say, 'Сейчас играет «five oh five», four Non Blondes.');
+  assert.ok(hostLine('now', { t: 'x', a: 'y', mood: 'calm', plays: 3, secs: 100, hour: 14, rnd: () => 0.9999 }).pace < 1);
+});

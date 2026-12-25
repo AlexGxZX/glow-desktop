@@ -3294,6 +3294,12 @@ await scenario('голос и радио: команды, чужая речь, �
     await inApp(pg, async () => { window.__was = window.__said.length; (await import('./js/state.js')).S.repeat = 'all'; (await import('./js/player.js')).next(); });
     await more('ведущий промолчал перед следующей песней');
   }
+  // 2.2.4: на экране название как есть, голосу — числа словами и свой темп.
+  await inApp(pg, async () => { window.__was = window.__said.length; const { S } = await import('./js/state.js'), t = S.byPath.get(S.queue[S.qi]); t.title = '505'; t.artist = '4 Non Blondes'; (await import('./js/radio.js')).sayWhat(); });
+  await more('ведущий не ответил, что играет');
+  const nb = await pg.evaluate(() => ({ said: window.__said.at(-1), a: window.__sayArgs }));
+  check(/five oh five.*four Non Blondes/.test(nb.a.text) && nb.a.pace > 0.9, `числа ушли голосу цифрами: ${JSON.stringify(nb)}`);
+  await pg.waitForFunction(() => /«505», 4 Non Blondes/.test((document.querySelector('#onair .oa-t') || {}).textContent || ''));
   // На паузе объявление ждёт, пока песню не включат.
   await inApp(pg, async () => { const { S } = await import('./js/state.js'), P = await import('./js/player.js'); window.__was = window.__said.length; S.qi = (S.qi + 1) % S.queue.length; P.startCurrent(false); });
   await sleep(1500);

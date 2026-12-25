@@ -18,6 +18,7 @@ const SR: u32 = 44_100;
 const HOP: usize = 512 * 6;
 const DIM: usize = 24 * 6;
 const STEPS: usize = 8;
+/// Обычный темп; ведущий меняет его под настроение реплики.
 const SPEED: f32 = 1.05;
 
 macro_rules! at {
@@ -169,7 +170,14 @@ impl Voice {
         })
     }
 
-    fn say(&mut self, d: &Path, text: &str, lang: &str, who: &str) -> Result<Vec<f32>, String> {
+    fn say(
+        &mut self,
+        d: &Path,
+        text: &str,
+        lang: &str,
+        who: &str,
+        pace: f32,
+    ) -> Result<Vec<f32>, String> {
         let bad = |e: ort::Error| e.to_string();
         if !self.styles.contains_key(who) {
             self.styles
@@ -193,7 +201,7 @@ impl Voice {
                 .run(ort::inputs!["text_ids" => &ids, "style_dp" => &dp, "text_mask" => &mask])
                 .map_err(bad)?;
             let (_, v) = o["duration"].try_extract_tensor::<f32>().map_err(bad)?;
-            v.first().copied().unwrap_or(0.0) / SPEED
+            v.first().copied().unwrap_or(0.0) / pace
         };
         if !(0.2..60.0).contains(&secs) {
             return Err("голос не справился с этой фразой".into());
@@ -204,7 +212,10 @@ impl Voice {
                 .run(ort::inputs!["text_ids" => &ids, "style_ttl" => &ttl, "text_mask" => &mask])
                 .map_err(bad)?;
             let (s, v) = o["text_emb"].try_extract_tensor::<f32>().map_err(bad)?;
-            (s.iter().map(|x| *x as usize).collect::<Vec<_>>(), v.to_vec())
+            (
+                s.iter().map(|x| *x as usize).collect::<Vec<_>>(),
+                v.to_vec(),
+            )
         };
         let emb = t(dims, emb)?;
         let len = (secs * SR as f32) as usize;
@@ -229,10 +240,7 @@ impl Voice {
                 .to_vec();
         }
         let xt = t(vec![1, DIM, frames], x)?;
-        let o = self
-            .wave
-            .run(ort::inputs!["latent" => &xt])
-            .map_err(bad)?;
+        let o = self.wave.run(ort::inputs!["latent" => &xt]).map_err(bad)?;
         let (_, w) = o["wav_tts"].try_extract_tensor::<f32>().map_err(bad)?;
         let mut w = w[..len.min(w.len())].to_vec();
         let peak = w.iter().fold(0f32, |a, x| a.max(x.abs()));
@@ -336,6 +344,7 @@ pub async fn tts_say(
     lang: String,
     voice: String,
     free: bool,
+    pace: Option<f32>,
 ) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut g = NET.lock().unwrap_or_else(|e| e.into_inner());
@@ -354,7 +363,8 @@ pub async fn tts_say(
             *g = Some(Voice::open(&d)?);
         }
         let text: String = text.chars().take(400).collect();
-        let w = g.as_mut().unwrap().say(&d, &text, &lang, &voice)?;
+        let pace = pace.unwrap_or(SPEED).clamp(0.8, 1.3);
+        let w = g.as_mut().unwrap().say(&d, &text, &lang, &voice, pace)?;
         Ok(tauri::ipc::Response::new(wav(&w)))
     })
     .await
@@ -367,7 +377,10 @@ mod tests {
 
     #[test]
     fn text_for_voice() {
-        assert_eq!(prepare("«Ночь»  — моя 🎵 , да", "ru"), "<ru>\"Ночь\" - моя, да.</ru>");
+        assert_eq!(
+            prepare("«Ночь»  — моя 🎵 , да", "ru"),
+            "<ru>\"Ночь\" - моя, да.</ru>"
+        );
         assert_eq!(prepare("Hey!", "en"), "<en>Hey!</en>");
         assert_eq!(prepare("й", "ru").chars().count(), 4 + 2 + 1 + 5);
         assert_eq!(wav(&[0.0, 1.0]).len(), 48);
@@ -381,16 +394,28 @@ mod tests {
         assert!(ready(&d));
         let mut v = Voice::open(&d).unwrap();
         for (i, (who, lang, text)) in [
-            ("M1", "ru", "Ты на волне Радио Glow. Это была «Последний трамвай», а сейчас — Night Drive."),
+            (
+                "M1",
+                "ru",
+                "Ты на волне Радио Glow. Это была «Последний трамвай», а сейчас — Night Drive.",
+            ),
             ("F1", "ru", "Йод, ёлка и ещё немного музыки. Поехали!"),
-            ("F1", "en", "You are listening to Glow Radio. Next up: Neon Coast."),
+            (
+                "F1",
+                "en",
+                "You are listening to Glow Radio. Next up: Neon Coast.",
+            ),
         ]
         .into_iter()
         .enumerate()
         {
             let t = std::time::Instant::now();
-            let w = v.say(&d, text, lang, who).unwrap();
-            println!("{i}: {:.1} с за {:?}", w.len() as f32 / SR as f32, t.elapsed());
+            let w = v.say(&d, text, lang, who, SPEED).unwrap();
+            println!(
+                "{i}: {:.1} с за {:?}",
+                w.len() as f32 / SR as f32,
+                t.elapsed()
+            );
             fs::write(format!("/tmp/voicew/tts-{i}.wav"), wav(&w)).unwrap();
         }
     }

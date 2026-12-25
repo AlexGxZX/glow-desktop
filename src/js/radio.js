@@ -39,13 +39,14 @@ const winVoice = () => {
 export const voiceKind = () => (TTS.ready ? 'glow' : winVoice() ? 'win' : '');
 
 /** Сказать фразу. Обещание — когда договорил (или не вышло). */
-export async function speak(text, { chime = false } = {}) {
+export async function speak(line, { chime = false } = {}) {
+  const { text, say = text, pace = 1.05 } = typeof line === 'string' ? { text: line } : line;
   hush();
   const id = ++R.seq;
   if (settings.audioExclusive) return false; // устройство целиком отдано музыке
   if (TTS.ready) {
     let buf;
-    try { buf = await invoke('tts_say', { text, lang: LANG === 'en' ? 'en' : 'ru', voice: settings.radioVoice || 'M1', free: false }); } catch (e) { console.warn('radio', e); return false; }
+    try { buf = await invoke('tts_say', { text: say, pace, lang: LANG === 'en' ? 'en' : 'ru', voice: settings.radioVoice || 'M1', free: false }); } catch (e) { console.warn('radio', e); return false; }
     if (id !== R.seq) return false;
     if (!R.ctx) R.ctx = new AudioContext();
     const c = R.ctx;
@@ -71,8 +72,8 @@ export async function speak(text, { chime = false } = {}) {
     await new Promise((r) => setTimeout(r, 500));
     if (id !== R.seq) return true;
     await new Promise((done) => {
-      const u = new SpeechSynthesisUtterance(text);
-      u.voice = v; u.lang = v.lang; u.rate = 1.05; u.volume = settings.muted ? 0 : clamp(settings.volume * 1.3, 0.1, 1);
+      const u = new SpeechSynthesisUtterance(say);
+      u.voice = v; u.lang = v.lang; u.rate = pace; u.volume = settings.muted ? 0 : clamp(settings.volume * 1.3, 0.1, 1);
       u.onend = u.onerror = done; R.utt = u; speechSynthesis.speak(u);
     });
   }
@@ -136,7 +137,7 @@ const facts = (t) => {
 function compose(kind, t) {
   const r = hostLine(kind, t ? facts(t) : { used: R.used }, LANG === 'en' ? 'en' : 'ru');
   R.used = [...R.used, r.line].slice(-14);
-  return r.text;
+  return r;
 }
 
 /** Объявить песню, как только она заиграет. На паузе объявление ждёт: после запуска Glow песня стоит, пока её не включат. */
@@ -149,8 +150,8 @@ function announce() {
     if (!settings.radio) return;
     const kind = R.hi ? 'hello' : 'now';
     R.hi = false;
-    R.prev = due.prev; const text = compose(kind, due.t); R.prev = due.t;
-    speak(text, { chime: kind === 'hello' || Math.random() < 0.35 });
+    R.prev = due.prev; const line = compose(kind, due.t); R.prev = due.t;
+    speak(line, { chime: kind === 'hello' || Math.random() < 0.35 });
   }, 900);
 }
 
