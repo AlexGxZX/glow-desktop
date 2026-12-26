@@ -119,6 +119,14 @@ body.square :is(.snd-tabs, .snd-tabs button, .snd-places button) { border-radius
 .q-tag:is(.q-low, .q-real) { color: var(--text); border-style: dashed; border-color: var(--muted); }
 body.square .q-tag { border-radius: 0; }
 .row:not(.playing) .r-sub .q-tag.q-full { color: var(--muted); border-color: var(--line); }
+.row.playing .q-tag, .playerbar .q-tag { color: inherit; border-color: color-mix(in srgb, currentColor 45%, transparent); }
+/* Полосатая подсветка единого света делала играющую строку Monochrome тёмной под тёмным текстом. */
+body.mono .row.playing.lt { background: #f2f2f2 !important; }
+/* Нарисованные плееры (тетрадь, граффити, VHS, кинцуги): метка в углу, пока видны кнопки, чтобы не портить картину. */
+.exp-q { display: none; }
+.now.exp .exp-q { display: block; position: absolute; left: 14px; bottom: 12px; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .25s; }
+.now.exp.exp-bar .exp-q { opacity: 1; }
+.now.exp .exp-q .q-tag { display: inline-block; color: #fff; background: rgb(0 0 0 / .55); border-color: rgb(255 255 255 / .25); }
 .r-sub .q-tag { display: inline-block; margin-left: 8px; opacity: .85; vertical-align: 1px; }
 .pb-by { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pb-by .pb-artist { min-width: 0; }
@@ -188,3 +196,4 @@ body.square :is(.bl-abx button, .ear-side span) { border-radius: 0; }
 .kn-desk i { position: relative; width: 6px; height: 64%; border-radius: 6px; background: var(--line); }
 .kn-desk i::after { content: ''; position: absolute; left: -7px; bottom: calc(var(--v) * 100% - 6px); width: 20px; height: 12px; border-radius: 4px; background: var(--accent); }
 .snd-say + .snd-ab { margin-top: 8px; }
+.td-v + .td-new { margin-left: 12px; }

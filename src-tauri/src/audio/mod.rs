@@ -220,8 +220,6 @@ fn seam(v: &mut [f32], sr: u32, end: bool) {
 
 /// Всё, что стоит между файлом и очередью кусков, кроме декодера.
 struct Chain {
-    /// Звук видео: своя скорость, обрезки тишины и дорожек нет.
-    keep: bool,
     pace: Pace,
     rs: Rs,
     video: Stretch,
@@ -254,7 +252,6 @@ impl Chain {
             }
         };
         Chain {
-            keep,
             pace,
             rs: Rs::new(from, dev),
             video: Stretch::new(dev),

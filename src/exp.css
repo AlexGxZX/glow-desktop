@@ -406,7 +406,7 @@ body.style-vhs .playerbar .icon-btn.on { color: #ff8a4c; }
 #now-scene { display: none; }
 .now.has-exp #now-scene { display: grid; }
 .now.exp { background: #0b0908; }
-.now.exp > :not(#now-exp, .now-top) { display: none !important; }
+.now.exp > :not(#now-exp, .now-top, .exp-q) { display: none !important; }
 .now.exp #now-lyrics { display: none; }
 #now-exp { position: absolute; inset: 0; margin: auto; opacity: 0; transition: opacity .35s ease-out; touch-action: none; }
 .now.exp-ready #now-exp { opacity: 1; }

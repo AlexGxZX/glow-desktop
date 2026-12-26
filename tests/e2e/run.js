@@ -3489,6 +3489,29 @@ await scenario('проверка слуха, слепой тест, громко
   await pg.screenshot({ path: path.join(shots, 'blind-end.png') });
 }, { init: "sessionStorage.setItem('core', '1');" });
 
+await scenario('дутый битрейт: «Найти лучше» только с Яндекс Музыкой (2.3)', async (pg) => {
+  const show = () => inApp(pg, async () => { (await import('./js/views.js')).go('tidy'); });
+  await inApp(pg, async () => { const q = await import('./js/quality.js'), { S } = await import('./js/state.js'); for (const t of S.tracks.filter((x) => x.artist === 'Neon Coast')) q.QUAL.set(t.path, { v: 'puffed', top: 16000, was: 128 }); });
+  await show();
+  await pg.click('[data-td="tab"][data-k="quality"]');
+  await pg.waitForSelector('[data-td="reveal"]');
+  check(!(await pg.$('[data-td="q-find"]')), 'кнопка видна без Яндекс Музыки');
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-settab="online"]');
+  await pg.click('[data-setpage="yandex"]');
+  await pg.click('[data-toggle="ymOn"]');
+  await sleep(400);
+  // Честная копия первой песни есть в медиатеке, у второй — нигде.
+  await inApp(pg, async () => { const { S } = await import('./js/state.js'); const t = S.tracks.find((x) => x.title === 'Night Drive' && x.artist === 'Neon Coast'); S.tracks.push({ ...t, path: 'C:\\Music\\Hi\\Night.flac', bit_depth: 24, sample_rate: 96000 }); });
+  await show();
+  await pg.waitForSelector('[data-td="q-find"]');
+  await pg.evaluate(() => { for (const b of document.querySelectorAll('[data-td="q-find"]')) if (/Night Drive/.test(b.parentElement.textContent)) { b.click(); break; } });
+  await pg.waitForSelector('[data-td="q-own"]');
+  await pg.click('[data-td="q-find"]');
+  await pg.waitForFunction(() => /Лучше не нашлось/.test(document.querySelector('#content').textContent));
+  await pg.screenshot({ path: path.join(shots, 'find-better.png') });
+}, { init: "sessionStorage.setItem('core', '1');" });
+
 await browser.close();
 server.close();
 const bad = results.filter((r) => !r.ok);

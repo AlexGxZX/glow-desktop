@@ -377,7 +377,7 @@ export function updateNowPlaying() {
   $('#mini-cover').innerHTML = t ? coverHtml(t.cover, true) : '';
   // Метка качества (2.3): в Studio и своём плеере есть строка «MP3 · 44.1 кГц · 320 кбит/с», уровень встаёт в неё.
   $('#pb-q').innerHTML = t ? qualTag(t) : '';
-  $('#now-q').innerHTML = t ? qualTag(t) : '';
+  $('#now-q').innerHTML = $('#exp-q').innerHTML = t ? qualTag(t) : '';
   $('#pb-tech').textContent = [techText(t), qualWord(t)].filter(Boolean).join(' · ');
   $('#now-tech').textContent = [techText(t), qualWord(t), bkText(t)].filter(Boolean).join(' · ');
   if ($('#side-now-art')) {

@@ -275,7 +275,7 @@ export class Ambient {
     const off = (t * 0.02) % 1;
     for (let i = 0; i <= 8; i++) {
       const pos = (i / 8 + off) % 1;
-      g.addColorStop(pos, rgba(HOLO_COLORS[i % 4], 0.11 + level * 0.05));
+      g.addColorStop(Math.max(0, Math.min(1, pos)), rgba(HOLO_COLORS[i % 4], 0.11 + level * 0.05));
     }
     cx.fillStyle = g;
     cx.fillRect(0, 0, w, h);
