@@ -50,7 +50,7 @@ export class CoreEngine extends EventTarget {
     this.night = false;
     this.tv = false; // звук как из динамика телевизора (2.0)
     // 2.3: место (0 — нет, 1…5) и его сила, объём в наушниках (0…3), эхо, коррекция по проверке слуха, реставрация.
-    this.place = [0, 0.7]; this.space = 0; this.verb = 0; this.earEq = [[], []]; this.restore = [false, false];
+    this.place = [0, 0.7]; this.road = 0; this.space = 0; this.verb = 0; this.earEq = [[], []]; this.restore = [false, false];
     this.paceOf = () => [1, 1]; // скорость и тон трека: у книг своя, у музыки общая
     this.solid = () => false; // книга или подкаст: без кроссфейда и диджея
     this.ab = null; // петля [A, B], с
@@ -203,13 +203,15 @@ export class CoreEngine extends EventTarget {
       volume: this.muted ? 0 : this.volume * this.volume, muted: this.muted, crossfade: this._crossfade, looping: this.loop,
       eq: p.eq || [], preamp: p.preampDb || 0, balance: p.balance || 0, limiter: p.limiter !== false,
       trim_silence: this.trimSilence, mono: this.mono, crossfeed: this.crossfeed, night: this.night, tv: this.tv,
-      place: this.place, space: this.space, verb: this.verb, ear_eq: this.earEq, restore: this.restore,
+      place: this.place, road: this.road, space: this.space, verb: this.verb, ear_eq: this.earEq, restore: this.restore,
     } }).catch(() => {});
   }
 
   // ---------- Места, скорость и петля (2.3) ----------
 
   setPlace(kind, k) { const v = [kind | 0, Math.max(0, Math.min(1, k))]; if (String(v) === String(this.place)) return; this.place = v; this._set({ place: v }); }
+  /** Дорога за окном «Машины»: 0 — выключена. */
+  setRoad(k) { if (k === this.road) return; this.road = k; this._set({ road: k }); }
   setSpace(n) { if (this.space === (n | 0)) return; this.space = n | 0; this._set({ space: this.space }); }
   setVerb(v) { if (this.verb === v) return; this.verb = v; this._set({ verb: v }); }
   setEarEq(l, r) { const v = [l, r]; if (JSON.stringify(v) === JSON.stringify(this.earEq)) return; this.earEq = v; this._set({ ear_eq: v }); }

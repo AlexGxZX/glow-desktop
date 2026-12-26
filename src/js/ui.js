@@ -119,6 +119,8 @@ export function applyVisualSettings() {
   c.style.setProperty('--pulse', 0);
 }
 
+/** Дорога за окном слышна только в «Машине». */
+export const roadNow = () => (settings.place === 1 && settings.road !== false ? settings.roadK ?? 0.5 : 0);
 export function applyAudio() {
   engine.setVolume(settings.volume);
   engine.setMuted(settings.muted);
@@ -136,6 +138,7 @@ export function applyAudio() {
   engine.setCrossfeed(+settings.crossfeed || 0);
   engine.setNight(settings.nightMode);
   engine.setPlace(settings.place, settings.placeK ?? 0.7);
+  engine.setRoad(roadNow());
   engine.setSpace(+settings.space || 0);
   engine.setEarEq(...earBands(settings.earFix, settings.earFixK));
   engine.setRestore(settings.restoreHigh, settings.restorePunch);

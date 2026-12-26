@@ -11,7 +11,7 @@ import { makeSlider, nextIndex, updateButtons } from './player.js';
 import { semis, stemsSoon } from './pure.js';
 import { toastGo } from './setpages.js';
 import { curTrack, engine, saveSettings, settings, track } from './state.js';
-import { applyAudio } from './ui.js';
+import { applyAudio, roadNow } from './ui.js';
 import { $, $$, TAURI, esc, fmt, invoke, toast } from './util.js';
 
 export const PLACES = [
@@ -181,6 +181,7 @@ function body() {
   if (P.tab === 'place') return `<div class="snd-places">${PLACES.map(([n, ic], i) => `<button data-pl="${i}">${I[ic]}<span>${n}</span></button>`).join('')}</div>
     <div class="caption snd-say" data-say></div>
     ${line('k', 'Сила')}
+    ${settings.place === 1 ? `<div class="snd-row snd-road"><span class="grow" id="snd-road">Дорога за окном</span><button class="toggle" data-road role="switch" aria-labelledby="snd-road"></button></div>${line('road', 'Громкость')}` : ''}
     <div class="snd-h body-strong">Объём в наушниках</div>
     <div class="chips snd-chips">${SPACES.map((n, i) => `<button class="chip" data-sp="${i}">${n}</button>`).join('')}</div>`;
   if (P.tab === 'pace' && book()) {
@@ -207,6 +208,7 @@ function body() {
 const LOG = Math.log(2);
 const RANGE = {
   k: [() => settings.placeK ?? 0.7, (v) => { settings.placeK = Math.round(v * 20) / 20; saveSettings(); engine.setPlace(settings.place, settings.placeK); }, (v) => `${Math.round(v * 100)}%`],
+  road: [() => settings.roadK ?? 0.5, (v) => { settings.roadK = Math.max(0.05, Math.round(v * 20) / 20); settings.road = true; saveSettings(); engine.setRoad(roadNow()); }, (v) => `${Math.round(v * 100)}%`],
   // Середина — обычная скорость, края — вдвое медленнее и вдвое быстрее.
   speed: [() => (Math.log(P.speed) / LOG + 1) / 2, (v) => { P.speed = Math.round(2 ** (v * 2 - 1) * 20) / 20; pace(); }, () => `×${P.speed.toFixed(2)}`],
   semi: [() => (P.link ? Math.max(0, Math.min(1, Math.log(P.speed) / LOG / 2 + 0.5)) : (P.semi + 12) / 24), (v) => { P.link = false; P.semi = Math.round(v * 24) - 12; pace(); }, () => { const n = P.link ? (Math.log(P.speed) / LOG) * 12 : P.semi; return `${n > 0.05 ? '+' : n < -0.05 ? '−' : ''}${Math.abs(n).toFixed(P.link ? 1 : 0)}`; }],
@@ -220,7 +222,7 @@ const put = (el, s) => { const v = tl(s); if (el && el.textContent !== v) el.tex
 function draw() {
   drawAb();
   if (!panel) return;
-  const bk = P.tab === 'pace' && book(), shape = `${P.tab}|${P.tab === 'parts' && D.st && !D.st.have}|${bk ? `${engine.track.path}${chaptersNow(engine.track).length}` : ''}`;
+  const bk = P.tab === 'pace' && book(), shape = `${P.tab}|${P.tab === 'place' && settings.place === 1}|${P.tab === 'parts' && D.st && !D.st.have}|${bk ? `${engine.track.path}${chaptersNow(engine.track).length}` : ''}`;
   const was = panel._shape && panel._shape !== shape ? panel.offsetHeight : 0;
   if (panel._shape !== shape) {
     panel._shape = shape;
@@ -237,6 +239,8 @@ function draw() {
   if (P.tab === 'place') {
     on('[data-pl]', (d) => +d.pl === settings.place);
     on('[data-sp]', (d) => d.sp === String(settings.space));
+    const road = $('[data-road]', panel);
+    if (road) { const x = settings.road !== false; road.classList.toggle('on', x); road.setAttribute('aria-checked', x); $('[data-ps="road"]', panel).parentElement.classList.toggle('dim', !x); }
     put($('[data-say]', panel), PLACES[settings.place][2]);
     $('[data-ps="k"]', panel).parentElement.classList.toggle('dim', !settings.place);
   } else if (bk) {
@@ -274,7 +278,7 @@ function onClick(e) {
   if (!b) return;
   const d = b.dataset;
   if (d.ptb) { P.tab = d.ptb; if (d.ptb === 'parts') status(); draw(); } else if (d.pl) setPlace(+d.pl);
-  else if (d.sp) { settings.space = d.sp; saveSettings(); applyAudio(); mark(); draw(); } else if (d.pp) pacePreset(d.pp);
+  else if ('road' in d) { settings.road = settings.road === false; saveSettings(); engine.setRoad(roadNow()); draw(); } else if (d.sp) { settings.space = d.sp; saveSettings(); applyAudio(); mark(); draw(); } else if (d.pp) pacePreset(d.pp);
   else if ('link' in d) { P.link = !P.link; P.semi = 0; pace(true); } else if (d.ab === 'a') { if (engine.track) { engine.ab && engine.setAb(null); P.a = engine.time; mark(); draw(); } } else if (d.ab === 'b') { if (engine.ab) P.a = engine.ab[0]; setB(); mark(); draw(); } else if (d.ab === 'off') { P.a = null; engine.setAb(null); mark(); draw(); } else if ('prt' in d) setParts(!D.on);
   else if (d.bs) { setBookSpeed(+d.bs); pace(true); } else if (d.jump) engine.seek(Math.max(0, engine.time + +d.jump)); else if ('bend' in d) sleepAtChapter();
   else if (d.ch) { engine.seek(chaptersNow(engine.track)[+d.ch].t); setTimeout(draw, 60); }

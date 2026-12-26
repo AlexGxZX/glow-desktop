@@ -3471,6 +3471,16 @@ await scenario('«Места», скорость, петля и пульт по 
   let a = await aset();
   check(JSON.stringify(a.place) === '[1,0.7]', `место не ушло в ядро: ${JSON.stringify(a.place)}`);
   check(await pg.$('#b-place.on'), 'кнопка «Места» не горит');
+  check(a.road === 0.5, `дорога не поехала вместе с «Машиной»: ${a.road}`);
+  await pg.screenshot({ path: path.join(shots, 'road.png') });
+  await pg.click('[data-road]');
+  check((await aset()).road === 0, 'дорога не выключается');
+  await pg.click('[data-road]');
+  await pg.click('[data-pl="2"]');
+  await sleep(150);
+  check((await aset()).road === 0 && !(await pg.$('[data-road]')), 'дорога осталась в другом месте');
+  await pg.click('[data-pl="1"]');
+  await sleep(300);
   await pg.click('[data-sp="2"]');
   await sleep(150);
   await pg.screenshot({ path: path.join(shots, 'places.png') });
