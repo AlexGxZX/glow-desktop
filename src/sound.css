@@ -91,6 +91,7 @@ body.mono .pal-it.on { background: var(--surface); box-shadow: inset 0 0 0 1px v
 .snd-chips + .snd-line { margin-top: 10px; }
 .snd-desk + .snd-chips { margin-top: 10px; }
 .snd-row { display: flex; align-items: center; gap: 12px; min-height: 32px; font-size: 13px; }
+.snd-road { margin-top: 6px; }
 .snd-ab { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
 .snd-ab .btn { justify-content: center; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 .snd-ab .btn:disabled { opacity: .45; }

@@ -30,6 +30,7 @@ mod mf;
 mod pipeline;
 pub mod parts;
 mod place;
+mod road;
 pub mod lab;
 mod restore;
 pub mod second;
@@ -1048,6 +1049,11 @@ impl Mixer {
         out.iter_mut().for_each(|v| *v = 0.0);
         if !self.playing() {
             self.settle();
+            if self.finished && !self.paused {
+                self.dsp.road_away(out, self.vol_now);
+            } else {
+                self.dsp.road_settle();
+            }
             self.tap.iter_mut().for_each(|v| *v = 0.0);
             if second {
                 second::push(out, self.rate, self.muted);
@@ -1882,6 +1888,8 @@ pub struct AudioParams {
     tempo: Option<f64>,
     /// «Место» (2.3): [какое, сила 0…1]; 0 — нет.
     place: Option<(u8, f32)>,
+    /// Дорога в «Машине»: громкость, 0 — выключена.
+    road: Option<f32>,
     /// Объёмный звук в наушниках: 0 — нет, 1 — комната, 2 — клуб, 3 — зал.
     space: Option<u8>,
     /// Эхо для «медленно и с эхом», 0…1.
@@ -1941,6 +1949,9 @@ pub fn audio_set(p: AudioParams) {
     }
     if let Some((kind, k)) = p.place {
         m.dsp.set_place(kind, k);
+    }
+    if let Some(v) = p.road {
+        m.dsp.set_road(v);
     }
     if let Some(v) = p.space {
         m.dsp.set_space(v);

@@ -3067,6 +3067,7 @@ export const EN = {
  "За стеной": "Next door",
  "Музыка из соседней комнаты: проходят только низы": "Music from the next room: only the bass gets through",
  "Концертный зал": "Concert hall",
+ "Дорога за окном": "Road outside",
  "Сцена впереди, звук отражается от стен": "The stage is in front, the sound bounces off the walls",
  "Зал": "Hall",
  "Всё": "Everything",

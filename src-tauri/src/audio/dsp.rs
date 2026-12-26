@@ -4,6 +4,7 @@
 //! Фильтры — классические биквады (RBJ Audio EQ Cookbook), как у BiquadFilterNode в браузере.
 
 use super::place::{Places, Spatial, Verb};
+use super::road::Road;
 use serde::Deserialize;
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -411,6 +412,9 @@ pub struct Dsp {
     space: Spatial,
     space_kind: u8,
     verb: Verb,
+    /// Дорога в «Машине» (2.3.2): громкость, 0 — выключена.
+    road: Road,
+    road_k: f32,
     preamp: f32,
     /// Усиление сейчас: идёт к `preamp` за 10–20 мс, чтобы ползунок не щёлкал. NaN — звука ещё не было.
     pre_now: f32,
@@ -440,6 +444,8 @@ impl Dsp {
             space: Spatial::default(),
             space_kind: 0,
             verb: Verb::new(rate as f64),
+            road: Road::new(rate as f64),
+            road_k: 0.0,
             preamp: 1.0,
             pre_now: f32::NAN,
             balance: 0.0,
@@ -487,6 +493,8 @@ impl Dsp {
         let v = self.verb.want();
         self.verb = Verb::new(self.rate);
         self.verb.set(v);
+        self.road = Road::new(self.rate);
+        self.road.set(self.road_k);
         self.place.settle();
         self.space.settle();
     }
@@ -522,6 +530,27 @@ impl Dsp {
     /// Эхо «slowed + reverb», 0…1.
     pub fn set_verb(&mut self, v: f32) {
         self.verb.set(v);
+    }
+
+    /// Дорога за окном «Машины», 0…1; 0 — выключена.
+    pub fn set_road(&mut self, k: f32) {
+        self.road_k = k;
+        self.road.set(k);
+    }
+
+    pub fn road_settle(&mut self) {
+        self.road.settle();
+    }
+
+    /// Последняя песня кончилась: дорога уходит плавно, а не обрывается.
+    pub fn road_away(&mut self, out: &mut [f32], g: f32) {
+        if self.road.active() {
+            for f in out.chunks_exact_mut(2) {
+                let (l, r) = self.road.run(true);
+                f[0] += l * g;
+                f[1] += r * g;
+            }
+        }
     }
 
     pub fn set_eq(&mut self, bands: &[EqBand]) {
@@ -673,6 +702,11 @@ impl Dsp {
                 let (a, b) = self.crossfeed.run(l as f64, r as f64);
                 l = a as f32;
                 r = b as f32;
+            }
+            if self.road.active() {
+                let (a, b) = self.road.run(false);
+                l += a;
+                r += b;
             }
             if self.mono {
                 let m = (l + r) * 0.5;
