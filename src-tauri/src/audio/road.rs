@@ -1,5 +1,5 @@
-//! Дорога за окном (2.3.2): в «Машине» слышно, что она едет. Гул кузова, шорох шин, ветер, мотор,
-//! стыки асфальта и встречные машины слева. Всё считается на ходу, без записей, и не повторяется.
+//! Дорога за окном (2.3.2): в «Машине» слышно, что она едет по ночной трассе. Впереди ровный гул кузова
+//! и шин, дальше ветер; мотор, стыки асфальта и машины слева — изредка и тихо. Всё считается на ходу, без записей, и не повторяется.
 
 use super::dsp::Biquad;
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -36,7 +36,7 @@ pub struct Road {
     engine: f32,
     bump: Bump,
     next_bump: u32,
-    /// Встречная машина: место на пути −1…1, больше 1 — дорога пуста.
+    /// Машина рядом: место на пути −1…1, больше 1 — дорога пуста.
     pass: f32,
     pass_step: f32,
     pass_lp: [f32; 2],
@@ -64,12 +64,12 @@ impl Road {
             want: 0.0,
             now: 0.0,
             seed: 0x2545_f491,
-            speed: 0.6,
-            goal: 0.75,
-            turn: (r * 6.0) as u32,
+            speed: 0.82,
+            goal: 0.88,
+            turn: (r * 10.0) as u32,
             body: band(32.0, 95.0, r),
-            tyre: band(130.0, 420.0, r),
-            wind: band(600.0, 2200.0, r),
+            tyre: band(105.0, 390.0, r),
+            wind: band(400.0, 1300.0, r),
             gust: 0.5,
             engine: 0.0,
             bump: Bump::default(),
@@ -121,10 +121,11 @@ impl Road {
         }
         self.turn = self.turn.saturating_sub(1);
         if self.turn == 0 {
-            self.turn = self.wait(6.0, 18.0);
-            self.goal = 0.7 + self.rnd() * 0.3;
+            self.turn = self.wait(12.0, 30.0);
+            // Трасса: скорость почти не меняется.
+            self.goal = 0.88 + self.rnd() * 0.12;
         }
-        self.speed += (self.goal - self.speed) / (3.5 * r);
+        self.speed += (self.goal - self.speed) / (5.0 * r);
         let v = self.speed;
 
         // Низ кузова общий, шины и ветер у каждого борта свои.
@@ -134,20 +135,20 @@ impl Road {
         let body = through(&mut self.body, [m * 0.9 + a * 0.4, m * 0.9 + b * 0.4]);
         let tyre = through(&mut self.tyre, side);
         let wind = through(&mut self.wind, side);
-        let g = [4.2 * (0.6 + 0.4 * v), 0.95 * v, 0.10 * v * v * (0.5 + self.gust.clamp(0.0, 1.5))];
+        let g = [4.2 * (0.6 + 0.4 * v), 1.5 * v, 0.17 * v * v * (0.5 + self.gust.clamp(0.0, 1.5))];
         let mut o = [0, 1].map(|c| body[c] * g[0] + tyre[c] * g[1] + wind[c] * g[2]);
 
         // Мотор: ровный тихий тон, выше на разгоне.
         self.engine = (self.engine + (34.0 + 26.0 * v) / r).fract();
         let p = TAU * self.engine;
-        let hum = (p.sin() * 0.5 + (p * 2.0).sin() + (p * 3.0).sin() * 0.28 + (p * 4.0).sin() * 0.2) * 0.075;
+        let hum = (p.sin() * 0.5 + (p * 2.0).sin() + (p * 3.0).sin() * 0.28 + (p * 4.0).sin() * 0.2) * 0.022;
 
         // Стык: передняя ось и сразу задняя.
         self.next_bump = self.next_bump.saturating_sub(1);
         if self.next_bump == 0 {
-            self.next_bump = self.wait(2.5, 11.0);
+            self.next_bump = self.wait(4.0, 16.0);
             self.bump = Bump {
-                hit: 0.7 + self.rnd() * 0.35,
+                hit: 0.36 + self.rnd() * 0.2,
                 env: self.bump.env,
                 phase: self.bump.phase,
                 rear: (r * 0.1 / v.max(0.3)) as u32,
@@ -164,29 +165,29 @@ impl Road {
             if k.rear > 0 {
                 k.rear -= 1;
                 if k.rear == 0 {
-                    k.hit = 0.5;
+                    k.hit = 0.26;
                 }
             }
         }
 
-        // Встречная: шум нарастает, проходит слева и садится по тону.
+        // Машина на соседней полосе: шум нарастает, проходит слева и садится по тону.
         let mut pass = 0.0;
         if self.pass <= 1.0 {
             let x = self.pass;
             self.pass += self.pass_step;
-            let near = 1.0 / (1.0 + (x * 5.0).powi(2));
+            let near = 1.0 / (1.0 + (x * 3.6).powi(2));
             let edge = (1.0 - x * x).max(0.0);
             let hz = 620.0 - 260.0 * (x * 6.0).tanh();
             let k = 1.0 - (-TAU * hz / r).exp();
             self.pass_lp[0] += (a - self.pass_lp[0]) * k;
             self.pass_lp[1] += (self.pass_lp[0] - self.pass_lp[1]) * k;
-            pass = self.pass_lp[1] * near * edge * 1.5;
+            pass = self.pass_lp[1] * near * edge * 1.1;
         } else {
             self.next_pass = self.next_pass.saturating_sub(1);
             if self.next_pass == 0 {
-                self.next_pass = self.wait(9.0, 34.0);
+                self.next_pass = self.wait(14.0, 45.0);
                 self.pass = -1.0;
-                self.pass_step = 2.0 / self.wait(2.6, 4.2) as f32;
+                self.pass_step = 2.0 / self.wait(4.0, 7.0) as f32;
             }
         }
         // Слева — ближе к водителю.
@@ -237,7 +238,7 @@ mod tests {
         assert!(rms(&x[..R / 100]) < rms(&x[R * 2..R * 4]) - 20.0);
         let sec: Vec<f32> = x[R * 2..].chunks(R).map(rms).collect();
         let (lo, hi) = sec.iter().fold((0f32, -99f32), |m, v| (m.0.min(*v), m.1.max(*v)));
-        assert!(hi - lo < 14.0 && hi - lo > 1.0, "{lo} {hi}");
+        assert!(hi - lo < 9.0 && hi - lo > 1.0, "{lo} {hi}");
         let mut d = Road::new(R as f64);
         d.set(1.0);
         for _ in 0..R * 3 {
