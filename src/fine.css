@@ -167,3 +167,5 @@ body.style-afterglow .row:is(.playing, .sel) { background: rgb(var(--accent-rgb)
 body.fine.style-horizon .now:not(.with-text, .has-scene) .now-cover { width: min(320px, 31vh, 30vw); }
 body.fine.style-horizon .now:not(.with-text) .now-right { background: rgb(3 3 5 / .80); border-radius: 26px; padding: 18px; opacity: 1; }
 .style-knobs { margin: 14px 0 22px; }
+body.fine.style-tide .now .now-cover { -webkit-box-reflect: initial; margin-bottom: 0; } /* на экране песни обложку отражает сам океан */
+body.style-tide .now-q .q-tag { color: #fff; border-color: rgb(255 255 255 / .55); }

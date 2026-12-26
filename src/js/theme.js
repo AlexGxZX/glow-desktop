@@ -364,7 +364,7 @@ export const LOOKS = {
   sunset: { layout: 'cinema', cover: 'soft', lib: 'cards', rows: 'soft', play: 'circle', bar: 'flat', font: 'forum', weight: 400, track: 0 },
   orbit: { layout: 'magazine', cover: 'soft', lib: 'cards', rows: 'lines', play: 'ring', bar: 'flat', font: 'inter', weight: 300, track: -0.035 },
   horizon: { layout: 'stage', cover: 'circle', lib: 'cards', rows: 'pills', play: 'ring', bar: 'flat', font: 'unbounded', weight: 500, track: -0.03 },
-  tide: { layout: 'center', cover: 'soft', lib: 'cards', rows: 'lines', play: 'circle', bar: 'flat', font: 'jost', weight: 400, track: 0 },
+  tide: { layout: 'center', cover: 'reflect', lib: 'cards', rows: 'lines', play: 'circle', bar: 'flat', font: 'jost', weight: 400, track: 0 },
   afterglow: { layout: 'center', cover: 'soft', lib: 'poster', rows: 'lines', play: 'ring', bar: 'flat', font: 'oswald', weight: 500, upper: true, track: 0.03 },
   youcustom: { layout: 'split', cover: 'squircle', lib: 'grid', rows: 'pills', play: 'fab', font: 'rounded', weight: 500 },
 };
