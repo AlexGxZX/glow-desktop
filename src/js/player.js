@@ -25,6 +25,7 @@ import { dressTitle, lettersFrame } from './letters.js';
 import { moodLyrics } from './mood.js';
 import { seekEls, seekMarks, seekPrint } from './print.js';
 import { placeWeather } from './weather.js';
+import { placeScape } from './scapes.js';
 import { placeStage } from './stage.js';
 import { syncMotion } from './motion.js';
 import { closeVideo, videoMedia, videoOpen } from './video.js';
@@ -614,6 +615,7 @@ export function closeNow() {
   if (!morph) n.classList.add('closing');
   // Интерфейс под экраном плеера возвращаем сразу, чтобы он проступал во время закрытия.
   document.body.classList.remove('now-open');
+  placeScape(); // фон стиля провожает обложку до нижней панели
   clearTimeout(leaveTimer);
   leaveTimer = setTimeout(() => {
     S.nowLeaving = false;

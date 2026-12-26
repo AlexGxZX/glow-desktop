@@ -19,6 +19,7 @@ import { go, render } from './views.js';
 import { applyWeather } from './weather.js';
 import { askRows, rowPrint } from './print.js';
 import { dressTitle } from './letters.js';
+import { scapeOn } from './scapes.js';
 import { placeStage } from './stage.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
 import { applyEra } from './eras.js';
@@ -93,7 +94,7 @@ export function syncScene() {
 
 export function applyVisualSettings() {
   const v = vis();
-  visuals.setMode(v.backdrop);
+  visuals.setMode(scapeOn() ? 'none' : v.backdrop); // у этих стилей фон свой, на холсте только сцена
   visuals.particlesOn = v.particles;
   visuals.preset = settings.partPreset || 'style';
   visuals.partMul = (settings.partCount || 1) * (QUALITY_PARTS[settings.quality] || 1);

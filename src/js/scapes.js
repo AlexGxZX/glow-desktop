@@ -1,11 +1,12 @@
 // Glow для ПК — scapes.js: стили Morning Haze, Halo и Sunset. Фон рисует один холст WebGL под интерфейсом:
-// в окне он лежит под панелями, при открытом плеере переезжает в него. Он знает, где обложка, какого она цвета,
+// один и тот же под панелями окна и под экраном плеера. Он знает, где обложка, какого она цвета,
 // как звучит музыка и сколько сыграно. На паузе плавно замирает и видеокарту не занимает.
 
 import { S, curTrack, engine, listMoving, nowShown, settings } from './state.js';
 import { makeGl, program } from './glu.js';
 import { artTexture } from './art.js';
 import { mix } from './theme.js';
+import { motionOn } from './morph.js';
 import { SCAPE_FS, SCAPE_HEAD } from './scapesglsl.js';
 import { $ } from './util.js';
 
@@ -18,7 +19,7 @@ const TW = 96, TH = 54; // след курсора: маленькая карт�
 const N = {
   cv: null, gl: null, prog: {}, slot: {}, trailTex: null, trail: new Float32Array(TW * TH), trailB: new Uint8Array(TW * TH), trailOn: 0,
   id: '', raf: 0, last: 0, t: 0, play: 0, bass: 0, mid: 0, high: 0, sp: new Float32Array(16), wv: [9, 9, 9, 9], ws: [0, 0, 0, 0], wi: 0, lastWave: 0,
-  at: 0, seen: -1, key: '', q: 1, slow: 0, box: [0, 0, 40, 40], rad: 0, hz: 0, m: [0, 0], mv: null, xy: null, dead: false, cssT: 0, ring: null, ringKey: '', wake: 0,
+  at: 0, seen: -1, key: '', q: 1, slow: 0, box: [0, 0, 40, 40], rad: 0, hz: 0, m: [0, 0], mv: null, xy: null, dead: false, was: undefined, go: null, view: null, cssT: 0, ring: null, ringKey: '', wake: 0,
 };
 export const scapeOn = () => SCAPES.includes(settings.style) && !S.mini;
 export const scapeState = () => N;
@@ -72,8 +73,9 @@ export function placeScape() {
   placeRing();
   if (!on) { if (N.cv) N.cv.remove(); cancelAnimationFrame(N.raf); N.raf = 0; N.id = ''; return; }
   if (!N.cv && !build()) { document.body.classList.remove('scape'); return; }
-  const now = nowShown(), home = now ? $('#now') : document.body;
-  if (N.cv.parentNode !== home) home.insertBefore(N.cv, now ? $('#fx') : $('#app'));
+  // Холст один на окно и экран плеера (2.2.5). Раньше он переезжал, и после закрытия плеера фон пропадал, а потом на миг
+  // показывал контур большой обложки.
+  if (N.cv.parentNode !== document.body) document.body.insertBefore(N.cv, $('#app'));
   if (N.id !== settings.style) {
     N.id = settings.style; N.q = 1; N.trail.fill(0); N.trailOn = 1; N.seen = -1;
     try { progFor(N.id); } catch (e) { console.error('scape', N.id, e); N.dead = true; N.cv.remove(); document.body.classList.remove('scape'); return; }
@@ -87,6 +89,18 @@ function wakeUp(sec = 2.5) {
 }
 
 const kinoNow = () => $('#now').matches('.kino, .milk');
+/** Плеер открывается или закрывается: линии и горизонт едут вместе с обложкой, а не прыгают. → 0 — окно, 1 — плеер. */
+const GLIDE = 460;
+function glide(open) {
+  const now = performance.now();
+  if (open !== N.was) { N.go = N.was === undefined || !motionOn() ? null : { ...N.view, at: now }; N.was = open; }
+  const go = N.go, x = go ? Math.min(1, (now - go.at) / GLIDE) : 1, k = 1 - (1 - x) ** 4, mixTo = (a, b) => a + (b - a) * k;
+  if (x >= 1) N.go = null;
+  else { N.box = N.box.map((v, n) => mixTo(go.box[n], v)); N.rad = mixTo(go.rad, N.rad); N.hz = mixTo(go.hz, N.hz); }
+  const wide = go ? mixTo(go.wide, +open) : +open;
+  N.view = { box: N.box, rad: N.rad, hz: N.hz, wide };
+  return wide;
+}
 function measure(open, dt) {
   const el = open ? $('#now-cover') : $('#pb-cover');
   // Обложку спрятал текст на весь экран: её отсвет не должен висеть на пустом месте.
@@ -109,7 +123,7 @@ function measure(open, dt) {
 function loop(now) {
   N.raf = 0;
   if (!N.cv || !N.cv.isConnected || !N.id || document.hidden) return;
-  const open = nowShown(), gap = open ? 15 : 30;
+  const open = S.nowOpen, gap = open || N.go || N.was !== open ? 15 : 30;
   N.raf = requestAnimationFrame(loop);
   const ride = listMoving();
   if (ride && settings.quality === 'low') { N.last = 0; return; } // на остальных фон идёт, как шёл: замедление видно глазом
@@ -160,12 +174,13 @@ function trailStep(dt) {
   N.trailOn = any > 0.012 ? 1 : 0;
 }
 
-export function scapeFrame(dt, open = nowShown()) {
+export function scapeFrame(dt, open = S.nowOpen) {
   const gl = N.gl, W = innerWidth, H = innerHeight;
   levels(dt);
   N.t += dt * (0.25 + 0.75 * N.play);
   trailStep(dt);
   measure(open, dt);
+  const wide = glide(open);
   const k = Math.min(SHARP[N.id] * N.q * Math.min(window.devicePixelRatio || 1, 2), Math.sqrt(2.6e6 / (W * H)));
   const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
   if (N.cv.width !== w || N.cv.height !== h) { N.cv.width = w; N.cv.height = h; }
@@ -180,7 +195,7 @@ export function scapeFrame(dt, open = nowShown()) {
   N.at = key !== N.key || N.seen < 0 ? to : N.at + (to - N.at) * (1 - Math.exp(-dt * 3));
   N.key = key; N.seen = to;
   gl.uniform2f(P.u('R'), W, H); f('px', w / W); f('T', N.t); f('bass', N.bass); f('mid', N.mid); f('high', N.high);
-  f('prog', N.at); f('play', N.play); f('open', open ? 1 : 0); f('shown', N.shown); f('rad', N.rad); f('hz', N.hz);
+  f('prog', N.at); f('play', N.play); f('open', wide); f('shown', N.shown); f('rad', N.rad); f('hz', N.hz);
   gl.uniform4fv(P.u('box'), N.box); gl.uniform4fv(P.u('wa'), N.wv); gl.uniform4fv(P.u('ws'), N.ws); gl.uniform1fv(P.u('sp'), N.sp);
   gl.uniform2f(P.u('ms'), N.m[0], N.m[1]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -218,7 +233,7 @@ function paint(open, at) {
 const PAD = 16;
 function placeRing() {
   const cover = $('#now-cover');
-  if (settings.style !== 'halo' || !scapeOn() || N.dead || !nowShown() || !cover) { if (N.ring) { N.ring.remove(); N.ring = null; } return; }
+  if (settings.style !== 'halo' || !scapeOn() || N.dead || !nowShown() || !cover || $('#now').classList.contains('has-scene')) { if (N.ring) { N.ring.remove(); N.ring = null; } return; }
   if (!N.ring) {
     N.ring = document.createElement('div'); N.ringAt = N.ringSet = undefined;
     N.ring.id = 'scape-ring'; N.ring.setAttribute('aria-hidden', 'true');

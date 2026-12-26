@@ -2744,7 +2744,7 @@ for (const [id, name] of SCAPE_NAMES) {
     check(await spread() > 20, 'фон окна пустой');
     await pg.screenshot({ path: path.join(shots, `scape-${id}-list.png`) });
     await pg.keyboard.press('n');
-    await pg.waitForFunction(() => document.querySelector('#now > #scape'), null, { timeout: 5000 });
+    await pg.waitForFunction(() => document.querySelector('body.now-open > #scape'), null, { timeout: 5000 });
     await sleep(1500);
     check(await spread() > 20, 'фон плеера пустой');
     check(await pg.evaluate(() => !document.querySelector('#now-title').classList.contains('dance')), 'буквы названия прыгают');
@@ -3307,6 +3307,38 @@ await scenario('голос и радио: команды, чужая речь, �
   await inApp(pg, async () => (await import('./js/state.js')).engine.play());
   await more('после паузы ведущий не объявил песню');
 }, { init: "sessionStorage.setItem('tts','1');sessionStorage.setItem('ttsLen','7');window.__asr=['lite'];" });
+
+await scenario('выход из плеера в Halo и Sunset без мигания, сцены видны поверх визуализатора (2.2.5)', async (pg) => {
+  await pg.dblclick('.row[data-i="1"]');
+  const style = (id, set = {}) => inApp(pg, async ([id, set]) => { const { settings } = await import('./js/state.js'), U = await import('./js/ui.js'); Object.assign(settings, { style: id }, set); U.refreshTheme(); U.applyVisualSettings(); }, [id, set]);
+  for (const id of ['halo', 'sunset']) {
+    await style(id);
+    await pg.waitForSelector('#scape');
+    await sleep(500);
+    // Холст фона не переезжает: ни пустоты, ни старого кадра с большой обложкой.
+    const r = await inApp(pg, async () => {
+      const P = await import('./js/player.js'), N = (await import('./js/scapes.js')).scapeState(), cv = document.querySelector('#scape'), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      let moves = 0;
+      const mo = new MutationObserver((l) => { for (const m of l) for (const n of [...m.addedNodes, ...m.removedNodes]) if (n === cv) moves++; });
+      mo.observe(document.body, { childList: true, subtree: true });
+      P.openNow(); await wait(1500);
+      const big = N.view.box[2], wide = N.view.wide;
+      P.closeNow(); await wait(30);
+      const under = getComputedStyle(document.querySelector('#now')).backgroundColor;
+      await wait(2000);
+      return { moves, big, wide, under, small: N.view.box[2], end: N.view.wide };
+    });
+    check(!r.moves && r.wide > 0.9 && r.end < 0.1 && r.big > r.small * 2 && r.under === 'rgba(0, 0, 0, 0)', `${id}: ${JSON.stringify(r)}`);
+  }
+  for (const id of ['premium', 'space', 'ambient', 'studio', 'graphite']) {
+    await style(id, { backdrop: 'milk' });
+    await inApp(pg, async () => (await import('./js/player.js')).openNow());
+    await pg.waitForSelector('.now.milk-back.has-scene #milk', { state: 'attached' });
+    check(await pg.evaluate(() => { const z = (q) => +getComputedStyle(document.querySelector(q)).zIndex || 0; return z('#fx') > z('#milk') && z('.now-body') > z('#fx'); }), `${id}: сцена под визуализатором`);
+  }
+  await style('halo', { scene: 'vinyl' });
+  await pg.waitForFunction(() => getComputedStyle(document.querySelector('#fx')).opacity === '1' && !document.querySelector('#scape-ring'));
+});
 
 await scenario('окно открылось заново после сбоя: тот же трек, та же секунда (2.2.3)', async (pg) => {
   await inTime(pg, async () => { const { curTrack, engine } = await import('./js/state.js'); return engine.playing && curTrack()?.path === 'C:\\Music\\Afterglow\\3.wav#3' && engine.time >= 4; }, 'трек не продолжился с того же места');

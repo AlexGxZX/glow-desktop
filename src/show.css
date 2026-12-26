@@ -21,6 +21,11 @@
 .now.milk::after { content: '' !important; display: block !important; position: absolute; inset: auto 0 0 !important; width: auto; height: calc(var(--nb, 130px) + 110px); z-index: 3; pointer-events: none; opacity: 1; border: 0; transform: none; transition: opacity .4s; background: linear-gradient(transparent, rgb(0 0 0 / .22) 38%, rgb(0 0 0 / .6)) !important; }
 .now.milk .now-top .icon-btn svg { filter: drop-shadow(0 1px 3px rgb(0 0 0 / .8)); }
 .now.milk.kino-idle::after { opacity: 0; }
+/* Винил, кассету, планету и другие сцены рисует #fx: картина визуализатора ложится под него, иначе вместо обложки пусто. */
+.now.milk-back.has-scene #fx { z-index: 1; }
+.now.milk-back.has-scene :is(.now-top, .now-body, .now-bottom) { z-index: 2; }
+.now.milk-back.has-scene.morph .now-body { z-index: 3; }
+body:not(.style-xp, .style-aero) .now.milk-back, body.style-aero .now.milk-back .now-meta { color: var(--text); }
 .now.milk-back .now-meta, .now.milk-back .lyrics { text-shadow: 0 1px 14px rgb(0 0 0 / .7); }
 
 #milk-hud { display: none; }
