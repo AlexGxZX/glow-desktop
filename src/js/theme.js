@@ -267,6 +267,40 @@ export const STYLES = {
     preview: 'radial-gradient(circle at 72% 64%, #fff0c4 0 13px, transparent 14px), linear-gradient(transparent 72%, #4b2a58 72%), linear-gradient(#4a3f7d, #c0607a 45%, #f9a55b 72%)',
   },
 
+  // ---- Нуар. Фон рисуют scapes.js и fineglsl.js, панели — fine.css. lift — насколько акцент обязан быть виден на чёрном ----
+  orbit: {
+    name: 'Orbit', sub: 'Рассвет на краю ночной планеты', lift: 5.5,
+    bg: '#030408', text: '#eef2fb', muted: '#949db3',
+    surface: 'rgba(255,255,255,0.04)', strong: 'rgba(13,13,17,0.95)', line: 'rgba(255,255,255,0.11)',
+    accent: '#6f9dff', btn: 'rgba(0,0,0,0)', onBtn: '#eef2fb',
+    glow: 0.6, radius: 12, cover: 8, particle: 'dot',
+    preview: 'radial-gradient(circle at 50% 330%, #030408 0 74.4%, #dfeaff 74.8%, #4d86ff 76%, #16245a 79%, transparent 88%), #020306',
+  },
+  horizon: {
+    name: 'Horizon', sub: 'Обложка в центре чёрной дыры', lift: 5.5,
+    bg: '#030305', text: '#f3f3f7', muted: '#9a9ba6',
+    surface: 'rgba(255,255,255,0.04)', strong: 'rgba(13,13,17,0.95)', line: 'rgba(255,255,255,0.11)',
+    accent: '#ff9a4d', btn: 'rgba(0,0,0,0)', onBtn: '#eef0f6',
+    glow: 0.6, radius: 6, cover: 4, particle: 'dot',
+    preview: 'radial-gradient(circle at 50% 50%, #000 0 17%, #ffe2bd 18% 20%, transparent 25%), radial-gradient(52% 9% at 50% 54%, #fff1dc, #ff9a4d 45%, transparent), radial-gradient(circle at 50% 50%, #7a3a14, transparent 48%), #030305',
+  },
+  tide: {
+    name: 'Tide', sub: 'Обложка над ночным океаном', lift: 5.5,
+    bg: '#030508', text: '#f3f3f7', muted: '#9a9ba6',
+    surface: 'rgba(255,255,255,0.04)', strong: 'rgba(13,13,17,0.95)', line: 'rgba(255,255,255,0.11)',
+    accent: '#4fb7ff', btn: 'rgba(0,0,0,0)', onBtn: '#eef0f6',
+    glow: 0.6, radius: 14, cover: 10, particle: 'dot',
+    preview: 'linear-gradient(#4fb7ff, #1c5f96) 50% 30% / 26% 40% no-repeat, repeating-linear-gradient(transparent 0 3px, #03060a 3px 5px) 0 100% / 100% 42% no-repeat, linear-gradient(#4fb7ff, transparent) 50% 100% / 34% 42% no-repeat, linear-gradient(#03060a, #0d2a42 58%, #03060a)',
+  },
+  afterglow: {
+    name: 'Afterglow', sub: 'Неоновая вывеска в тёмном зале', lift: 5.5,
+    bg: '#050506', text: '#f3f3f7', muted: '#9a9ba6',
+    surface: 'rgba(255,255,255,0.04)', strong: 'rgba(13,13,17,0.95)', line: 'rgba(255,255,255,0.11)',
+    accent: '#ff4d7d', btn: 'rgba(0,0,0,0)', onBtn: '#eef0f6',
+    glow: 0.6, radius: 20, cover: 16, particle: 'dot',
+    preview: 'radial-gradient(circle at 50% 44%, transparent 0 26%, #ff4d7d 28%, #fff 30%, #ff4d7d 32%, #ff4d7d44 36%, transparent 62%), linear-gradient(transparent 76%, #ff4d7d55 78%, transparent 96%), #050506',
+  },
+
   // ---- Material You (MD3): тёмные темы, палитра строится по тональным уровням ----
   amethyst: { ...md3Style('Amethyst', 'Material You · кристаллы', '#17131d', '#d0bcff', '#493b60'), motif: 'crystals', particle: 'crystal' },
   teal: { ...md3Style('Deep Teal', 'Material You · глубина', '#101a1a', '#80d5c8', '#294442'), motif: 'bubbles', particle: 'bubble' },
@@ -328,6 +362,10 @@ export const LOOKS = {
   haze: { layout: 'center', cover: 'soft', lib: 'cards', rows: 'pills', play: 'circle', bar: 'flat', font: 'jost', weight: 300, track: -0.005 },
   halo: { layout: 'center', cover: 'soft', lib: 'cards', rows: 'lines', play: 'ring', bar: 'flat', font: 'inter', weight: 500, track: -0.02 },
   sunset: { layout: 'cinema', cover: 'soft', lib: 'cards', rows: 'soft', play: 'circle', bar: 'flat', font: 'forum', weight: 400, track: 0 },
+  orbit: { layout: 'magazine', cover: 'soft', lib: 'cards', rows: 'lines', play: 'ring', bar: 'flat', font: 'inter', weight: 300, track: -0.035 },
+  horizon: { layout: 'stage', cover: 'circle', lib: 'cards', rows: 'pills', play: 'ring', bar: 'flat', font: 'unbounded', weight: 500, track: -0.03 },
+  tide: { layout: 'center', cover: 'soft', lib: 'cards', rows: 'lines', play: 'circle', bar: 'flat', font: 'jost', weight: 400, track: 0 },
+  afterglow: { layout: 'center', cover: 'soft', lib: 'poster', rows: 'lines', play: 'ring', bar: 'flat', font: 'oswald', weight: 500, upper: true, track: 0.03 },
   youcustom: { layout: 'split', cover: 'squircle', lib: 'grid', rows: 'pills', play: 'fab', font: 'rounded', weight: 500 },
 };
 
@@ -361,9 +399,18 @@ export const FONT_STACKS = {
   oi: '"Glow Oi", "Cooper Black", serif',
   dela: '"Glow Dela", "Arial Black", sans-serif',
   jost: '"Glow Jost", "Segoe UI", sans-serif',
+  oswald: '"Glow Oswald", "Arial Narrow", sans-serif',
   forum: '"Glow Forum", Georgia, serif',
   handjet: '"Glow Handjet", "Cascadia Mono", monospace',
 };
+
+/** Цвет как свет лампы: оттенок тот же, а яркости хватает, чтобы гореть на чёрном. Почти серый цвет остаётся серым. */
+export function lampOf(hex, min) {
+  let [h, s, l] = rgbToHsl(hexToRgb(hex)), c = hex;
+  if (s > 0.1) s = Math.max(s, Math.min(0.78, s * 1.9));
+  for (l = Math.min(0.92, Math.max(l, 0.35)); l < 0.94; l += 0.02) { c = hslToHex(h, s, l); if (contrast(c, '#050506') >= min) break; }
+  return c;
+}
 
 /** Сдвиг оттенка цвета на deg градусов (для переливов Aurora и туманностей). */
 export function hueShift(hex, deg) {
@@ -726,7 +773,10 @@ export function applyTheme(settings, palette) {
   }
 
   // Очень тёмная обложка: её цвет сливался с чёрным фоном, поэтому на тёмных стилях он чуть светлее (2.3).
-  if (coverAccent && accent !== st.accent && !st.light && !st.dynamic && st.bg.startsWith('#')) for (let i = 0; i < 8 && contrast(accent, st.bg) < 2.6; i++) accent = mix(accent, '#ffffff', 0.1);
+  if (coverAccent && accent !== st.accent && !st.light && !st.dynamic && !st.lift && st.bg.startsWith('#')) for (let i = 0; i < 8 && contrast(accent, st.bg) < 2.6; i++) accent = mix(accent, '#ffffff', 0.1);
+
+  // Нуар: свет лампы. Тёмный или блёклый цвет обложки становится ярче и сочнее, а не белее.
+  if (st.lift) accent = lampOf(accent, st.lift);
 
   // Soft Minimal приглушает цвет обложки, чтобы акцент не кричал на светлом фоне.
   if (st.soften) accent = mix(accent, st.softenTo || '#8a8073', st.soften);
@@ -788,7 +838,10 @@ export function applyTheme(settings, palette) {
     t.surface = rgba('#ffffff', Math.max(0.03, a * 0.55));
     t.line = rgba('#ffffff', Math.min(0.4, 0.1 + a * 0.8));
   }
-  if (hook) hook(settings.style, t, accent);
+  if (hook) {
+    // Второй свет сцены виден на чёрном так же, как первый.
+    hook(settings.style, t, accent, lampOf((palette && palette.second) || st.second || hueShift(accent, 40), 5));
+  }
   const isLight = !!st.light || mdLight;
 
   const accentText = readable(accent, t.bg.startsWith('#') ? t.bg : '#0b0b0f', isLight);

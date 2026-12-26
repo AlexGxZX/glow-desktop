@@ -6,7 +6,7 @@ import { $, esc } from './util.js';
 
 const L = { text: null, el: null, list: [], on: false, b: 0, v: 0, h: 0, top: 0.25, t: 0, still: true, stroke: '' };
 
-const CALM = ['haze', 'halo', 'sunset']; // строгие стили: название стоит на месте
+const CALM = ['haze', 'halo', 'sunset', 'orbit', 'horizon', 'tide', 'afterglow']; // строгие стили: название стоит на месте
 const wanted = () => settings.letters !== false && settings.animations !== false && !CALM.includes(settings.style);
 
 /** Разложить название на буквы. Текст внутри остаётся тем же — его читают и копируют как раньше. */

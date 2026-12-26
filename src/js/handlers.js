@@ -5,6 +5,7 @@ import { openPicture } from './picdialog.js';
 import { previewRare } from './rare.js';
 import { I } from './icons.js';
 import { STYLES } from './theme.js';
+import { knobsOf } from './fine.js';
 import { colsMenu, confirmModal, hideMenu, lyricsEditor, motionCmd, motionMenu, promptModal, showMenu, manyMenu, tagEditor, topModal, trackMenu } from './dialogs.js';
 import { openEq } from './eqdialog.js';
 import { exportSync, importSync, indexLrcFolder, relinkDialog, rgScanAll } from './features.js';
@@ -193,6 +194,15 @@ export function bindUi() {
     }
   });
   content.addEventListener('input', (e) => {
+    const kn = e.target.closest('[data-knob]');
+    if (kn) {
+      const v = knobsOf(settings.style, settings);
+      v[+kn.dataset.knob] = kn.value / 100;
+      settings.styleKnobs = { ...settings.styleKnobs, [settings.style]: v };
+      kn.nextElementSibling.textContent = kn.value + '%';
+      afterSetting('styleKnobs', false);
+      return;
+    }
     const r = e.target.closest('[data-range]');
     if (!r) return;
     const key = r.dataset.range;
@@ -435,6 +445,7 @@ export async function onContentClick(e) {
       }
       case 'relink': relinkDialog(true); break;
       case 'update-check': checkUpdates(true); break;
+      case 'knobs-reset': { const { [settings.style]: _, ...rest } = settings.styleKnobs || {}; settings.styleKnobs = rest; afterSetting('styleKnobs'); break; }
       case 'tv-clear': settings.tvVideos = []; settings.tvMode = 0; afterSetting('tvVideos'); break;
       case 'hk-set': {
         cmdEl.textContent = tl('Нажми сочетание…');

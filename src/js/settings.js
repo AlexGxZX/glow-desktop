@@ -10,6 +10,8 @@ import { moodLyrics } from './mood.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { STYLES, ACCENTS, MD3_SEEDS, md3Scheme } from './theme.js';
+import { KNOBS, knobsOf } from './fine.js';
+import { placeScape } from './scapes.js';
 import { BACKDROPS, MOTIONS, PART_PRESETS, QUALITIES } from './visuals.js';
 import { profilesCard } from './vprofiles.js';
 import { checkTimeStyle } from './timestyle.js';
@@ -82,6 +84,7 @@ const STYLE_GROUPS = [
   ['Стекло', ['glass', 'fluent']],
   ['Спокойные', ['softdark', 'studio', 'mono', 'swiss']],
   ['Живой свет', ['haze', 'halo', 'sunset']],
+  ['Нуар', ['orbit', 'horizon', 'tide', 'afterglow']],
   ['Эпохи', ['xp', 'aero', 'term', 'mag70', 'anime', 'gazette']],
   ['Светлые', ['light', 'soft', 'nordic', 'paper']],
 ];
@@ -102,12 +105,22 @@ function expGroup() {
     </div></div>`;
 }
 
+/** Ручки нуарного стиля (2.3.2): появляются под своей группой, когда такой стиль выбран. */
+function knobRows() {
+  const id = settings.style, list = KNOBS[id];
+  if (!list) return '';
+  const now = knobsOf(id, settings);
+  return `<div class="set-card style-knobs">${list.map(([name], i) => row(name, '', `<input type="range" data-knob="${i}" min="0" max="100" value="${Math.round(now[i] * 100)}" style="width:220px;accent-color:var(--accent)"><span class="time" style="width:64px;text-align:right">${Math.round(now[i] * 100)}%</span>`)).join('')}
+      ${row(`Ручки стиля ${STYLES[id].name}`, 'Меняются сразу, у каждого стиля свои', `<button class="btn" data-cmd="knobs-reset">${I.refresh}Вернуть как было</button>`)}
+    </div>`;
+}
+
 function styleGroups() {
   const ids = Object.keys(STYLES).filter((k) => !STYLES[k].md3 && !STYLES[k].user && k !== '__edit');
   const listed = new Set([...STYLE_GROUPS.flatMap((g) => g[1]), ...EXP_STYLES]);
   return STYLE_GROUPS.map(([name, list], i) => {
     const items = list.filter((k) => STYLES[k]).concat(i === 0 ? ids.filter((k) => !listed.has(k)) : []);
-    return `<div class="overline sg-title">${name}</div><div class="styles-grid">${items.map(styleCard).join('')}</div>`;
+    return `<div class="overline sg-title">${name}</div><div class="styles-grid">${items.map(styleCard).join('')}</div>${list.includes(settings.style) ? knobRows() : ''}`;
   }).join('');
 }
 
@@ -645,6 +658,7 @@ export function afterSetting(key, rerender = true) {
   if (key === 'holiday' || key === 'animations') { applyHoliday(); applyRare(); }
   if (key === 'rareDays') applyRare();
   if (key === 'w3dFest' || key === 'holiday') pushFest();
+  if (key === 'styleKnobs') placeScape();
   if (key === 'expScene') placeStage();
   if (key === 'quality') refitScene();
   if (key === 'alive' || key === 'animations') applyAlive();

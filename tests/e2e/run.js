@@ -2732,7 +2732,20 @@ for (const [id, name] of [['notebook', 'тетрадь'], ['graffiti', 'граф
   }, withStyle(id));
 }
 
-const SCAPE_NAMES = [['haze', 'Morning Haze'], ['halo', 'Halo'], ['sunset', 'Sunset']];
+await scenario('ручки нуарного стиля: ползунок меняет фон, запоминается и сбрасывается (2.3.2)', async (pg) => {
+  await pg.waitForSelector('#scape');
+  await pg.evaluate(async () => { (await import('./js/views.js')).go('settings'); });
+  await pg.waitForSelector('.style-knobs [data-knob="0"]', { state: 'attached' });
+  const knobs = () => pg.evaluate(async () => { const { settings } = await import('./js/state.js'); return (await import('./js/fine.js')).knobsOf('tide', settings); });
+  const was = await knobs();
+  await pg.evaluate(() => { const r = document.querySelector('[data-knob="0"]'); r.value = 90; r.dispatchEvent(new Event('input', { bubbles: true })); });
+  check((await knobs())[0] === 0.9, 'ползунок не изменил ручку');
+  check((await knobs())[1] === was[1], 'сдвинулась чужая ручка');
+  await pg.evaluate(() => document.querySelector('[data-cmd="knobs-reset"]').click());
+  check(JSON.stringify(await knobs()) === JSON.stringify(was), 'сброс не вернул ручки');
+}, withStyle('tide'));
+
+const SCAPE_NAMES = [['haze', 'Morning Haze'], ['halo', 'Halo'], ['sunset', 'Sunset'], ['orbit', 'Orbit'], ['horizon', 'Horizon'], ['tide', 'Tide'], ['afterglow', 'Afterglow']];
 for (const [id, name] of SCAPE_NAMES) {
   await scenario(`стиль ${name}: фон рисуется, идёт за песней, засыпает на паузе и убирается (2.0)`, async (pg) => {
     const st = (f) => mod(pg, 'scapes', `(m) => { const N = m.scapeState(); return ${f}; }`);

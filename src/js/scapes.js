@@ -1,31 +1,36 @@
-// Glow для ПК — scapes.js: стили Morning Haze, Halo и Sunset. Фон рисует один холст WebGL под интерфейсом:
+// Glow для ПК — scapes.js: стили Morning Haze, Halo, Sunset и нуарные (fine.js). Фон рисует один холст WebGL под интерфейсом:
 // один и тот же под панелями окна и под экраном плеера. Он знает, где обложка, какого она цвета,
 // как звучит музыка и сколько сыграно. На паузе плавно замирает и видеокарту не занимает.
 
 import { S, curTrack, engine, listMoving, nowShown, settings } from './state.js';
 import { makeGl, program } from './glu.js';
 import { artTexture } from './art.js';
-import { mix } from './theme.js';
+import { hexToRgb, mix } from './theme.js';
 import { motionOn } from './morph.js';
 import { SCAPE_FS, SCAPE_HEAD } from './scapesglsl.js';
+import { FINE, knobsOf } from './fine.js';
+import { FINE_FS } from './fineglsl.js';
 import { $ } from './util.js';
 
-export const SCAPES = ['haze', 'halo', 'sunset'];
+export const SCAPES = ['haze', 'halo', 'sunset', ...FINE];
 const VS = 'in vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }';
 // Чёткость слоя: туману и небу хватает части точек, тонким линиям нужны все.
-const SHARP = { haze: 0.6, halo: 1, sunset: 0.75 };
+const SHARP = { haze: 0.6, halo: 1, sunset: 0.75, orbit: 1, horizon: 0.8, tide: 0.8, afterglow: 0.85 };
 const TW = 96, TH = 54; // след курсора: маленькая карта, где разогнан туман
 
 const N = {
   cv: null, gl: null, prog: {}, slot: {}, trailTex: null, trail: new Float32Array(TW * TH), trailB: new Uint8Array(TW * TH), trailOn: 0,
   id: '', raf: 0, last: 0, t: 0, play: 0, bass: 0, mid: 0, high: 0, sp: new Float32Array(16), wv: [9, 9, 9, 9], ws: [0, 0, 0, 0], wi: 0, lastWave: 0,
-  at: 0, seen: -1, key: '', q: 1, slow: 0, box: [0, 0, 40, 40], rad: 0, hz: 0, m: [0, 0], mv: null, xy: null, dead: false, was: undefined, go: null, view: null, cssT: 0, ring: null, ringKey: '', wake: 0,
+  at: 0, seen: -1, key: '', q: 1, slow: 0, box: [0, 0, 40, 40], rad: 0, hz: 0, m: [0, 0], mv: null, xy: null, dead: false, was: undefined, go: null, view: null, cssT: 0, ac: [1, 1, 1], ac2: [1, 1, 1], ring: null, ringKey: '', wake: 0,
 };
 export const scapeOn = () => SCAPES.includes(settings.style) && !S.mini;
 export const scapeState = () => N;
 
 /** Цвета, которые стиль считает сам (вызывает applyTheme). */
-export function scapeTheme(id, t, accent) { if (id === 'halo') t.onBtn = accent; }
+export function scapeTheme(id, t, accent, second) {
+  if (id === 'halo') t.onBtn = accent;
+  N.ac = hexToRgb(accent).map((v) => v / 255); N.ac2 = hexToRgb(second || accent).map((v) => v / 255);
+}
 
 // ---------- Холст ----------
 function build() {
@@ -56,7 +61,7 @@ function sendTrail() {
 }
 function progFor(id) {
   if (N.prog[id]) return N.prog[id];
-  const gl = N.gl, p = program(gl, VS, SCAPE_HEAD + SCAPE_FS[id]);
+  const gl = N.gl, p = program(gl, VS, SCAPE_HEAD + (SCAPE_FS[id] || FINE_FS[id]));
   const a = gl.getAttribLocation(p.p, 'p');
   gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
   return (N.prog[id] = p);
@@ -69,6 +74,7 @@ export function placeScape() {
   const on = scapeOn() && !N.dead && !document.body.classList.contains('vid-open');
   // Без WebGL остаётся обычный фон Glow в цветах стиля.
   document.body.classList.toggle('scape', scapeOn() && !N.dead);
+  document.body.classList.toggle('fine', FINE.includes(settings.style) && !S.mini);
   if (settings.style !== 'sunset') document.body.classList.remove('scape-night');
   placeRing();
   if (!on) { if (N.cv) N.cv.remove(); cancelAnimationFrame(N.raf); N.raf = 0; N.id = ''; return; }
@@ -193,10 +199,13 @@ export function scapeFrame(dt, open = S.nowOpen) {
   // Перемотка: солнце доезжает до нового места, а не прыгает. Новая песня начинает свой закат сразу.
   const t = curTrack(), key = t ? t.path : '', to = songAt();
   N.at = key !== N.key || N.seen < 0 ? to : N.at + (to - N.at) * (1 - Math.exp(-dt * 3));
+  // Новая песня: вывеска Afterglow моргает и загорается.
+  if (key !== N.key && N.id === 'afterglow' && open && motionOn()) $('#now-title').animate([1, 0.15, 0.9, 0.2, 0.25, 1, 0.55, 1].map((opacity) => ({ opacity })), { duration: 900, easing: 'steps(8)' });
   N.key = key; N.seen = to;
   gl.uniform2f(P.u('R'), W, H); f('px', w / W); f('T', N.t); f('bass', N.bass); f('mid', N.mid); f('high', N.high);
   f('prog', N.at); f('play', N.play); f('open', wide); f('shown', N.shown); f('rad', N.rad); f('hz', N.hz);
   gl.uniform4fv(P.u('box'), N.box); gl.uniform4fv(P.u('wa'), N.wv); gl.uniform4fv(P.u('ws'), N.ws); gl.uniform1fv(P.u('sp'), N.sp);
+  gl.uniform3fv(P.u('ac'), N.ac); gl.uniform3fv(P.u('ac2'), N.ac2); gl.uniform3fv(P.u('kn'), FINE.includes(N.id) ? knobsOf(N.id, settings) : [0, 0, 0]);
   gl.uniform2f(P.u('ms'), N.m[0], N.m[1]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   N.cssT += dt;

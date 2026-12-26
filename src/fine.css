@@ -1,0 +1,169 @@
+/* Glow для ПК — fine.css: нуарные стили Orbit, Horizon, Tide, Afterglow. Сам фон рисует scapes.js (шейдеры в fineglsl.js).
+   Общее для всех — через переменные: --edge (линия), --lit (горящая линия), --pane (панель), --halo (свечение). */
+@font-face { font-family: "Glow Oswald"; src: url("fonts/oswald-cyrillic.woff2") format("woff2"); font-weight: 200 700; font-display: swap; unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: "Glow Oswald"; src: url("fonts/oswald-latin.woff2") format("woff2"); font-weight: 200 700; font-display: swap; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+FEFF,U+FFFD; }
+body.fine { --edge: rgb(255 255 255 / .11); --lit: color-mix(in srgb, var(--accent) 82%, #fff); --pane: rgb(9 9 12 / .66); --halo: rgb(var(--accent-rgb) / .5); --fr: 8px; }
+body.fine .brand { font-weight: 500; }
+body.fine .brand-dot { box-shadow: 0 0 12px var(--halo); }
+body.fine .display { font-size: 46px; line-height: 54px; }
+body.fine .search input { background: rgb(8 8 11 / .62); border: 1px solid var(--edge); border-radius: var(--fr); }
+body.fine .search input:focus { border-color: var(--lit); box-shadow: 0 0 16px -3px var(--halo); }
+body.fine .nav { border-radius: var(--fr); position: relative; }
+body.fine .nav:hover { background: rgb(255 255 255 / .05); }
+body.fine .nav.active { background: rgb(255 255 255 / .06); color: var(--text); }
+body.fine .nav.active svg { color: var(--lit); }
+body.fine .card { background: var(--pane); border: 1px solid var(--edge); border-radius: calc(var(--fr) + 4px); transition: border-color .25s, box-shadow .25s, background .25s; }
+body.fine .card .card-art { border-radius: max(0px, calc(var(--fr) - 3px)); }
+body.fine .card:hover { transform: none; border-color: rgb(var(--accent-rgb) / .55); background: rgb(14 14 18 / .8); }
+body.fine .row { border-radius: var(--fr); }
+body.fine .row:hover { background: rgb(255 255 255 / .045); box-shadow: none; }
+body.fine .row:is(.playing, .sel) { background: linear-gradient(90deg, rgb(var(--accent-rgb) / .20), rgb(var(--accent-rgb) / .05) 60%, transparent); }
+body.fine .row.playing .r-title { color: var(--lit); }
+body.fine #main-wrap { background: linear-gradient(90deg, transparent, rgb(5 5 8 / .42) 90px); }
+body.fine .playerbar { border: 0; border-top: 1px solid var(--edge); background: rgb(7 7 10 / .88); }
+body.fine .pb-cover { border-radius: calc(var(--fr) * .7); }
+body.fine :is(.btn, .chip, .select, .field):not(.primary, .on) { background: rgb(10 10 14 / .6); border: 1px solid rgb(255 255 255 / .16); border-radius: var(--fr); }
+body.fine :is(.btn, .chip):not(.primary, .on):hover { border-color: rgb(255 255 255 / .38); background: rgb(24 24 30 / .7); }
+body.fine :is(.btn.primary, .chip.on) { background: var(--lit); color: #0a0a0d; border: 1px solid transparent; border-radius: var(--fr); box-shadow: 0 0 20px -6px var(--halo); }
+body.fine :is(.set-card, .stat, .style-card) { background: rgb(11 11 15 / .74); border: 1px solid var(--edge); }
+body.fine .style-card.on { border-color: var(--lit); box-shadow: 0 0 0 1px var(--lit); }
+body.fine :is(.menu, .modal, .queue) { background: rgb(12 12 16 / .97); border: 1px solid rgb(255 255 255 / .12); box-shadow: 0 30px 70px -10px #000; }
+body.fine .slider::before { height: 2px; margin-top: -1px; background: rgb(255 255 255 / .20); }
+body.fine .slider .sl-fill { height: 2px; margin-top: -1px; background: var(--lit); box-shadow: 0 0 10px var(--halo); }
+body.fine .slider .sl-thumb { opacity: 1; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fff; }
+body.fine .sl-wave { display: none; }
+body.fine .slider.progress.wave::before, body.fine .slider.progress.wave .sl-fill, body.fine .slider.progress.wave .sl-thumb { opacity: 1; }
+/* Слова песни: будущие строки читаются, горит только текущая. */
+body.fine .now .ly { font-family: var(--font-display); font-weight: 400; color: var(--text); opacity: .52; -webkit-text-stroke: 0; }
+body.fine .now .ly.cur { opacity: 1; color: #fff; transform: none; font-weight: 500; text-shadow: 0 0 22px rgb(var(--accent-rgb) / .55); }
+body.fine .now .ly.cur::after { content: none; }
+body.fine .now .icon-btn { color: rgb(255 255 255 / .82); }
+body.fine .now :is(.time, .now-src, .now-artist) { color: rgb(240 240 246 / .78); }
+body.fine :is(.now-q, #pb-q, .r-sub, .qb, .q-badge) { --qb: 1; }
+body.fine .now-cover { box-shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 40px 80px -30px #000; }
+
+/* ---- Orbit: тонкие линии, свет встаёт из-за края ---- */
+body.style-orbit { --fr: 12px; --rise: radial-gradient(120% 60px at 50% calc(100% + 52px), #fff 0 82%, var(--accent) 88%, transparent); }
+body.style-orbit .display { font-size: 52px; line-height: 60px; }
+body.style-orbit .nav.active { background: radial-gradient(90% 26px at 50% calc(100% + 16px), var(--lit), rgb(var(--accent-rgb) / .28) 55%, transparent) no-repeat; }
+body.style-orbit .nav.active::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, #fff 50%, transparent); }
+body.style-orbit .card { position: relative; background: rgb(7 9 15 / .62); }
+body.style-orbit .card::after { content: ""; position: absolute; inset: auto 10% -1px; height: 1px; background: linear-gradient(90deg, transparent, #fff, transparent); box-shadow: 0 0 16px 2px var(--halo); opacity: 0; transform: scaleX(.3); transition: .35s; }
+body.style-orbit .card:hover::after { opacity: 1; transform: none; }
+body.style-orbit .playerbar { border-image: linear-gradient(90deg, transparent, rgb(var(--accent-rgb) / .9) 50%, transparent) 1; background: rgb(3 4 8 / .90); }
+body.style-orbit :is(.play-btn, .card-play) { color: #fff !important; background: radial-gradient(circle at 50% 130%, rgb(var(--accent-rgb) / .55), transparent 62%), #05070d !important; border: 0 !important; box-shadow: inset 0 -1.5px 1px #fff, inset 0 -5px 12px -2px var(--accent), inset 0 0 0 1px rgb(255 255 255 / .16), 0 6px calc(16px + var(--b, 0) * 30px) -4px var(--halo) !important; }
+body.style-orbit .slider .sl-fill { background: linear-gradient(90deg, transparent, var(--accent) 50%, #fff); height: 1.5px; margin-top: -.75px; } body.style-orbit .slider::before { height: 1px; margin-top: -.5px; }
+body.style-orbit .slider.progress .sl-thumb { width: 8px; height: 8px; margin: -4px 0 0 -4px; box-shadow: 0 0 10px 3px #fff8, 0 0 26px 7px var(--halo); }
+body.style-orbit .now-title { font-size: clamp(42px, 5.2vw, 88px); line-height: 1.04; }
+body.style-orbit .now-cover { width: min(400px, 50vh, 32vw); translate: 0 -5vh; }
+body.style-orbit .now-meta { border-color: rgb(255 255 255 / .14); }
+body.style-orbit .now-bottom { text-shadow: 0 0 8px #030408; }
+
+body.style-orbit #main-wrap { background: linear-gradient(90deg, transparent, rgb(5 5 8 / .68) 110px); }
+
+/* ---- Horizon: чернота, раскалённая кромка, плотный шрифт капсом ---- */
+body.style-horizon { --fr: 6px; --rim: linear-gradient(90deg, transparent, var(--accent) 22%, #fff 50%, var(--accent) 78%, transparent); }
+body.style-horizon .display { font-size: 38px; line-height: 48px; } body.style-horizon .heading { font-size: 20px; }
+body.style-horizon .brand-dot { background: #000; box-shadow: 0 0 0 1.5px #fff, 0 0 12px 3px var(--accent); }
+body.style-horizon #main-wrap { background: linear-gradient(90deg, transparent, rgb(3 3 5 / .55) 110px); }
+body.style-horizon .nav.active { background: linear-gradient(90deg, rgb(var(--accent-rgb) / .22), transparent); }
+body.style-horizon .nav.active::after { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: #fff; box-shadow: 0 0 10px 2px var(--accent); }
+body.style-horizon .card { background: rgb(6 6 9 / .70); }
+body.style-horizon .card:hover { border-color: var(--lit); box-shadow: 0 0 26px -6px var(--halo), inset 0 0 20px -10px var(--accent); }
+body.style-horizon .row:is(.playing, .sel) { box-shadow: inset 2px 0 0 #fff, inset 9px 0 16px -8px var(--accent); }
+body.style-horizon .playerbar { border-image: var(--rim) 1; background: rgb(3 3 5 / .92); }
+body.style-horizon :is(.play-btn, .card-play) { color: #fff !important; background: #000 !important; border: 0 !important; box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--accent), 0 0 calc(18px + var(--b, 0) * 34px) 2px var(--halo), inset 0 0 12px -3px var(--accent) !important; }
+body.style-horizon .slider .sl-fill { background: linear-gradient(90deg, rgb(var(--accent-rgb) / .35), var(--accent) 60%, #fff); }
+body.style-horizon .slider.progress .sl-thumb { background: #000; box-shadow: 0 0 0 1.5px #fff, 0 0 12px 3px var(--accent); }
+
+/* ---- Tide: стекло над водой ---- */
+body.style-tide { --fr: 12px; --edge: rgb(var(--accent-rgb) / .20); }
+body.style-tide .display { font-size: 48px; line-height: 56px; }
+body.style-tide #main-wrap { background: linear-gradient(90deg, transparent, rgb(3 5 8 / .45) 110px); }
+body.style-tide .nav.active { background: linear-gradient(rgb(var(--accent-rgb) / .08), rgb(var(--accent-rgb) / .26)); box-shadow: inset 0 -1px 0 rgb(var(--accent-rgb) / .8); }
+body.style-tide .card { background: linear-gradient(rgb(var(--accent-rgb) / .04), rgb(var(--accent-rgb) / .12)); -webkit-box-reflect: none; }
+body.style-tide .card:hover { background: linear-gradient(rgb(var(--accent-rgb) / .08), rgb(var(--accent-rgb) / .30)); box-shadow: 0 22px 34px -20px var(--halo); }
+body.style-tide .row:is(.playing, .sel) { background: linear-gradient(90deg, rgb(var(--accent-rgb) / .24), transparent 80%); box-shadow: inset 0 -1px 0 rgb(var(--accent-rgb) / .55); }
+body.style-tide .playerbar { background: linear-gradient(rgb(var(--accent-rgb) / .13), transparent 70%), rgb(4 7 11 / .93); border-top-color: rgb(var(--accent-rgb) / .45); }
+body.style-tide :is(.play-btn, .card-play) { color: #05080c; background: linear-gradient(#fff, var(--lit)); box-shadow: 0 0 calc(20px + var(--b, 0) * 34px) -2px var(--halo), 0 18px 26px -12px var(--accent); }
+body.style-tide .now-cover { width: min(380px, 42vh, 30vw); box-shadow: 0 0 0 1px rgb(255 255 255 / .16); }
+body.style-tide .now-title { font-size: clamp(26px, 4.3vh, 46px); line-height: 1.15; } body.style-tide .now-meta { text-shadow: 0 1px 14px #020409, 0 0 3px #020409; }
+body.style-tide .now-bottom { text-shadow: 0 0 8px #020409; }
+body.style-tide .now .ly { font-size: 27px !important; line-height: 38px !important; opacity: .58; text-shadow: 0 0 12px #020409; } body.style-tide .now .ly.cur { opacity: 1; }
+
+/* ---- Afterglow: неоновая трубка — белая нить в цветном свете ---- */
+body.style-afterglow { --fr: 4px; --tube: 0 0 5px var(--accent), 0 0 16px 1px var(--halo); }
+body.style-afterglow .display { font-size: 50px; line-height: 58px; letter-spacing: .02em; } body.style-afterglow .heading { font-size: 24px; letter-spacing: .03em; }
+body.style-afterglow .brand-dot { background: none; border: 1.5px solid #fff; box-shadow: var(--tube), inset 0 0 5px var(--accent); }
+body.style-afterglow #main-wrap { background: linear-gradient(90deg, transparent, rgb(5 5 6 / .52) 110px); }
+body.style-afterglow .nav.active { background: linear-gradient(90deg, rgb(var(--accent-rgb) / .16), transparent 80%); }
+body.style-afterglow .nav.active::after { content: ""; position: absolute; left: 10px; right: 34%; bottom: 1px; height: 1.5px; border-radius: 2px; background: #fff; box-shadow: var(--tube); }
+body.style-afterglow .card { background: rgb(8 8 10 / .70); }
+body.style-afterglow .card:hover { border-color: #fff; box-shadow: var(--tube), inset 0 0 14px -6px var(--accent); }
+body.style-afterglow .row:is(.playing, .sel) { background: linear-gradient(90deg, rgb(var(--accent-rgb) / .20), transparent 70%); }
+body.style-afterglow .playerbar { background: linear-gradient(rgb(var(--accent-rgb) / .10), transparent 60%), rgb(5 5 7 / .93); }
+body.style-afterglow :is(.play-btn, .card-play) { color: #fff !important; background: rgb(5 5 7 / .8) !important; border: 2px solid #fff !important; box-shadow: 0 0 6px var(--accent), 0 0 calc(20px + var(--b, 0) * 36px) 2px var(--halo), inset 0 0 10px var(--halo) !important; }
+body.style-afterglow .btn.primary { background: rgb(8 8 10 / .6); color: #fff; border-color: #fff; box-shadow: var(--tube), inset 0 0 12px -4px var(--accent); }
+body.style-afterglow .slider .sl-fill { background: #fff; border-radius: 2px; box-shadow: var(--tube); } body.style-afterglow .slider .sl-thumb { box-shadow: var(--tube); }
+body.style-afterglow .now-cover { width: min(290px, 30vh, 24vw); box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 30px 60px -20px #000; }
+body.style-afterglow .now-meta { max-width: min(400px, 46vh, 28vw) !important; text-shadow: 0 0 14px #000, 0 0 3px #000; }
+body.style-afterglow .now-title { font-size: clamp(22px, 3.7vh, 40px); line-height: 1.15; }
+body.style-afterglow .now .ly { font-family: var(--font); text-transform: none; letter-spacing: 0; font-weight: 600; opacity: .58; text-shadow: 0 0 14px #000; } body.style-afterglow .now .ly.cur { font-weight: 700; opacity: 1; }
+
+@media (max-height: 640px) { body:is(.style-tide, .style-afterglow) .now-cover { width: min(210px, 34vh); } body:is(.style-tide, .style-afterglow) :is(.now-body, .now-left) { row-gap: 14px; } }
+body.fine .row.playing :is(.r-sub, .r-album, .time) { color: color-mix(in srgb, var(--text) 78%, transparent); }
+body.style-tide .now-meta .stars { color: rgb(255 255 255 / .5); }
+body.style-tide .row :is(.r-album, .time, .r-num) { color: color-mix(in srgb, var(--text) 80%, transparent); }
+
+/* ---- Характер Horizon: всё круглое, обложка внутри дыры, слова титром под ней ---- */
+body.style-horizon { --fr: 999px; }
+body.style-horizon .card { background: none; border: 0; border-radius: 0; text-align: center; box-shadow: none !important; }
+body.style-horizon .card .card-art { border-radius: 50%; overflow: visible; box-shadow: 0 0 0 5px #000, 0 0 0 6px rgb(var(--accent-rgb) / .55), 0 0 24px 4px rgb(var(--accent-rgb) / .20); transition: box-shadow .35s; }
+body.style-horizon .card .card-art img { border-radius: 50%; }
+body.style-horizon .card .card-art::before { content: ""; position: absolute; z-index: 2; inset: 36% -9% 30%; border-radius: 50%; border: 2px solid transparent; border-bottom-color: #fff; rotate: -11deg; filter: drop-shadow(0 0 5px var(--accent)) drop-shadow(0 0 11px var(--accent)); opacity: 0; scale: .7 1; transition: .45s; pointer-events: none; }
+body.style-horizon .card:hover .card-art::before { opacity: 1; scale: 1; }
+body.style-horizon .card:hover { background: none; } body.style-horizon .card:hover .card-art { transform: none; box-shadow: 0 0 0 5px #000, 0 0 0 7px #fff, 0 0 34px 8px rgb(var(--accent-rgb) / .5); }
+body.style-horizon .card-title { font-size: 13px; font-weight: 500; margin-top: 18px; }
+body.style-horizon .card .card-play { right: 50%; bottom: 50%; translate: 50% 50%; }
+body.style-horizon .row { border-radius: 999px; } body.style-horizon .row .r-cover, body.style-horizon .pb-cover { border-radius: 50%; }
+body.style-horizon .row:is(.playing, .sel) { background: linear-gradient(90deg, rgb(var(--accent-rgb) / .30), rgb(var(--accent-rgb) / .04) 70%); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .38); }
+body.style-horizon .nav.active { box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .5); } body.style-horizon .nav.active::after { left: 5px; top: 50%; bottom: auto; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; }
+body.style-horizon :is(.set-card, .stat, .style-card) { border-radius: 26px; }
+body.fine.style-horizon .now.with-text .now-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cover" "meta" "right"; grid-template-rows: auto auto auto; row-gap: 0; align-content: center; justify-items: center; }
+body.fine.style-horizon .now.with-text .now-cover { width: min(330px, 31vh, 34vw); margin-top: 3.4vh; margin-bottom: 6.6vh; outline: 0; box-shadow: none; }
+body.fine.style-horizon .now:not(.has-scene) .now-cover { mask-image: linear-gradient(171deg, #000 60%, transparent 80%); outline: 0; box-shadow: none; }
+body.fine.style-horizon .now:not(.has-scene) .now-cover:hover { mask-image: none; }
+body.fine.style-horizon .now.with-text .now-meta { max-width: min(1100px, 82vw); text-shadow: 0 0 18px #000, 0 0 4px #000; }
+body.fine.style-horizon .now.with-text .now-title { font-size: clamp(26px, 5.2vh, 58px); line-height: 1.16; }
+body.fine.style-horizon .now.with-text .now-right { width: min(900px, 80vw); height: min(150px, 16.5vh); margin-top: .6vh; justify-self: center; align-self: start; opacity: 1; }
+body.fine.style-horizon .now.with-text .now-right .ly { text-align: center; transform-origin: center; font: 500 clamp(17px, 2.5vh, 24px)/1.5 var(--font) !important; letter-spacing: 0; padding: 3px 0; opacity: .42; } body.fine.style-horizon .now.with-text .now-right .ly.cur { font-weight: 700 !important; opacity: 1; }
+
+/* ---- Характер Tide: обложки стоят на воде, песня идёт волной ---- */
+body.style-tide .card, body.style-tide .card:hover { background: none; border: 0; box-shadow: none; }
+body.style-tide .card .card-art { -webkit-box-reflect: below 3px linear-gradient(transparent 66%, rgb(0 0 0 / .42)); transition: transform .5s var(--ease); }
+body.style-tide .card:hover .card-art { transform: translateY(-7px); }
+body.style-tide .card-title { margin-top: 46px; font-size: 16px; font-weight: 500; text-shadow: 0 0 10px #020409, 0 0 3px #020409; } body.style-tide .card-sub { text-shadow: 0 0 8px #020409; }
+body.style-tide .slider.progress .sl-fill { height: 14px; margin-top: -7px; border-radius: 0; background: linear-gradient(90deg, rgb(var(--accent-rgb) / .55), #fff); box-shadow: none; --w: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='14'%3E%3Cpath d='M-9 7Q0-3 9 7T27 7T45 7' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3C/svg%3E"); -webkit-mask: var(--w) 0 50% / 36px 14px repeat-x; mask: var(--w) 0 50% / 36px 14px repeat-x; animation: tide-run 2.6s linear infinite; }
+body.style-tide .slider.progress .sl-thumb { box-shadow: 0 0 14px 3px var(--halo); }
+@keyframes tide-run { to { -webkit-mask-position: 36px 50%; mask-position: 36px 50%; } }
+@keyframes tide-bob { 50% { translate: 0 6px; rotate: .5deg; } }
+body.style-tide .now-cover { animation: tide-bob 7s ease-in-out infinite; }
+body.style-tide .nav.active { border-radius: 12px 12px 4px 4px; }
+
+/* ---- Характер Afterglow: слова — неоновые трубки. Погасшие видны контуром, горит та, что звучит ---- */
+body.fine.style-afterglow .now.with-text .now-body { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); grid-template-areas: "right cover" "right meta"; }
+body.style-afterglow .now-title { font-size: clamp(24px, 4.5vh, 48px); line-height: 1.14; white-space: normal; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #fff; text-shadow: 0 0 4px #fff, 0 0 12px var(--accent), 0 0 30px var(--accent), 0 0 60px var(--halo); padding: .1em .2em; }
+body.fine.style-afterglow .now .now-right .lyrics:not(.plain) .ly { font-family: var(--font-display); font-weight: 500; text-transform: uppercase; letter-spacing: .035em; font-size: clamp(24px, 2.35vw, 40px); line-height: 1.32; color: transparent; -webkit-text-stroke: 1px rgb(255 255 255 / .9); opacity: .82; text-shadow: none; }
+body.fine.style-afterglow .now .now-right .lyrics:not(.plain) .ly.cur { color: #fff; -webkit-text-stroke: 0; opacity: 1; font-weight: 500; text-shadow: 0 0 4px rgb(255 255 255 / .8), 0 0 14px var(--accent), 0 0 36px var(--accent); }
+body.style-afterglow .display { text-shadow: 0 0 3px #fff, 0 0 14px var(--accent), 0 0 34px var(--halo); }
+body.style-afterglow[data-lib="poster"] .card { border-radius: 4px; padding: 0; border: 1px solid rgb(255 255 255 / .20); overflow: hidden; } body.style-afterglow[data-lib="poster"] .card .card-art { border-radius: 0; }
+body.style-afterglow[data-lib="poster"] .card:hover { border-color: #fff; box-shadow: 0 0 6px var(--accent), 0 0 26px 2px var(--halo); }
+body.style-afterglow .card-title { font-weight: 500; letter-spacing: .03em; font-size: 18px !important; }
+body.style-afterglow .row:is(.playing, .sel) { background: rgb(var(--accent-rgb) / .08); box-shadow: inset 0 0 0 1.5px #fff, 0 0 10px var(--accent), inset 0 0 14px -4px var(--accent); }
+@media (prefers-reduced-motion: reduce) { body.style-tide :is(.now-cover, .sl-fill) { animation: none !important; } }
+@media (max-height: 760px) { body.fine.style-horizon .now.with-text .now-cover { width: 27vh; margin-bottom: 5.4vh; } body.style-horizon .now :is(.now-q, .now-tech) { display: none; } }
+@media (max-height: 620px) { body.fine.style-horizon .now.with-text .now-cover { width: 25vh; } body.style-horizon .now .now-acts { display: none; } }
+/* Horizon без текста: очередь лежит на тёмной подложке, диск не спорит с ней */
+body.fine.style-horizon .now:not(.with-text, .has-scene) .now-cover { width: min(320px, 31vh, 30vw); }
+body.fine.style-horizon .now:not(.with-text) .now-right { background: rgb(3 3 5 / .80); border-radius: 26px; padding: 18px; opacity: 1; }
+.style-knobs { margin: 14px 0 22px; }
