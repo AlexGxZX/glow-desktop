@@ -53,6 +53,7 @@ mod thumbs;
 mod tidy;
 mod tts;
 mod video;
+mod book;
 mod voice;
 mod weather;
 mod web;
@@ -60,7 +61,7 @@ mod world3d;
 mod yandex;
 
 const AUDIO_EXT: &[&str] = &[
-    "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "webm",
+    "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "m4b", "aac", "webm",
     // С 1.21 их читает звуковое ядро на Rust.
     "aiff", "aif", "aifc", "caf", "ape", "wma", "dsf", "dff",
 ];
@@ -986,7 +987,7 @@ fn mime_for(ext: &str) -> Option<&'static str> {
         "flac" => "audio/flac",
         "wav" => "audio/wav",
         "ogg" | "oga" | "opus" => "audio/ogg",
-        "m4a" => "audio/mp4",
+        "m4a" | "m4b" => "audio/mp4",
         "aac" => "audio/aac",
         "webm" => "video/webm",
         // Видео (1.26): картинку показывает видеоэлемент, MKV Chromium читает как WebM.
@@ -2075,6 +2076,7 @@ pub fn run() {
             audio::stems::karaoke_want,
             audio::stems::karaoke_later_stop,
             audio::stems::karaoke_gpu_retry,
+            book::book_chapters,
             audio::parts::parts_status,
             audio::parts::parts_download,
             audio::parts::parts_cancel,

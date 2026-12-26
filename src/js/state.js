@@ -36,6 +36,9 @@ export const DEFAULTS = {
   offline: false, onlineLyrics: true, lyrLrclib: true, lyrNetease: true, lyrOvh: true, lyrGenius: true, lyrYandex: true, lyrMxm: true, lyrBini: true, lyrKugou: true, lfmSession: '', lfmUser: '', lbToken: '', lbUser: '', discord: false, discordCover: true,
   backdrop: 'glow', coverMotion: 'beat', particles: true, partPreset: 'style', quality: 'medium', visualProfiles: [], karaoke: true, todOn: false, todFrom: 22, todTo: 7, todStyle: 'aura', partCount: 1, beatSens: 0.3, coverStrength: 0.5, ringStrength: 0.5, nowBg: 'cover', beatDelay: 0, nowSide: 'lyrics',
   audioCore: 'rust', audioDevice: '', trimSilence: true,
+  // 2.3: место (0 — нет, 1…5) и сила, объём в наушниках, проверка слуха, реставрация, метка качества, размеры списка и карточек, круговое меню.
+  place: 0, placeK: 0.7, space: '0', earFix: null, earFixK: 1, restoreHigh: false, restorePunch: false,
+  qualTag: true, listSize: 'normal', gridSize: 'normal', radial: true, noiseMax: 6, bookSkip: '30',
   // 1.38: эксклюзивный режим, второе устройство, караоке (голос, только голос, чем считать, место под готовые голоса).
   audioExclusive: false, audioDevice2: '', audioVol2: 1, audioShift2: 0,
   karVoice: 0, karSolo: false, karCompute: 'auto', karCacheGb: '10', asrCompute: 'auto',

@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter};
 
 const AUDIO: &[&str] = &[
-    "mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "aiff", "aif", "ape", "wma", "dsf", "dff",
+    "mp3", "flac", "m4a", "m4b", "aac", "ogg", "opus", "wav", "aiff", "aif", "ape", "wma", "dsf", "dff",
     "alac", "wv", "mka", "webm", "mp4", "mkv", "avi", "ac3", "dts",
 ];
 /// Что переезжает вместе с альбомом, когда в старой папке не осталось музыки.

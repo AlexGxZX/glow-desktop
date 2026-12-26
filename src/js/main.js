@@ -24,6 +24,10 @@ import { initDrop, openFiles } from './collection.js';
 import { initSync } from './sync.js';
 import { initConnect } from './connect.js';
 import { initHearing } from './hearing.js';
+import { loadQual } from './quality.js';
+import { qualReady } from './tidy.js';
+import { initBooks } from './books.js';
+import { initPlaces } from './places.js';
 import { initKaraoke } from './karaoke.js';
 import { initOut } from './output.js';
 import { initPad } from './pad.js';
@@ -224,6 +228,7 @@ export async function init() {
   scheduleTaste(60000);
   initDj(); // темп и тональность (1.34)
   setLibrary(lib || []);
+  setTimeout(() => loadQual(qualReady), 4000);
   render();
   const rv = await invoke('revive_take').catch(() => null);
   restoreResume(rv && rv.at ? rv : null);
@@ -243,6 +248,7 @@ export async function init() {
   initSync();
   initConnect();
   initHearing();
+  initBooks(); initPlaces(); // книги, места, скорость, пульт (2.3)
   initKaraoke(); // голос отдельно от музыки (1.38)
   initOut(); // эксклюзивный режим и второе устройство (1.38)
   initPad();

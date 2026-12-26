@@ -6,7 +6,9 @@ import { applyRelinks } from './features.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { scan } from './library.js';
-import { TIDY_TPL, nameless, tidyPlan } from './pure.js';
+import { QUAL } from './quality.js';
+import { ymFind, ymSignedIn } from './yandex.js';
+import { TIDY_TPL, betterCopy, qualOf, nameless, tidyPlan } from './pure.js';
 import { playTracks, updateNowPlaying } from './player.js';
 import { newPlaylist } from './sidebar.js';
 import { S, saveSettings, setLibrary, settings } from './state.js';
@@ -15,7 +17,7 @@ import { toastUndo } from './undo.js';
 import { $, TAURI, UNKNOWN_ARTIST, esc, invoke, plural, toast, tracksWord } from './util.js';
 import { go, render } from './views.js';
 
-const T = { tab: 'names', q: { on: false, stop: false, done: 0, total: 0, res: new Map() }, n: { on: false, stop: false, done: 0, total: 0, res: new Map(), err: '', none: 0 }, org: { root: '', plan: null, busy: false, last: 0 } };
+const T = { tab: 'names', q: { on: false, stop: false, done: 0, total: 0, res: QUAL, find: new Map() }, n: { on: false, stop: false, done: 0, total: 0, res: new Map(), err: '', none: 0 }, org: { root: '', plan: null, busy: false, last: 0 } };
 export const tidyState = T;
 const files = () => S.tracks.filter((t) => !t.missing && !t.ym && !t.cue && !S.external.has(t.path));
 const here = () => S.view.name === 'tidy';
@@ -128,6 +130,33 @@ const VERDICT = {
 };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+// «Найти лучше» (2.3): для тех, у кого есть и свои файлы, и Яндекс Музыка. Сначала медиатека, потом каталог Яндекса.
+const canFind = () => settings.ymOn && ymSignedIn();
+async function findBetter(t) {
+  const q = T.q, own = betterCopy(t, files(), (x) => QUAL.get(x.path));
+  if (own) { q.find.set(t.path, { own }); redraw(); return; }
+  if (settings.offline) { toast('Включён режим без интернета', 3000); return; }
+  q.find.set(t.path, { wait: true }); redraw();
+  let hit = null;
+  try {
+    const r = await invoke('ym_search', { text: [t.artist, t.title].filter(Boolean).join(' ') });
+    hit = betterCopy({ ...t, path: '' }, ((r && r.tracks) || []).map((x) => ({ ...x, ym: false, format: 'FLAC' })), () => null);
+  } catch (e) { q.find.delete(t.path); redraw(); toast(tl(String(e)), 4000); return; }
+  q.find.set(t.path, hit ? { ym: hit } : { none: true });
+  redraw();
+}
+function foundHtml(t) {
+  const f = T.q.find.get(t.path);
+  if (!f) return '';
+  if (f.wait) return `<em class="td-new">${tl('Ищу…')}</em>`;
+  if (f.own) { const q = qualOf(f.own, QUAL.get(f.own.path)); return `<em class="td-new" data-noi18n>${I.right}${esc(tl('В медиатеке есть'))} ${esc(q ? q.name : f.own.format)} <button class="btn-text" data-td="q-own">${esc(tl('Слушать'))}</button></em>`; }
+  if (f.ym) return `<em class="td-new" data-noi18n>${I.right}${esc(tl('Есть в Яндекс Музыке'))}: ${esc(f.ym.title)} — ${esc(f.ym.artist || '')} <button class="btn-text" data-td="q-ym">${esc(tl('Открыть'))}</button></em>`;
+  return `<em class="td-new">${tl('Лучше не нашлось')}</em>`;
+}
+
+/** Прежние итоги проверки пришли: метки в списке и плеере обновляются на месте. */
+export function qualReady() { S.vl && S.vl.refresh(); updateNowPlaying(); }
+
 export async function checkQuality() {
   const q = T.q;
   if (q.on) return;
@@ -147,7 +176,7 @@ export async function checkQuality() {
   };
   // Музыка важнее проверки: два файла разом, не больше.
   await Promise.all([work(), work()]);
-  q.on = false; redraw();
+  q.on = false; redraw(); updateNowPlaying();
   const bad = [...q.res.values()].filter((r) => r.v !== 'ok').length;
   if (!q.stop) toast(bad ? `Проверка закончена. Обрати внимание: ${tracksWord(bad)}` : 'Проверка закончена: всё в порядке', 4000);
 }
@@ -159,7 +188,7 @@ function qualityHtml() {
   return `<p class="muted td-say">Glow прочитает каждый файл до конца и посмотрит на верхние частоты. Так видно оборванные песни и FLAC, сделанный из MP3. Это подсказка, а не приговор: бывает, что так звучит сама запись.</p>
     ${q.on ? bar(q, 'q-stop') : `<div class="td-act">${left ? `<button class="btn primary" data-td="q-go">${I.search}${checked ? 'Проверить остальные' : 'Проверить'}: ${tracksWord(left)}</button>` : ''}${checked ? `<span class="muted">Проверено: ${tracksWord(checked)}</span>` : ''}</div>`}
     ${found.map(([v, l]) => `<div class="section-title heading td-h"><span>${VERDICT[v][0]}</span> <span class="muted" data-noi18n>${l.length}</span><button class="btn" data-td="q-pl" data-v="${v}">${I.playlist}В плейлист</button></div>
-      <div class="td-list">${l.slice(0, 200).map((t) => rowOf(t, `<span class="td-v ${VERDICT[v][2]}">${esc(tl(VERDICT[v][1](q.res.get(t.path))))}</span>`, `<button class="icon-btn" data-td="reveal" title="Показать в папке">${I.folder}</button>`)).join('')}</div>`).join('')}
+      <div class="td-list">${l.slice(0, 200).map((t) => rowOf(t, `<span class="td-v ${VERDICT[v][2]}">${esc(tl(VERDICT[v][1](q.res.get(t.path))))}</span>${foundHtml(t)}`, `${canFind() && (v === 'puffed' || v === 'fake') && !q.find.has(t.path) ? `<button class="btn" data-td="q-find">${I.search}Найти лучше</button>` : ''}<button class="icon-btn" data-td="reveal" title="Показать в папке">${I.folder}</button>`)).join('')}</div>`).join('')}
     ${!found.length && checked && !left && !q.on ? emptyHtml('check', 'Все файлы в порядке', 'Ни обрывов, ни подделок под высокое качество.') : ''}`;
 }
 
@@ -242,6 +271,9 @@ export function renderTidy(c) {
       else if (k === 'n-save') saveNames([...T.n.res].filter((x) => x[1].on).map((x) => x[0]));
       else if (k === 'n-clear') { T.n.res.clear(); T.n.err = ''; redraw(); }
       else if (k === 'q-go') checkQuality();
+      else if (k === 'q-find') findBetter(t);
+      else if (k === 'q-own') playTracks([T.q.find.get(t.path).own], 0);
+      else if (k === 'q-ym') ymFind(t);
       else if (k === 'q-stop') T.q.stop = true;
       else if (k === 'q-pl') newPlaylist(files().filter((x) => (T.q.res.get(x.path) || {}).v === b.dataset.v).map((x) => x.path));
       else if (k === 'o-go') orgGo();

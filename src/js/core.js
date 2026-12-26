@@ -49,6 +49,11 @@ export class CoreEngine extends EventTarget {
     this.crossfeed = 0; // 0 — выкл, 1…3 — сила
     this.night = false;
     this.tv = false; // звук как из динамика телевизора (2.0)
+    // 2.3: место (0 — нет, 1…5) и его сила, объём в наушниках (0…3), эхо, коррекция по проверке слуха, реставрация.
+    this.place = [0, 0.7]; this.space = 0; this.verb = 0; this.earEq = [[], []]; this.restore = [false, false];
+    this.paceOf = () => [1, 1]; // скорость и тон трека: у книг своя, у музыки общая
+    this.solid = () => false; // книга или подкаст: без кроссфейда и диджея
+    this.ab = null; // петля [A, B], с
     this.smartXf = true; // умный кроссфейд (1.22)
     this.wantWave = false; // считать волну трека (полоса перемотки, умный кроссфейд)
     this._waves = new Map(); // путь → обещание волны
@@ -198,8 +203,56 @@ export class CoreEngine extends EventTarget {
       volume: this.muted ? 0 : this.volume * this.volume, muted: this.muted, crossfade: this._crossfade, looping: this.loop,
       eq: p.eq || [], preamp: p.preampDb || 0, balance: p.balance || 0, limiter: p.limiter !== false,
       trim_silence: this.trimSilence, mono: this.mono, crossfeed: this.crossfeed, night: this.night, tv: this.tv,
+      place: this.place, space: this.space, verb: this.verb, ear_eq: this.earEq, restore: this.restore,
     } }).catch(() => {});
   }
+
+  // ---------- Места, скорость и петля (2.3) ----------
+
+  setPlace(kind, k) { const v = [kind | 0, Math.max(0, Math.min(1, k))]; if (String(v) === String(this.place)) return; this.place = v; this._set({ place: v }); }
+  setSpace(n) { if (this.space === (n | 0)) return; this.space = n | 0; this._set({ space: this.space }); }
+  setVerb(v) { if (this.verb === v) return; this.verb = v; this._set({ verb: v }); }
+  setEarEq(l, r) { const v = [l, r]; if (JSON.stringify(v) === JSON.stringify(this.earEq)) return; this.earEq = v; this._set({ ear_eq: v }); }
+  /** Реставрация слышна с перемотки: ядро собирает цепочку заново. */
+  setRestore(high, punch) {
+    const v = [!!high, !!punch];
+    if (String(v) === String(this.restore)) return;
+    this.restore = v;
+    this._set({ restore: v });
+    this.rechain();
+  }
+
+  _pace(track) { const [a, b] = (track && this.paceOf(track)) || [1, 1]; return [a || 1, b || 1]; }
+  /** Обычная ли скорость у текущего и следующего трека: диджей сводит только такие. */
+  get plain() { return [this.track, this.nextTrack].every((t) => !t || (String(this._pace(t)) === '1,1' && !this.solid(t))) && !this.ab; }
+
+  /** Скорость или тон сменились: играющий трек продолжает с того же места, следующий готовится заново. */
+  applyPace() {
+    if (!this.track || this.casting) return;
+    const [speed, pitch] = this._pace(this.track);
+    if (!this.rust) { this.web.setRate(speed, pitch); return; }
+    this._set({ pace: [speed, pitch] });
+    this.rechain();
+  }
+
+  /** Собрать цепочку заново с этого же места: скорость, реставрация и пульт вступают только так. */
+  rechain() {
+    if (!this.rust || !this.track || !this._open) return;
+    this._cmd('audio_seek', { sec: this._t }).catch(() => {});
+    if (this.nextTrack && !(this.djLive && !this.djLive.done)) this._again();
+  }
+
+  /** Петля [A, B] в секундах, null — убрать. Место сохраняется, если оно внутри петли. */
+  setAb(ab) {
+    this.ab = ab && ab[1] - ab[0] >= 0.2 ? ab : null;
+    if (this.rust) {
+      this._set({ ab: this.ab || [] });
+      this._cmd('audio_seek', { sec: this.ab && (this._t < this.ab[0] || this._t > this.ab[1]) ? this.ab[0] : this._t }).catch(() => {});
+      if (!this.ab && this.nextTrack) this._again();
+    }
+    this.dispatchEvent(new CustomEvent('ab', { detail: this.ab }));
+  }
+  _abOff() { if (this.ab) { this.ab = null; this.dispatchEvent(new CustomEvent('ab', { detail: null })); } }
 
   _onTime({ id, t, playing }) {
     if (!this.rust || id !== this._cur) return;
@@ -217,6 +270,7 @@ export class CoreEngine extends EventTarget {
     this._next = 0;
     this._alt = 0;
     this._plan2 = null;
+    this._abOff();
     this.track = this.nextTrack;
     this.info = this._nextInfo || null;
     this._dur = this.info?.duration || this.track?.duration || 0;
@@ -253,6 +307,7 @@ export class CoreEngine extends EventTarget {
     this._alt = 0;
     this._plan2 = null;
     this._djEnd();
+    if (!this.track || this.track.path !== track.path) this._abOff();
     this.track = track;
     this.nextTrack = null;
     this.info = null;
@@ -269,9 +324,11 @@ export class CoreEngine extends EventTarget {
       this.mode = 'rust';
       this._playing = autoplay;
       this.dispatchEvent(new Event('statechange'));
-      this._cmd('audio_load', { id, path: track.path, start: startAt, play: autoplay, gain: this._rgGain(track), duration: track.duration || 0 })
+      const [speed, pitch] = this._pace(track);
+      this._cmd('audio_load', { id, path: track.path, start: startAt, play: autoplay, gain: this._rgGain(track), duration: track.duration || 0, speed, pitch })
         .then((info) => {
           if (id !== this._cur) return;
+          if (this.ab) this.setAb(this.ab);
           this.info = info;
           if (info && info.duration > 0) this._dur = info.duration;
           this.dispatchEvent(new Event('statechange'));
@@ -294,6 +351,7 @@ export class CoreEngine extends EventTarget {
     this.info = null;
     this.web.setLoop(this.loop);
     this.web.load(track, { autoplay, startAt });
+    if (!this.casting) this.web.setRate(...this._pace(track));
     this.dispatchEvent(new Event('statechange'));
   }
 
@@ -324,7 +382,8 @@ export class CoreEngine extends EventTarget {
     this._nextInfo = null;
     this._ensure().then((ok) => {
       if (!ok || id !== this._next) return;
-      this._cmd('audio_prepare', { id, path: track.path, gain: this._rgGain(track), duration: track.duration || 0 })
+      const [speed, pitch] = this._pace(track);
+      this._cmd('audio_prepare', { id, path: track.path, gain: this._rgGain(track), duration: track.duration || 0, speed, pitch })
         .then((info) => { if (id === this._next) { this._nextInfo = info; this._plan(); this._mix(); } })
         .catch(() => {
           // Ядро этот файл не читает — следующий трек запустится обычной загрузкой.
@@ -466,8 +525,8 @@ export class CoreEngine extends EventTarget {
   _plan() {
     if (!this.rust || !this._next || !this.track || !this.nextTrack || !(this._crossfade > 0)) return;
     const cur = this.track, nx = this.nextTrack, next = this._next;
-    if (!this.smartXf) { this._set({ xf_plan: [] }); return; }
-    if (sameAlbum(cur, nx)) { this._set({ xf_plan: [0, 0] }); return; }
+    if (!this.smartXf && !this.solid(cur) && !this.solid(nx)) { this._set({ xf_plan: [] }); return; }
+    if (sameAlbum(cur, nx) || this.solid(cur) || this.solid(nx)) { this._set({ xf_plan: [0, 0] }); return; }
     const p = this._waves.get(cur.path);
     if (!p) { this._set({ xf_plan: [] }); return; }
     p.then((w) => {
@@ -511,7 +570,7 @@ export class CoreEngine extends EventTarget {
    */
   _mix() {
     const cur = this.track, nx = this.nextTrack, next = this._next;
-    if (!this.dj || this.loop || !this.rust || !next || !cur || !nx || this._plan2 || cur.path === nx.path || sameAlbum(cur, nx)) return;
+    if (!this.dj || this.loop || !this.plain || !this.rust || !next || !cur || !nx || this._plan2 || cur.path === nx.path || sameAlbum(cur, nx)) return;
     const same = () => this.dj && next === this._next && cur === this.track && nx === this.nextTrack && !this.djLive;
     Promise.all([this.map(cur.path), this.map(nx.path), this.trimSilence ? this.wave(cur.path) : null]).then(([a, b, w]) => {
       if (!same()) return;

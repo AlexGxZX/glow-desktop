@@ -1,5 +1,6 @@
 // Glow для ПК — ui.js (часть интерфейса, вынесена из main.js).
 
+import { flipBookDir, isBookDir } from './books.js';
 import { bkText } from './bpmkey.js';
 import { colHead, colText, colTime, colsOn, fitCols } from './cols.js';
 import { t as tl } from './i18n.js';
@@ -24,8 +25,9 @@ import { placeStage } from './stage.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
 import { applyEra } from './eras.js';
 import { applyAlive } from './alive.js';
-import { rgBoost } from './pure.js';
+import { earBands, rgBoost } from './pure.js';
 import { glideTo } from './glide.js';
+import { qualTag } from './quality.js';
 import { filterItems, filterNone } from './filter.js';
 import { drawPickbar } from './pickbar.js';
 
@@ -129,6 +131,10 @@ export function applyAudio() {
   engine.setMono(settings.mono);
   engine.setCrossfeed(+settings.crossfeed || 0);
   engine.setNight(settings.nightMode);
+  engine.setPlace(settings.place, settings.placeK ?? 0.7);
+  engine.setSpace(+settings.space || 0);
+  engine.setEarEq(...earBands(settings.earFix, settings.earFixK));
+  engine.setRestore(settings.restoreHigh, settings.restorePunch);
   engine.setSmartCrossfade(settings.smartCrossfade !== false);
   engine.setWantWave(settings.seekLook !== 'line');
   engine.setDj && engine.setDj(settings.dj === true, +settings.djBars || 8);
@@ -172,17 +178,18 @@ export function rowHtml(t, i, ctx) {
   const cell = {
     own: () => `<div class="r-album">${ctx.third === 'played' ? t._when || '' : esc(t._why || '')}</div>`,
     album: () => `<div class="r-album">${esc(t.album)}</div>`,
-    format: () => `<div>${t.missing ? '' : `<span class="r-tech">${esc(techText(t, true))}</span>`}</div>`,
+    format: () => `<div>${t.missing ? '' : qualTag(t) || `<span class="r-tech">${esc(techText(t, true))}</span>`}</div>`,
     rating: () => `<div>${t.missing ? '' : starsHtml(r)}</div>`,
     fav: () => `<button class="r-fav${fav ? ' on' : ''}" data-act="fav" title="Избранное">${fav ? I.heartFill : I.heart}</button>`,
     time: () => `<div class="r-dur time">${colTime(t)}</div>`,
   };
   // Темп и ключ в подписи не нужны, когда у них есть свои столбцы.
   const bk = settings.showBpm !== false && !t.missing && !cols.includes('bpm') && !cols.includes('key') ? bkText(t, true) : '';
+  const ql = t.missing || cols.includes('format') ? '' : qualTag(t);
   return `<div class="row${playing ? ' playing' : ''}${S.pick.has(i) ? ' sel' : ''}${flashPath === t.path ? ' found' : ''}${t.missing ? ' missing' : ''}" data-i="${i}" style="top:${i * ROW}px">
     <div class="r-num">${num}</div>
     <div class="r-main"><div class="r-cover">${coverHtml(t.cover, false, 128)}</div>
-      <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}${bk ? `<span class="r-bk">${esc(bk)}</span>` : ''}</div></div>${t.missing ? '' : rowPrint(t)}</div>
+      <div class="r-text"><div class="r-title">${esc(t.title)}</div><div class="r-sub">${esc(t.artist || UNKNOWN_ARTIST)}${bk ? `<span class="r-bk">${esc(bk)}</span>` : ''}${ql}</div></div>${t.missing ? '' : rowPrint(t)}</div>
     ${cols.map((id) => (cell[id] ? cell[id]() : t.missing ? '<div></div>' : colText(id, t))).join('\n    ')}
   </div>`;
 }
@@ -435,8 +442,10 @@ export function folderMenu(path, x, y) {
     <div class="mi-sep"></div><button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="cover">${I.album}Выбрать обложку…</button>
     ${own ? `<button class="mi" data-m="reset">${I.refresh}Вернуть обложку из треков</button>` : ''}
     ${folderCovers(f).length ? `<button class="mi" data-m="folderjpg">${I.check}Сохранить обложку в папку (folder.jpg)</button>` : ''}
+    <button class="mi" data-m="book">${isBookDir(path) ? I.check : I.book}${isBookDir(path) ? 'Это не книги' : 'Это книги или подкасты'}</button>
     <button class="mi" data-m="reveal">${I.folder}Открыть в проводнике</button>`, x, y, async (cmd) => {
-    if (cmd === 'play') playTracks(f.tracks, 0);
+    if (cmd === 'book') flipBookDir(path);
+    else if (cmd === 'play') playTracks(f.tracks, 0);
     else if (cmd === 'shuffle') playTracks(f.tracks, Math.floor(Math.random() * f.tracks.length), { shuffle: true });
     else if (cmd === 'next') playNext(paths);
     else if (cmd === 'queue') addToQueue(paths);

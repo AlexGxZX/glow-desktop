@@ -74,7 +74,7 @@
         <button class="pb-cover" id="pb-cover" title="Экран воспроизведения"></button>
         <div class="pb-info">
           <div class="pb-title body-strong" id="pb-title" title="Показать в списке">Ничего не играет</div>
-          <div class="pb-artist" id="pb-artist"></div>
+          <div class="pb-by"><div class="pb-artist" id="pb-artist"></div><span id="pb-q"></span></div>
           <div class="pb-tech" id="pb-tech"></div>
         </div>
         <button class="icon-btn" id="pb-fav" data-icon="heart" title="В избранное (L)"></button>
@@ -99,6 +99,7 @@
         <button class="icon-btn" id="b-karaoke" data-icon="mic" title="Караоке: голос отдельно от музыки (K)"></button>
         <button class="icon-btn" id="b-timer" data-icon="timer" title="Таймер сна"></button>
         <button class="icon-btn" id="b-eq" data-icon="eq" title="Эквалайзер и звук"></button>
+        <button class="icon-btn" id="b-place" data-icon="place" title="Места, скорость и инструменты"></button>
         <button class="icon-btn" id="b-cast" data-icon="cast" title="Устройства: колонки, телевизор, телефон"></button>
         <button class="icon-btn" id="b-queue" data-icon="queue" title="Очередь (Q)"></button>
         <button class="icon-btn" id="b-mute" data-icon="volume" title="Без звука (M)"></button>
@@ -116,6 +117,7 @@
       <div class="now-src overline" id="now-src" data-tauri-drag-region></div>
       <button class="icon-btn" id="kino-fs" data-icon="fullscreen" title="Во весь экран (F)"></button>
       <button class="icon-btn" id="now-scene" data-icon="scene" title="Обычный экран плеера"></button>
+      <button class="icon-btn" id="now-place" data-icon="place" title="Места, скорость и инструменты"></button>
       <button class="icon-btn" id="now-karaoke" data-icon="mic" title="Караоке: голос отдельно от музыки (K)"></button>
       <button class="icon-btn" id="now-milk" data-icon="milk" title="Визуализатор (G)"></button>
       <button class="icon-btn" id="now-clip" data-icon="cam" title="Снять клип (C)"></button>
@@ -129,6 +131,7 @@
         <div class="now-meta">
           <div class="now-title" id="now-title"></div>
           <div class="now-artist" id="now-artist"></div>
+          <div class="now-q" id="now-q"></div>
           <div class="now-tech" id="now-tech"></div>
           <div class="now-acts">
             <div class="stars" id="now-stars"></div>

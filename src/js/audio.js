@@ -65,6 +65,11 @@ export class Engine extends EventTarget {
   }
 
   get el() { return this.els[this.cur]; }
+  /** Скорость и тон (2.3): браузер умеет или сохранить тон, или менять его вместе со скоростью. */
+  setRate(speed, pitch = 1) {
+    this.el.defaultPlaybackRate = this.el.playbackRate = Math.max(0.25, Math.min(4, speed));
+    this.el.preservesPitch = Math.abs(pitch - speed) > 0.01 || speed === 1;
+  }
   get other() { return this.els[1 - this.cur]; }
   get playing() { return !this.el.paused && !this.el.ended && !!this.el.src; }
   get time() { return this.el.currentTime || 0; }

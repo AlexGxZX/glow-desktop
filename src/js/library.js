@@ -1,5 +1,7 @@
 // Glow для ПК — library.js (часть интерфейса, вынесена из main.js).
 
+import { loadQual } from './quality.js';
+import { qualReady } from './tidy.js';
 import { relinkDialog } from './features.js';
 import { next, playTracks, prev, setVolume, toggleFav, toggleMute, togglePlay, updateButtons, updateNowPlaying } from './player.js';
 import { S, curTrack, engine, favs, isFav, flushNow, meta, saveSettings, setLibrary, settings } from './state.js';
@@ -72,6 +74,7 @@ export async function scan(quiet = false) {
     const before = S.tracks.length;
     const old = new Set(S.tracks.map((t) => t.path));
     setLibrary(tracks);
+    setTimeout(() => loadQual(qualReady), 1500);
     redraw();
     const diff = tracks.length - before;
     const added = tracks.filter((t) => !old.has(t.path));

@@ -31,12 +31,13 @@ import { renderSimilar } from './similar.js';
 import { renderTidy } from './tidy.js';
 import { renderSky } from './starmap.js';
 import { renderDiary } from './diary.js';
+import { renderBooks } from './books.js';
 import { albumMag, artistMag, magBtn, magOn } from './mags.js';
 
 // ================= Навигация =================
 
 export const VIEW_TITLES = {
-  tracks: 'Треки', similar: 'Похожие песни', sky: 'Карта музыки', diary: 'Дневник', tidy: 'Порядок в файлах', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
+  tracks: 'Треки', books: 'Книги и подкасты', similar: 'Похожие песни', sky: 'Карта музыки', diary: 'Дневник', tidy: 'Порядок в файлах', albums: 'Альбомы', artists: 'Исполнители', genres: 'Жанры', folders: 'Папки',
   favorites: 'Избранное', history: 'История', stats: 'Статистика', settings: 'Настройки', dupes: 'Дубликаты', wrapped: 'Итоги года', sync: 'Синхронизация', lab: 'Design Lab', flow: 'Glow Flow', video: 'Видео', yandex: 'Яндекс Музыка', discover: 'Открытия', connect: 'Подключения', catalog: 'Каталог', wall: 'Стена обложек',
 };
 export const SMART = {
@@ -156,6 +157,7 @@ export const VIEWS = {
   sky(c) { renderSky(c); },
   diary(c, day) { renderDiary(c, day); },
   tidy(c) { renderTidy(c); },
+  books(c, key) { renderBooks(c, key); },
   similar(c, path) { renderSimilar(c, path); },
   tracks(c) {
     const list = sortTracks(S.tracks, settings.sort);

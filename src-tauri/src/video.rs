@@ -187,8 +187,8 @@ pub struct SubSource {
 
 #[derive(Serialize, Clone, Default)]
 pub struct Chapter {
-    t: f64,
-    title: String,
+    pub t: f64,
+    pub title: String,
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -199,7 +199,7 @@ pub struct VideoInfo {
     height: u32,
     audio: Vec<AudioTrack>,
     subs: Vec<SubSource>,
-    chapters: Vec<Chapter>,
+    pub chapters: Vec<Chapter>,
 }
 
 #[derive(Serialize, Clone, Default)]

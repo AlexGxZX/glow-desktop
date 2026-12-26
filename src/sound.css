@@ -66,3 +66,65 @@ body.mono .pal-it.on { background: var(--surface); box-shadow: inset 0 0 0 1px v
 .set-row.found { animation: found 2.4s ease-out; }
 @keyframes found { 0%, 35% { background: rgb(var(--accent-rgb) / .22); } 100% { background: rgb(var(--accent-rgb) / 0); } }
 @media (prefers-reduced-motion: reduce) { .kar.in, .set-row.found { animation-duration: .01s; } }
+
+/* ===== 2.3: места, скорость, пульт ===== */
+#b-place.on, #now-place.on { color: var(--accent-text); }
+.snd { width: 360px; }
+.snd-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: calc(var(--radius) * .6); background: var(--surface); }
+.snd-tabs button { height: 30px; border-radius: calc(var(--radius) * .45); color: var(--muted); font-size: 13px; font-weight: 500; transition: background .15s, color .15s; }
+.snd-tabs button:hover { color: var(--text); }
+.snd-tabs button.on { background: var(--btn, var(--accent)); color: var(--on-btn, #000); }
+.snd-places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.snd-places button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 76px; padding: 6px 4px; border-radius: calc(var(--radius) * .5); border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; line-height: 15px; text-align: center; transition: border-color .15s, color .15s, background .15s; }
+.snd-places button:hover { color: var(--text); }
+.snd-places button.on { color: var(--text); border-color: var(--accent); background: rgb(var(--accent-rgb) / .14); }
+.snd-places button.on svg { color: var(--accent-text); }
+.snd-say { margin-top: 10px; min-height: 36px; line-height: 18px; color: var(--muted); }
+.snd-line { margin-top: 2px; }
+.snd-line > .caption { width: 74px; flex: none; }
+.snd-line .slider { flex: 1; }
+.snd-line .time { width: 48px; flex: none; }
+.snd-line.dim, .snd-desk.dim { opacity: .5; }
+.snd-h { margin: 14px 0 8px; }
+.snd-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.snd-chips .chip { height: 30px; padding: 0 11px; font-size: 13px; }
+.snd-chips + .snd-line { margin-top: 10px; }
+.snd-desk + .snd-chips { margin-top: 10px; }
+.snd-row { display: flex; align-items: center; gap: 12px; min-height: 32px; font-size: 13px; }
+.snd-ab { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+.snd-ab .btn { justify-content: center; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+.snd-ab .btn:disabled { opacity: .45; }
+.snd-jump { grid-template-columns: auto auto 1fr; }
+.snd-chaps { max-height: 220px; overflow-y: auto; margin: 0 -6px -6px; }
+.snd-chaps .mi.on { color: var(--accent-text); }
+.snd-chaps .mi .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.square :is(.snd-tabs, .snd-tabs button, .snd-places button) { border-radius: 0; }
+.ab-mark { position: absolute; top: 50%; height: 10px; min-width: 2px; margin-top: -5px; border-radius: 3px; border-left: 2px solid var(--text); border-right: 2px solid var(--text); background: rgb(var(--accent-rgb) / .35); pointer-events: none; z-index: 2; }
+
+/* ===== 2.3: книги и подкасты ===== */
+.bk-list { display: grid; gap: 8px; max-width: 900px; }
+.bk-it { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--row-radius); background: var(--surface); border: 1px solid var(--line); cursor: pointer; transition: background .15s; }
+.bk-it:hover { background: var(--surface-2, var(--surface)); }
+.bk-it .grow { flex: 1; min-width: 0; }
+.bk-pic { width: 72px; height: 72px; flex: none; border-radius: min(10px, var(--cover-radius, 10px)); overflow: hidden; display: grid; place-items: center; }
+.bk-pic img { width: 100%; height: 100%; object-fit: cover; }
+.bk-n, .bk-a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-a, .bk-l { color: var(--muted); }
+.bk-bar { height: 4px; margin: 10px 0 6px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bk-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+
+/* ===== 2.3: качество файла рядом с исполнителем ===== */
+.q-tag { flex: none; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line); font: 500 11px/16px var(--mono); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.q-tag:is(.q-hires, .q-full) { color: var(--accent-text); border-color: rgb(var(--accent-rgb) / .45); }
+.q-tag:is(.q-low, .q-real) { color: var(--text); border-style: dashed; border-color: var(--muted); }
+body.square .q-tag { border-radius: 0; }
+.r-sub .q-tag { display: inline-block; margin-left: 8px; opacity: .85; vertical-align: 1px; }
+.pb-by { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pb-by .pb-artist { min-width: 0; }
+.pb-by > span { flex: none; display: flex; }
+.now-q:empty { display: none; }
+.now-q { margin-top: 10px; }
+.now-q .q-tag { font-size: 12px; line-height: 20px; padding: 0 9px; }
+/* Где строка с форматом уже есть, второй метки не нужно. */
+body.studio :is(#pb-q, .now-q), body.pl-on:not(.pl-hide-tech) .now-q, body.pl-hide-tech .now-q { display: none; }
+.td-new .btn-text { margin-left: 8px; }

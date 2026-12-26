@@ -3,6 +3,7 @@
 
 import { EAR, earDrop, earLoad, earStatus, earText, onEar } from './ear.js';
 import { row, sel, tog } from './settings.js';
+import { partsExtra } from './places.js';
 import { I } from './icons.js';
 import { TTS, onTts, radioTest, ttsDrop, ttsLoad, voiceKind } from './radio.js';
 import { t as tl } from './i18n.js';
@@ -38,6 +39,10 @@ export function extraGroups() {
     <div class="set-group"><div class="heading">Модель караоке</div><div class="set-card">
       ${row('Модель для отделения голоса', '<span id="kar-model">Kim Mel-Band RoFormer</span>', '<button class="btn" data-cmd="kar-model" id="kar-model-b" style="display:none"></button>')}
       <div class="folder-row muted caption">С ней караоке убирает голос из любой песни или оставляет только его. Kim Mel-Band RoFormer — модель Kimberley Jensen, лицензия MIT. Считает ONNX Runtime от Microsoft</div>
+    </div></div>
+    <div class="set-group"><div class="heading">Пульт по инструментам</div><div class="set-card">
+      ${partsExtra(row)}
+      <div class="folder-row muted caption">Делит песню на ударные, бас, голос и остальное: кнопка «Места» внизу, вкладка «Инструменты». HTDemucs — модель Alexandre Défossez, код под лицензией MIT. Считает ONNX Runtime от Microsoft</div>
     </div></div>
     <div class="set-group"><div class="heading">Модели автосубтитров</div><div class="set-card">
       ${Object.entries(ASR).map(([id, [n, about]]) => row(`${n} модель субтитров`, `<span id="asr-m-${id}">${about}</span>`, `<button class="btn" data-asrm="${id}" id="asr-b-${id}" style="display:none"></button>`)).join('')}

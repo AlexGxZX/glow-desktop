@@ -556,7 +556,7 @@ use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
 static WATCHER: Mutex<Option<Debouncer<RecommendedWatcher>>> = Mutex::new(None);
 
 const WATCH_EXT: &[&str] = &[
-    "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "alac", "aiff", "aif", "wma", "ape",
+    "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "m4b", "aac", "alac", "aiff", "aif", "wma", "ape",
     "wv", "mpc", "dsf", "dff", "aifc", "caf", "lrc", "cue", "jpg", "jpeg", "png",
 ];
 

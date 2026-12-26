@@ -29,6 +29,7 @@ export const BUILTIN_NAV = {
   artists: ['artists', null, 'Исполнители', 'artist'],
   genres: ['genres', null, 'Жанры', 'genre'],
   folders: ['folders', null, 'Папки', 'folder'],
+  books: ['books', null, 'Книги и подкасты', 'book'],
   video: ['video', null, 'Видео', 'film'],
   yandex: ['yandex', null, 'Яндекс Музыка', 'ymwave'],
   favorites: ['favorites', null, 'Избранное', 'heart'],
@@ -97,7 +98,7 @@ export function normalizeSidebar(sb) {
     if (seen.has(id)) continue;
     const target = (['wrapped', 'lab', 'flow', 'catalog', 'tidy', 'know'].includes(id) && sb.groups.find((g) => g.id === 'mine')) || (id === 'discover' && sb.groups.find((g) => g.id === 'smart')) || first;
     // 1.36: «Стена обложек» встаёт сразу после «Альбомов», где бы они ни были.
-    const by = { wall: 'albums', sky: 'wall', diary: 'history' }[id], al = by && sb.groups.find((g) => g.items.some((it) => it.id === by));
+    const by = { wall: 'albums', sky: 'wall', diary: 'history', books: 'folders' }[id], al = by && sb.groups.find((g) => g.items.some((it) => it.id === by));
     if (al) { al.items.splice(al.items.findIndex((it) => it.id === by) + 1, 0, sb.more ? { id, hidden: true } : { id }); continue; }
     // В коротком меню новые разделы ложатся под «Ещё».
     if (target) target.items.push(sb.more && !MAIN_NAV.includes(id) ? { id, hidden: true } : { id });

@@ -12,6 +12,7 @@ import { stemsSoon } from './pure.js';
 import { row, sel } from './settings.js';
 import { $, $$, TAURI, invoke, toast, tracksWord } from './util.js';
 import { bye } from './glide.js';
+import { partsStop } from './places.js';
 
 /** Готовые положения: [ключ, подпись, громкость голоса, только голос]. */
 const MODES = [['off', 'Без голоса', 0, false], ['low', 'Подпеть', 0.25, false], ['full', 'Как в песне', 1, false], ['solo', 'Только голос', 1, true]];
@@ -45,6 +46,7 @@ async function status() {
 
 export function setKaraoke(on, say = false) {
   if (on && !usable()) { if (engine.casting) toast('Караоке работает, когда звук идёт с этого ПК', 4500); else toastGo('Караоке работает со звуковым ядром Glow', 'player', 'out', 'Звуковое ядро'); return; }
+  if (on) partsStop();
   K.on = !!on;
   send({ on: K.on, solo: K.on && settings.karSolo, ...(settings.karSolo ? {} : { voice: settings.karVoice }) });
   K.key = '';

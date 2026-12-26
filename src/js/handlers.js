@@ -43,6 +43,7 @@ import { flipCol } from './cols.js';
 import { MILK_IDS } from './milkglsl.js';
 import { initMilk, lockMilk, milkOffList, milkOn, milkStep, toggleMilk } from './milkshow.js';
 import { pickCity } from './weather.js';
+import { closePlaces, placesOpen } from './places.js';
 import { closeKaraoke, karaokeCmd, karaokeOn, karaokeOpen, prepareKaraoke, setKaraoke } from './karaoke.js';
 import { togglePalette } from './palette.js';
 import { bindQueueDrag } from './queuelist.js';
@@ -582,6 +583,7 @@ export function onKey(e) {
     const m = topModal();
     if (m) { m._close(); return; }
     if (karaokeOpen()) { closeKaraoke(); return; }
+    if (placesOpen()) { closePlaces(); return; }
     if (kinoOn()) { toggleKino(false); return; }
     if (milkOn()) { toggleMilk(false); return; }
     if (S.nowOpen) { closeNow(); return; }

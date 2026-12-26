@@ -15,6 +15,9 @@ import { updateMediaSession } from './main.js';
 import { gameNotify, smtcSync } from './game.js';
 import { toastGo } from './setpages.js';
 import { LS, S, curTrack, engine, favs, isFav, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
+import { qualTag, qualWord } from './quality.js';
+import { bookAt, isBook } from './books.js';
+import { placesActive } from './places.js';
 import { coverHtml, isStudio, refreshTheme, sceneTrack, starsHtml, techText } from './ui.js';
 import { endShrink, growNow, motionOn, shrinkNow, swapCover } from './morph.js';
 import { liveFrame, liveOff, turnFrame } from './livecover.js';
@@ -39,18 +42,21 @@ import { vinylBlocks, vinylDraw, vinylEnded, vinylNext, vinylOn, vinylQueue, vin
 // ================= Воспроизведение =================
 
 export function playTracks(list, index = 0, { shuffle = false } = {}) {
-  const playable = list.filter((t) => !t.missing);
+  let playable = list.filter((t) => !t.missing);
   if (!playable.length) return;
   S.ymWave = null; // «Моя волна» (1.29) кончается, когда включили другой список
   // Видео в режиме «Только звук» держит ядро — новая музыка его закрывает (1.27).
   if (videoOpen()) closeVideo(false);
   const target = list[index] && !list[index].missing ? list[index] : playable[0];
+  // Книги (2.3) читают по порядку, а в перемешанную музыку они не попадают.
+  const book = isBook(target), mix = (shuffle || S.shuffle) && !book;
+  if (mix) playable = playable.filter((t) => !isBook(t));
   S.queue = playable.map((t) => t.path);
   S.qi = Math.max(0, S.queue.indexOf(target.path));
   S.orig = null;
   S.from = list === S.viewList ? { ...S.view } : null; // откуда играет: туда ведёт щелчок по названию (2.1.1)
-  if (shuffle) S.shuffle = true;
-  if (S.shuffle) shuffleQueue();
+  if (shuffle && !book) S.shuffle = true;
+  if (mix) shuffleQueue();
   startCurrent(true);
 }
 
@@ -103,6 +109,7 @@ export function startCurrent(autoplay, startAt = 0, quiet = false) {
   const t = curTrack();
   if (!t) return;
   if (t.missing) { toast(`Файл не найден: ${t.title}`); return; }
+  if (!startAt) startAt = bookAt(t); // книга продолжается с места (2.3)
   vinylStarted();
   engine.setLoop(S.repeat === 'one');
   engine.load(t, { autoplay, startAt });
@@ -194,7 +201,7 @@ export function togglePlay() {
   if (!engine.track) {
     if (S.queue.length) startCurrent(true);
     else if (S.viewList.length) playTracks(S.viewList, 0);
-    else if (S.tracks.length) playTracks(S.tracks, Math.floor(Math.random() * S.tracks.length), { shuffle: true });
+    else { const l = S.tracks.filter((t) => !isBook(t)); if (l.length) playTracks(l, Math.floor(Math.random() * l.length), { shuffle: true }); }
     return;
   }
   engine.toggle();
@@ -207,9 +214,9 @@ export function maybeExtend() {
   if (ymExtend() || isYmPath(S.queue[S.qi])) return;
   if (!settings.autoContinue || S.repeat !== 'off' || !S.queue.length || S.qi < S.queue.length - 1 || S.tracks.length < 2) return;
   const cur = curTrack();
-  if (!cur) return;
+  if (!cur || isBook(cur)) return;
   const inQ = new Set(S.queue);
-  const pool = S.tracks.filter((t) => !inQ.has(t.path));
+  const pool = S.tracks.filter((t) => !inQ.has(t.path) && !isBook(t));
   if (!pool.length) return;
   const pick = (arr, n) => {
     const out = [];
@@ -368,8 +375,11 @@ export function updateNowPlaying() {
   $('#mini-title').textContent = title;
   $('#mini-artist').textContent = artist;
   $('#mini-cover').innerHTML = t ? coverHtml(t.cover, true) : '';
-  $('#pb-tech').textContent = techText(t);
-  $('#now-tech').textContent = [techText(t), bkText(t)].filter(Boolean).join(' · ');
+  // Метка качества (2.3): в Studio и своём плеере есть строка «MP3 · 44.1 кГц · 320 кбит/с», уровень встаёт в неё.
+  $('#pb-q').innerHTML = t ? qualTag(t) : '';
+  $('#now-q').innerHTML = t ? qualTag(t) : '';
+  $('#pb-tech').textContent = [techText(t), qualWord(t)].filter(Boolean).join(' · ');
+  $('#now-tech').textContent = [techText(t), qualWord(t), bkText(t)].filter(Boolean).join(' · ');
   if ($('#side-now-art')) {
     $('#side-now-art').innerHTML = t ? coverHtml(t.cover, true) : '';
     $('#side-now-title').textContent = t ? title : '';
@@ -404,6 +414,7 @@ export function updateButtons() {
   $('#b-queue').classList.toggle('on', S.queueOpen);
   $('#b-timer').classList.toggle('on', !!S.sleep);
   $('#b-eq').classList.toggle('on', eqActive(settings.eq));
+  for (const b of $$('#b-place, #now-place')) b.classList.toggle('on', placesActive());
   $('#volume').style.setProperty('--p', settings.muted ? 0 : settings.volume);
   const nv = $('#n-volume');
   if (nv) nv.style.setProperty('--p', settings.muted ? 0 : settings.volume);

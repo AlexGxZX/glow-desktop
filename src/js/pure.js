@@ -1765,7 +1765,7 @@ const WAKE = /^(?:эй |ей |hey |ok |окей )?(?:глоу|глоо|глов|
  */
 export const stemsSoon = (left, next, speed) => left <= 30 + (3 * (next || 240)) / Math.max(0.1, speed || 2);
 
-export const DUCK = { deep: -18, rest: -11 };
+export const DUCK = { deep: -15, rest: -8 };
 /**
  * Кривая приглушения под готовую речь (2.2.2). env — громкость голоса кусочками по `step` мс, lead — через сколько мс
  * он начнётся. К первому слову музыка уже внизу, в паузах от полусекунды приподнимается, после последнего
@@ -1815,4 +1815,98 @@ export function voiceParse(said, { wake = false } = {}) {
     return { do: 'play-x', text: t, kind: t === m[1] ? '' : kind };
   }
   return s.length > 2 ? { do: 'maybe', text: s } : null;
+}
+
+// ================= Качество файла (2.3) =================
+
+const FULL = new Set(['FLAC', 'ALAC', 'WAV', 'WAVE', 'AIFF', 'AIF', 'APE', 'WV', 'TTA', 'PCM']);
+/**
+ * Формат и уровень для подписи рядом с названием: { name, level, id, real } или null, если о файле ничего не известно.
+ * q — итог проверки «Качество файлов»: у дутого файла вместо уровня честная цифра.
+ */
+export function qualOf(t, q = null) {
+  if (!t || t.missing) return null;
+  const ext = String(t.format || '').toUpperCase(), kbps = +t.bitrate || 0, rate = +t.sample_rate || 0, bits = +t.bit_depth || 0;
+  if (!ext) return null;
+  const mp4 = ['M4A', 'MP4', 'M4B', 'AAC', 'CAF', 'MOV'].includes(ext);
+  const f = mp4 ? (bits || kbps > 512 ? 'ALAC' : 'AAC') : ext === 'OGG' || ext === 'OGA' ? 'Vorbis' : ext === 'OPUS' ? 'Opus' : ext;
+  const real = q && (q.v === 'puffed' || q.v === 'fake') && q.was ? +q.was : 0;
+  if (ext === 'DSF' || ext === 'DFF') return { name: 'DSD', level: 'Hi-Res', id: 'hires', real: 0 };
+  if (FULL.has(f)) {
+    const hi = (bits > 16 || rate > 48000) && !(q && q.v === 'hires');
+    return { name: hi ? `${f} ${bits || 16}/${+(rate / 1000).toFixed(1)}` : f, level: hi ? 'Hi-Res' : 'Без потерь', id: hi ? 'hires' : 'full', real };
+  }
+  if (!kbps) return { name: f, level: '', id: '', real };
+  const [hi, mid] = ['AAC', 'Vorbis', 'Opus'].includes(f) ? [192, 96] : [256, 160];
+  const lv = kbps >= hi ? ['Высокое', 'high'] : kbps >= mid ? ['Среднее', 'mid'] : ['Низкое', 'low'];
+  return { name: `${f} ${Math.round(kbps)}`, level: lv[0], id: lv[1], real };
+}
+
+// ================= Проверка слуха (2.3) =================
+
+export const EAR_HZ = [500, 1000, 2000, 4000, 8000, 12000];
+/** Насколько тише или громче, чем на 1 кГц, здоровое ухо начинает слышать тон в наушниках, дБ (ISO 389). */
+const EAR_NORM = [5, 0, -1, 4, 11, 19];
+/**
+ * Пороги обоих ушей → полосы эквалайзера для каждого: [левое, правое]. fix: { l: [дБ…], r: [дБ…], on }.
+ * Возвращаем около половины потери: полностью поднимать нельзя, громкие звуки стали бы резать.
+ */
+export function earBands(fix, k = 1) {
+  if (!fix || !fix.on || !Array.isArray(fix.l) || !Array.isArray(fix.r)) return [[], []];
+  return earGains(fix).map((g) => g.map((v, i) => ({
+    t: i === EAR_HZ.length - 1 ? 'high' : 'peak', f: i === EAR_HZ.length - 1 ? 10000 : EAR_HZ[i], g: Math.round(v * k * 10) / 10, q: i === EAR_HZ.length - 1 ? 0.7 : 1.2, on: true,
+  })).filter((b) => Math.abs(b.g) >= 0.5));
+}
+/** Потеря слуха по частотам, дБ: сколько не хватает до обычного уха. Точка отсчёта — середина обоих ушей. */
+export function earLoss(fix) {
+  const raw = [fix.l, fix.r].map((e) => EAR_HZ.map((_, i) => (Number.isFinite(e[i]) ? e[i] - EAR_NORM[i] : NaN)));
+  const all = raw.flat().filter(Number.isFinite).sort((a, b) => a - b);
+  // Лучшая треть точек — «слышу как все»: громкость наушников мы не знаем.
+  const zero = all.length ? all[Math.floor(all.length / 3)] : 0;
+  return raw.map((e) => e.map((v) => (Number.isFinite(v) ? v - zero : 0)));
+}
+export function earGains(fix) {
+  return earLoss(fix).map((e) => {
+    // Сосед с соседом: одна ошибка нажатия не делает горб.
+    const s = e.map((v, i) => (v * 2 + (e[i - 1] ?? v) + (e[i + 1] ?? v)) / 4);
+    return s.map((v) => Math.max(-4, Math.min(12, Math.abs(v) < 5 ? 0 : (v - 5 * Math.sign(v)) * 0.5)));
+  });
+}
+/**
+ * Поиск порога: услышал — на 10 дБ тише, не услышал — на 5 громче; порог — тише всего, что услышали дважды.
+ * st: { db, hits: {дБ: раз}, n }. Возвращает следующее состояние; done — порог найден.
+ */
+export function earStep(st, heard, { lo = -100, hi = -20 } = {}) {
+  const hits = { ...st.hits }, n = st.n + 1;
+  if (heard) {
+    // Первый спуск не считаем: он только нащупывает.
+    if (st.up) hits[st.db] = (hits[st.db] || 0) + 1;
+    if (hits[st.db] >= 2 || st.db <= lo) return { ...st, hits, n, done: true, at: st.db };
+    return { db: Math.max(lo, st.db - 10), hits, n, up: false };
+  }
+  if (st.db >= hi) return { ...st, hits, n, done: true, at: hi + 5 };
+  if (n > 24) return { ...st, hits, n, done: true, at: st.db };
+  return { db: Math.min(hi, st.db + 5), hits, n, up: true };
+}
+
+/** Слепой тест: сколько шансов угадать столько же наугад, 0…1. */
+export function luck(right, total) {
+  let p = 0;
+  for (let k = right; k <= total; k++) { let c = 1; for (let i = 0; i < k; i++) c = (c * (total - i)) / (i + 1); p += c; }
+  return total ? p / 2 ** total : 1;
+}
+
+/** Полутоны → во сколько раз выше. */
+export const semis = (n) => 2 ** (n / 12);
+
+/**
+ * Та же песня в лучшем виде: из медиатеки (tracks) для дутого файла t. real(track) — честный битрейт после проверки
+ * или 0. Берём без потерь, а если нет — честный файл хотя бы в полтора раза лучше.
+ */
+export function betterCopy(t, tracks, qual) {
+  const k = `${firstArtist(t.artist)}|${normTitle(t.title)}`, was = (qual(t) || {}).was || 0;
+  const fake = (x) => { const q = qual(x); return q && ['puffed', 'fake', 'bad', 'cut', 'holes'].includes(q.v); };
+  const list = tracks.filter((x) => x !== t && !x.missing && !x.ym && x.title && `${firstArtist(x.artist)}|${normTitle(x.title)}` === k
+    && Math.abs((x.duration || 0) - (t.duration || 0)) <= 3 && !fake(x) && (qualityScore(x) >= 1e7 || (x.bitrate || 0) >= was * 1.5));
+  return list.sort((a, b) => qualityScore(b) - qualityScore(a))[0] || null;
 }
