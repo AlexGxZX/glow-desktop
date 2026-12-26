@@ -3,7 +3,8 @@
 // телефон хранит его и отдаёт обратно без изменений. Формат — docs/GLOWTHEME.md репозитория Android.
 // Здесь чистые функции (нормализация, сопоставление) и применение к странице.
 
-import { FONT_STACKS, LOOKS, STYLES, lookOf } from './theme.js';
+import { FONT_STACKS } from './fonts.js';
+import { LOOKS, STYLES, lookOf } from './theme.js';
 
 export const BLOCKS = ['COVER', 'TITLE', 'WAVE', 'PROGRESS', 'CONTROLS', 'LINKS', 'TECH', 'NEXT'];
 export const E = {

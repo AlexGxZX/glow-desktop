@@ -173,6 +173,7 @@ const STORE_KEYS: &[&str] = &[
     "resume",
     "customStyles",
     "styleDraft",
+    "styleAssets",
     "hearing",
 ];
 static STORE_LOCK: Mutex<()> = Mutex::new(());

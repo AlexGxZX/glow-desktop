@@ -1,4 +1,6 @@
 // Стили Glow — те же значения, что в Theme.kt Android-версии (и в дизайн-системе Glow).
+import { FONT_STACKS } from './fonts.js';
+import { kitCss, kitSync } from './stylekit.js';
 
 export const STYLES = {
   aura: {
@@ -375,34 +377,6 @@ export function lookOf(id) {
   return { ...BASE_LOOK, ...(LOOKS[id] || (st.base && LOOKS[st.base]) || {}), ...(st.look || {}) };
 }
 
-export const FONT_STACKS = {
-  system: '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif',
-  helvetica: '"Helvetica Neue", Arial, "Segoe UI", sans-serif',
-  bahnschrift: 'Bahnschrift, "Segoe UI", sans-serif',
-  georgia: 'Georgia, Cambria, "Times New Roman", serif',
-  mono: '"Cascadia Mono", Consolas, ui-monospace, monospace',
-  rounded: '"Segoe UI Variable Display", "Arial Rounded MT Bold", "Segoe UI", sans-serif',
-  pixel: '"Glow Pixel", monospace',
-  unbounded: '"Glow Unbounded", sans-serif',
-  pacifico: '"Glow Pacifico", cursive',
-  cormorant: '"Glow Cormorant", serif',
-  inter: '"Glow Inter", sans-serif',
-  orbitron: '"Glow Orbitron", sans-serif',
-  fraunces: '"Glow Fraunces", serif',
-  bebas: '"Glow Bebas", sans-serif',
-  spacemono: '"Glow Space Mono", monospace',
-  playfair: '"Glow Playfair", serif',
-  bungee: '"Glow Bungee", sans-serif',
-  caveat: '"Glow Caveat", cursive',
-  badscript: '"Glow Bad Script", "Segoe Script", cursive',
-  tahoma: 'Tahoma, Verdana, "Segoe UI", sans-serif',
-  oi: '"Glow Oi", "Cooper Black", serif',
-  dela: '"Glow Dela", "Arial Black", sans-serif',
-  jost: '"Glow Jost", "Segoe UI", sans-serif',
-  oswald: '"Glow Oswald", "Arial Narrow", sans-serif',
-  forum: '"Glow Forum", Georgia, serif',
-  handjet: '"Glow Handjet", "Cascadia Mono", monospace',
-};
 
 /** Цвет как свет лампы: оттенок тот же, а яркости хватает, чтобы гореть на чёрном. Почти серый цвет остаётся серым. */
 export function lampOf(hex, min) {
@@ -838,10 +812,8 @@ export function applyTheme(settings, palette) {
     t.surface = rgba('#ffffff', Math.max(0.03, a * 0.55));
     t.line = rgba('#ffffff', Math.min(0.4, 0.1 + a * 0.8));
   }
-  if (hook) {
-    // Второй свет сцены виден на чёрном так же, как первый.
-    hook(settings.style, t, accent, lampOf((palette && palette.second) || st.second || hueShift(accent, 40), 5));
-  }
+  // Второй свет живой картины виден на чёрном так же, как первый.
+  if (hook) hook(settings.style, t, accent, lampOf((palette && palette.second) || st.second || hueShift(accent, 40), 5));
   const isLight = !!st.light || mdLight;
 
   const accentText = readable(accent, t.bg.startsWith('#') ? t.bg : '#0b0b0f', isLight);
@@ -916,10 +888,15 @@ export function applyTheme(settings, palette) {
     bs.setProperty('--dw', String(lk.weight));
     bs.setProperty('--dt', lk.upper ? 'uppercase' : 'none');
   }
-  bs.setProperty('--dls', `${lk.track}em`);
+  bs.setProperty('--dls', `${st.track ?? lk.track}em`);
   let css = document.getElementById('user-css');
   if (!css) { css = document.createElement('style'); css.id = 'user-css'; document.head.appendChild(css); }
-  css.textContent = st.user ? st.css || '' : '';
+  // Стили, сохранённые до 2.3.2, новых слоёв не знают и рисуются как раньше.
+  const kit = st.user && st.layers.light ? st.layers : null;
+  css.textContent = st.user ? `${kit ? kitCss(kit) : ''}\n${st.css || ''}` : '';
+  kitSync(kit);
+  if (kit && st.bodyFont && st.bodyFont !== 'system') bs.setProperty('--font', FONT_STACKS[st.bodyFont]);
+  else bs.removeProperty('--font');
   b.toggle('contrast-high', settings.contrast === 'high');
 
   return { ...t, light: isLight, accent, accentText, second, glow, palette };

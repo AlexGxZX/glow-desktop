@@ -8,7 +8,7 @@ import { I } from './icons.js';
 import { promptModal } from './dialogs.js';
 import { openNow } from './player.js';
 import { FONT_TO_PC, builtinPresets, normalizePlayer, playerFromStyle, visualFromPlayer } from './playerlook.js';
-import { FONT_STACKS } from './theme.js';
+import { FONT_STACKS } from './fonts.js';
 import { S, saveSettings, settings } from './state.js';
 import { applyVisualSettings, refreshTheme, viewHead } from './ui.js';
 import { $, esc, invoke, toast } from './util.js';

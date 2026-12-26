@@ -303,13 +303,10 @@ await scenario('редактор стиля: светлый фон включа�
   await pg.click('[data-style="aurora"]');
   await pg.click('[data-cmd="style-new"]');
   await sleep(400);
-  await pg.evaluate(() => {
-    const inp = document.querySelector('#editor input[type=color][data-f="theme.bg"]');
-    inp.value = '#f4f1ea';
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await sleep(300);
-  check(await pg.evaluate(() => document.querySelector('#editor [data-ft="theme.light"]').classList.contains('on')), 'светлая тема не включилась');
+  await pg.click('#editor [data-sec="color"]');
+  await pg.$eval('#editor [data-bg="l"]', (e) => { e.value = '0.95'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await sleep(400);
+  check(await pg.evaluate(() => document.body.classList.contains('light')), 'светлая тема не включилась');
   await pg.screenshot({ path: path.join(shots, 'editor-light.png') });
 });
 
@@ -2516,6 +2513,112 @@ await scenario('карточка: подпись песни её почерко�
   await pg.click('#npc-sign');
   check(await px() !== a, 'подпись не выключается');
 }, { init: MUSIC });
+
+// ---------- 2.3.2: мастерская стилей ----------
+
+/** Открыть мастерскую: Настройки → стиль → «Создать». */
+async function openStudio(pg) {
+  await pg.click('#sidebar .nav[data-view="settings"]');
+  await pg.click('[data-setpage="style"]');
+  await pg.click('[data-cmd="style-new"]');
+  await pg.waitForSelector('#editor:not(.hidden) .st-rail');
+  await sleep(300);
+}
+const click = (pg, sel) => pg.$eval(sel, (e) => e.click());
+
+await scenario('мастерская: старый стиль рисуется как раньше (2.3.2)', async (pg) => {
+  // Стиль сохранён до 2.3.2: слоёв light, air и других в нём нет.
+  const old = { id: 'uold', name: 'Старый', base: 'aura', created: 1, updated: 1, versions: [], css: '', layers: await pg.evaluate(async () => {
+    const L = (await import('./js/editor.js')).styleToLayers('aura', {});
+    const keep = { theme: L.theme, accent: { ...L.accent }, shape: L.shape, type: { font: L.type.font, weight: L.type.weight, upper: L.type.upper }, effects: L.effects, look: { ...L.look }, player: L.player };
+    delete keep.accent.second; delete keep.look.rows; delete keep.look.lib;
+    return keep;
+  }) };
+  const r = await pg.evaluate(async (old) => {
+    localStorage.setItem('glow.customStyles', JSON.stringify([old]));
+    (await import('./js/editor.js')).registerCustom();
+    const { settings } = await import('./js/state.js');
+    settings.style = 'uold';
+    (await import('./js/ui.js')).refreshTheme();
+    return { css: document.getElementById('user-css').textContent.trim(), kit: document.querySelectorAll('.kit-bg > *').length, size: getComputedStyle(document.querySelector('.display')).fontSize, same: localStorage.getItem('glow.customStyles') === JSON.stringify([old]) };
+  }, old);
+  check(r.css === '' && r.kit === 0 && r.size === '44px' && r.same, `старый стиль изменился: ${JSON.stringify(r)}`);
+});
+
+await scenario('мастерская: свет, материал, место в окне, сохранение и перезапуск (2.3.2)', async (pg) => {
+  await openStudio(pg);
+  await click(pg, '#editor [data-sec="objs"]');
+  await click(pg, '#editor [data-ob="add"][data-v="glow"]');
+  await sleep(300);
+  check(await pg.$('.kit-bg .ob-glow'), 'слой не появился в окне');
+  await click(pg, '#editor [data-sec="zones"]');
+  await click(pg, '#editor [data-zone="row"]');
+  await click(pg, '#editor [data-sw="z_row.own"]');
+  await click(pg, '#editor [data-sec="size"]');
+  await pg.fill('#editor [data-n="size.row"]', '72');
+  await pg.press('#editor [data-n="size.row"]', 'Enter');
+  await sleep(300);
+  await pg.screenshot({ path: path.join(shots, 'studio.png') });
+  await pg.keyboard.press('Control+z');
+  await sleep(200);
+  check(!(await pg.$eval('#editor [data-n="size.row"]', (e) => e.value)).includes('72'), 'отмена не сработала');
+  await click(pg, '#editor [data-act="redo"]');
+  await click(pg, '#editor [data-act="save"]');
+  await pg.waitForFunction(() => document.querySelector('#editor').classList.contains('hidden'));
+  const L = await pg.evaluate(() => JSON.parse(localStorage.getItem('glow.customStyles'))[0].layers);
+  check(L.objs.list.length === 1 && L.z_row.own && L.size.row === 72, `сохранилось не всё: ${JSON.stringify([L.objs, L.z_row, L.size])}`);
+  await pg.click('#sidebar .nav[data-view="tracks"]');
+  await sleep(500);
+  const step = await pg.$$eval('.row', (r) => r[1].getBoundingClientRect().top - r[0].getBoundingClientRect().top);
+  check(step === 72, `высота строки ${step}`);
+  check(await pg.$('.kit-bg .ob-glow'), 'после закрытия мастерской слой пропал');
+});
+
+await scenario('мастерская: живые картины рисуются, свой плеер уходит в пресеты (2.3.2)', async (pg) => {
+  await pg.evaluate(async () => { const { settings } = await import('./js/state.js'); settings.labPresets = []; settings.playerLook = (await import('./js/playerlook.js')).normalizePlayer({ name: 'Мой' }); });
+  await openStudio(pg);
+  await click(pg, '#editor [data-sec="back"]');
+  const ids = await pg.$$eval('#editor [data-t="live.id"][data-v]', (b) => b.map((x) => x.dataset.v));
+  check(ids.length >= 10, `картин: ${ids.length}`);
+  for (const id of ids.filter((x) => x !== 'none')) {
+    await click(pg, `#editor [data-t="live.id"][data-v="${id}"]`);
+    await sleep(450);
+    check(await pg.evaluate(() => document.body.classList.contains('scape')), `картина ${id} не включилась`);
+  }
+  await click(pg, '#editor [data-act="save"]');
+  await sleep(400);
+  const r = await pg.evaluate(async () => { const { settings } = await import('./js/state.js'); return [settings.playerLook, settings.labPresets.length]; });
+  check(r[0] === null && r[1] === 1, `свой плеер потерян: ${JSON.stringify(r)}`);
+});
+
+await scenario('мастерская: свой стиль на основе нуарных держит сцену и ручки (2.3.2)', async (pg) => {
+  for (const id of ['orbit', 'horizon', 'tide', 'afterglow']) {
+    await pg.evaluate(async (id) => {
+      const { settings } = await import('./js/state.js');
+      settings.style = id; settings.styleKnobs = { [id]: [0.9, 0.2, 0.7] };
+      (await import('./js/ui.js')).refreshTheme();
+    }, id);
+    await openStudio(pg);
+    await click(pg, '#editor [data-act="save"]');
+    await pg.waitForFunction(() => document.querySelector('#editor').classList.contains('hidden'));
+    await sleep(500);
+    const r = await pg.evaluate(async () => {
+      const { settings } = await import('./js/state.js'), { STYLES } = await import('./js/theme.js'), N = (await import('./js/scapes.js')).scapeState();
+      const st = STYLES[settings.style];
+      return { user: !!st.user, live: st.layers.live, id: N.id, dead: N.dead, lift: st.lift };
+    });
+    check(r.user && r.id === id && !r.dead && r.lift > 0 && r.live.a === 0.9 && r.live.b === 0.2 && r.live.c === 0.7, `${id}: ${JSON.stringify(r)}`);
+    await pg.click('#sidebar .nav[data-view="tracks"]');
+    await pg.dblclick('.row');
+    await sleep(1200);
+    await pg.screenshot({ path: path.join(shots, `studio-${id}-list.png`) });
+    await pg.click('#pb-cover');
+    await sleep(1500);
+    await pg.screenshot({ path: path.join(shots, `studio-${id}-now.png`) });
+    await pg.keyboard.press('Escape');
+    await sleep(700);
+  }
+});
 
 // ---------- 1.40.1 ----------
 
