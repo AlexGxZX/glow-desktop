@@ -228,15 +228,6 @@ impl Stretch {
         }
     }
 
-    /// Музыка (2.3): куски по 60 мс — ноты и басы не дрожат, как на коротких речевых.
-    pub fn song(rate: u32, ch: usize) -> Self {
-        let mut s = Self::with(rate, ch, 15);
-        s.hs = (rate as usize * 3 / 100).max(64);
-        s.win = Self::rise(s.hs);
-        s.tail = vec![0.0; s.hs * ch];
-        s
-    }
-
     fn rise(hs: usize) -> Vec<f32> {
         (0..hs)
             .map(|i| {

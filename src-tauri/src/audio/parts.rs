@@ -456,14 +456,43 @@ struct Queue {
     /// Играющий трек и следующий.
     now: Vec<String>,
     running: bool,
+    /// Когда сменили трек или перемотали.
+    moved: Option<Instant>,
 }
 
 static QUEUE: Mutex<Queue> = Mutex::new(Queue {
     now: Vec::new(),
     running: false,
+    moved: None,
 });
 static WAKE: Condvar = Condvar::new();
 static POS: AtomicU64 = AtomicU64::new(0);
+
+/// Столько ждём после смены трека или перемотки (2.3.1): пролистанные песни нейросеть не трогает.
+const SETTLE: Duration = Duration::from_millis(500);
+/// Без работы модель остаётся в памяти: загрузить её заново — это подвисание на стыке треков.
+const MODEL_REST: Duration = Duration::from_secs(600);
+
+fn unsettled(q: &Queue) -> Option<Duration> {
+    q.moved.and_then(|t| SETTLE.checked_sub(t.elapsed())).filter(|d| !d.is_zero())
+}
+
+/// Втрое быстрее музыки: такой карте можно уступать окну всегда.
+fn fast(secs: f64) -> bool {
+    secs > 0.0 && secs * 3.0 <= STEP as f64 / RATE as f64 * 0.7
+}
+
+/// Передышка после участка, с: `secs` — сколько он считался, `ready` — сколько секунд дорожек впереди.
+fn rest_for(secs: f64, ready: f64) -> f64 {
+    let step = STEP as f64 / RATE as f64;
+    if fast(secs) {
+        secs * if ready < step { 0.5 } else { 2.0 }
+    } else if (secs * 2.0 <= step * 0.7 && ready > 24.0) || ready > 40.0 {
+        secs.min(4.0)
+    } else {
+        0.0
+    }
+}
 
 struct Job {
     path: String,
@@ -525,6 +554,7 @@ fn ahead(set: &Set, pos: f64) -> f64 {
 }
 
 fn worker(dir: PathBuf, cache: PathBuf) {
+    stems::calm_thread();
     let st = Stft::new();
     let mut model: Option<Model> = None;
     let mut job: Option<Job> = None;
@@ -546,17 +576,25 @@ fn worker(dir: PathBuf, cache: PathBuf) {
             let (mut q, _) = WAKE
                 .wait_timeout(q, Duration::from_secs(5))
                 .unwrap_or_else(|e| e.into_inner());
-            if idle.elapsed() > Duration::from_secs(60) {
-                if q.now.is_empty() {
-                    q.running = false;
-                    return;
-                }
-                drop(q);
+            if q.now.is_empty() && idle.elapsed() > Duration::from_secs(60) {
+                q.running = false;
+                return;
+            }
+            drop(q);
+            if idle.elapsed() > MODEL_REST {
                 model = None;
             }
             continue;
         };
         idle = Instant::now();
+        {
+            let q = lock(&QUEUE);
+            if let Some(d) = unsettled(&q) {
+                stems::gpu_yield(Yield::No);
+                drop(WAKE.wait_timeout(q, d));
+                continue;
+            }
+        }
         if job.as_ref().map_or(true, |j| j.path != path) {
             job = None;
             if let Some(s) = load_cache(&cache, &path) {
@@ -569,8 +607,9 @@ fn worker(dir: PathBuf, cache: PathBuf) {
                 fail(&path, "no-model");
                 continue;
             }
-            match stems::decode_all(&path) {
-                Ok(audio) => {
+            match stems::decode_while(&path, || lock(&QUEUE).now.contains(&path)) {
+                Ok(None) => {}
+                Ok(Some(audio)) => {
                     let n = audio.len() / 2;
                     let set = set_of(&path)
                         .filter(|s| s.frames == n)
@@ -620,7 +659,8 @@ fn worker(dir: PathBuf, cache: PathBuf) {
             continue;
         };
         let t0 = Instant::now();
-        stems::gpu_yield(stems::yield_for(m.gpu, current.then(|| ahead(&j.set, pos()))));
+        let near = current.then(|| ahead(&j.set, pos())).filter(|_| !fast(pace));
+        stems::gpu_yield(stems::yield_for(m.gpu, near));
         match m.run(&st, &cut(&j.audio, r, j.scale)) {
             Ok(w) => {
                 j.set.regions.write().unwrap()[r] = Some(Arc::new(region(&w, j.scale.1)));
@@ -647,9 +687,10 @@ fn worker(dir: PathBuf, cache: PathBuf) {
                 }
                 // Запас есть — видеокарта и процессор отдыхают, окно рисуется плавно.
                 let ready = if current { ahead(&j.set, pos()) } else { f64::INFINITY };
-                if ready > 24.0 && secs * 2.0 < step {
+                let rest = rest_for(secs, ready);
+                if rest > 0.0 {
                     let q = lock(&QUEUE);
-                    drop(WAKE.wait_timeout(q, Duration::from_secs_f64(secs.min(4.0))));
+                    drop(WAKE.wait_timeout(q, Duration::from_secs_f64(rest)));
                 }
             }
             Err(e) if m.gpu => {
@@ -843,10 +884,16 @@ pub fn parts_set(p: Params) {
 /// Какие треки нужны: первый играет сейчас с места `pos`, второй — следующий.
 #[tauri::command]
 pub fn parts_want(app: AppHandle, paths: Vec<String>, pos: f64) {
+    let mut q = lock(&QUEUE);
+    let was = f64::from_bits(POS.load(Ordering::Relaxed));
+    // Место приходит раз в несколько секунд: вперёд на столько песня ушла сама, остальное — перемотка.
+    let jumped = pos.is_finite() && !(-1.0..10.0).contains(&(pos - was));
+    if jumped || q.now.first() != paths.first() {
+        q.moved = Some(Instant::now());
+    }
     if pos.is_finite() {
         POS.store(pos.max(0.0).to_bits(), Ordering::Relaxed);
     }
-    let mut q = lock(&QUEUE);
     q.now = paths;
     q.now.truncate(KEEP);
     if !q.running && !q.now.is_empty() {
@@ -894,6 +941,21 @@ pub(super) mod tests {
             levels: Some(levels.to_vec()),
         });
         ON.store(on, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn network_makes_room() {
+        let step = STEP as f64 / RATE as f64;
+        assert!(rest_for(0.4, 0.0) > 0.0 && rest_for(0.4, 0.0) < 0.4); // быстрая карта отдыхает даже без запаса
+        assert_eq!(rest_for(0.4, 12.0), 0.8);
+        assert_eq!(rest_for(step * 0.6, 30.0), 0.0); // медленная не отстаёт от музыки
+        assert!(rest_for(step * 0.6, 60.0) > 0.0);
+        let q = |ms| Queue {
+            now: Vec::new(),
+            running: false,
+            moved: Instant::now().checked_sub(Duration::from_millis(ms)),
+        };
+        assert!(unsettled(&q(50)).is_some() && unsettled(&q(2_000)).is_none());
     }
 
     /// Туда и обратно без потерь: спектр куска, прибавленный к пустой волне, — сам кусок.

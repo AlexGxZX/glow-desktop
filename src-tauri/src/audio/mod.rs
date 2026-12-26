@@ -39,6 +39,7 @@ pub mod structure;
 pub mod quality;
 pub mod taste;
 pub mod vcore;
+mod tone;
 mod vis;
 mod wave;
 pub mod wavout;
@@ -94,6 +95,8 @@ struct Ctl {
 pub struct Pace {
     speed: f64,
     pitch: f64,
+    /// Книга или подкаст: речь чище режется кусками.
+    talk: bool,
 }
 
 impl Default for Pace {
@@ -101,36 +104,72 @@ impl Default for Pace {
         Pace {
             speed: 1.0,
             pitch: 1.0,
+            talk: false,
         }
     }
 }
 
 impl Pace {
-    fn new(speed: Option<f64>, pitch: Option<f64>) -> Pace {
+    fn new(speed: Option<f64>, pitch: Option<f64>, talk: bool) -> Pace {
         let ok = |v: Option<f64>, a: f64, b: f64| v.filter(|x| x.is_finite()).unwrap_or(1.0).clamp(a, b);
         Pace {
             speed: ok(speed, 0.25, 4.0),
             pitch: ok(pitch, 0.5, 2.0),
+            talk,
         }
     }
 
-    /// Тон меняет сам ресемплер: файл как будто записан на другой частоте. Она кратна 50 Гц,
-    /// чтобы преобразование Фурье оставалось коротким; ошибка — сотые доли полутона.
+    /// Тон вместе со скоростью — как пластинка на других оборотах, хватает пересчёта частоты: файл как будто
+    /// записан на другой. Она кратна 50 Гц, чтобы преобразование Фурье оставалось коротким.
     fn rate(&self, sr: u32) -> u32 {
-        if self.pitch == 1.0 {
-            sr
+        if self.vinyl() {
+            ((sr as f64 * self.speed / 50.0).round() * 50.0) as u32
         } else {
-            ((sr as f64 * self.pitch / 50.0).round() * 50.0) as u32
+            sr
         }
     }
 
-    /// Что остаётся растянуть без смены тона.
-    fn stretch(&self) -> f64 {
-        let t = self.speed / self.pitch;
-        if (t - 1.0).abs() < 1e-3 {
-            1.0
+    fn vinyl(&self) -> bool {
+        (self.speed / self.pitch - 1.0).abs() < 1e-3
+    }
+
+    fn cut(&self, dev: u32, ch: usize) -> Cut {
+        if self.vinyl() {
+            Cut::None
+        } else if self.talk && self.pitch == 1.0 {
+            let mut s = Stretch::with(dev, ch, 12);
+            s.set_tempo(self.speed);
+            Cut::Talk(s)
         } else {
-            t
+            Cut::Song(tone::Tone::new(dev, ch, self.speed, self.pitch))
+        }
+    }
+}
+
+/// Чем меняется скорость и тон. Диджею нужна плавная смена темпа, поэтому у него свой.
+enum Cut {
+    None,
+    Dj(Stretch),
+    Talk(Stretch),
+    Song(tone::Tone),
+}
+
+impl Cut {
+    fn process(&mut self, x: Vec<f32>) -> Vec<f32> {
+        match self {
+            Cut::None => x,
+            Cut::Dj(s) | Cut::Talk(s) => s.process(&x),
+            Cut::Song(t) => t.process(&x),
+        }
+    }
+
+    fn flush(&mut self) -> Vec<f32> {
+        match self {
+            Cut::None => Vec::new(),
+            // Диджей к концу трека обычно уже отпустил темп: остаток — как есть.
+            Cut::Dj(s) => s.release(),
+            Cut::Talk(s) => s.flush(),
+            Cut::Song(t) => t.flush(),
         }
     }
 }
@@ -224,7 +263,7 @@ struct Chain {
     rs: Rs,
     video: Stretch,
     /// Диджей (1.39) или скорость (2.3): трек и дорожки режутся одинаково.
-    cut: Stretch,
+    cut: Cut,
     /// Дорожки (голос или пульт): свои ресемплеры — кадр в кадр с треком.
     side: Vec<Rs>,
     /// Пересчитанные дорожки, которые ждут свой трек (реставрация его придерживает).
@@ -238,18 +277,15 @@ impl Chain {
     fn new(sr: u32, dev: u32, keep: bool, lead: bool, pace: Pace, cue: Option<dj::Cue>) -> Chain {
         let n = if keep { 0 } else { parts::sides() };
         let from = pace.rate(sr);
+        let ch = 2 + n * 2;
         let cut = match cue {
             Some(c) => {
                 // Диджей (1.39): темп подогнан под уходящий трек.
-                let mut s = Stretch::with(dev, 2 + n * 2, 8);
+                let mut s = Stretch::with(dev, ch, 8);
                 s.set_tempo(c.ratio);
-                s
+                Cut::Dj(s)
             }
-            None => {
-                let mut s = Stretch::song(dev, 2 + n * 2);
-                s.set_tempo(pace.stretch());
-                s
-            }
+            None => pace.cut(dev, ch),
         };
         Chain {
             pace,
@@ -429,25 +465,30 @@ fn decode_loop(
                 if !keep {
                     let v = p.level(st.len());
                     let sides = v.len();
-                    if let Some(c) = cue {
-                        let t = c.tempo(src_at as f64 / sr.max(1) as f64);
-                        tempo = p.cut.tempo();
-                        let mut x = p.cut.process(&weave(&st, &v));
-                        if t == 1.0 {
-                            x.extend(p.cut.release());
-                            cue = None;
-                        } else {
-                            p.cut.glide(t);
+                    let x = match (cue, &mut p.cut) {
+                        (Some(c), Cut::Dj(s)) => {
+                            let t = c.tempo(src_at as f64 / sr.max(1) as f64);
+                            tempo = s.tempo();
+                            let mut x = s.process(&weave(&st, &v));
+                            if t == 1.0 {
+                                x.extend(s.release());
+                                cue = None;
+                                p.cut = Cut::None;
+                            } else {
+                                s.glide(t);
+                            }
+                            Some(x)
                         }
-                        let (a, b) = unweave(&x, sides);
-                        st = a;
-                        p.vq.iter_mut().zip(b).for_each(|(q, b)| q.extend(b));
-                    } else if p.cut.tempo() != 1.0 {
-                        let (a, b) = unweave(&p.cut.process(&weave(&st, &v)), sides);
-                        st = a;
-                        p.vq.iter_mut().zip(b).for_each(|(q, b)| q.extend(b));
-                    } else {
-                        p.vq.iter_mut().zip(v).for_each(|(q, b)| q.extend(b));
+                        (_, Cut::None) => None,
+                        (_, cut) => Some(cut.process(weave(&st, &v))),
+                    };
+                    match x {
+                        Some(x) => {
+                            let (a, b) = unweave(&x, sides);
+                            st = a;
+                            p.vq.iter_mut().zip(b).for_each(|(q, b)| q.extend(b));
+                        }
+                        None => p.vq.iter_mut().zip(v).for_each(|(q, b)| q.extend(b)),
                     }
                 }
                 let out = p.video.process(&st);
@@ -480,17 +521,14 @@ fn decode_loop(
                 if !keep {
                     let v = p.level(tail.len());
                     let sides = v.len();
-                    let x = if cue.take().is_some() {
-                        let mut x = p.cut.release();
-                        x.extend(weave(&tail, &v));
-                        x
-                    } else if p.cut.tempo() != 1.0 {
-                        let mut x = p.cut.process(&weave(&tail, &v));
+                    cue = None;
+                    let mut x = if let Cut::Dj(s) = &mut p.cut { s.release() } else { Vec::new() };
+                    if x.is_empty() {
+                        x = p.cut.process(weave(&tail, &v));
                         x.extend(p.cut.flush());
-                        x
                     } else {
-                        weave(&tail, &v)
-                    };
+                        x.extend(weave(&tail, &v));
+                    }
                     let (a, b) = unweave(&x, sides);
                     tail = a;
                     p.vq.iter_mut().zip(b).for_each(|(q, b)| q.extend(b));
@@ -1686,8 +1724,9 @@ pub async fn audio_load(
     duration: Option<f64>,
     speed: Option<f64>,
     pitch: Option<f64>,
+    talk: Option<bool>,
 ) -> Result<Info, String> {
-    let pace = Pace::new(speed, pitch);
+    let pace = Pace::new(speed, pitch, talk.unwrap_or(false));
     tauri::async_runtime::spawn_blocking(move || {
         let (mut v, info) = Voice::spawn_cue(id, path.clone(), start, gain, rate_now(), None, pace)?;
         // Эксклюзивный режим (1.38): частота устройства — как у трека.
@@ -1733,8 +1772,9 @@ pub async fn audio_prepare(
     cue: Option<dj::Cue>,
     speed: Option<f64>,
     pitch: Option<f64>,
+    talk: Option<bool>,
 ) -> Result<Option<Info>, String> {
-    let pace = Pace::new(speed, pitch);
+    let pace = Pace::new(speed, pitch, talk.unwrap_or(false));
     tauri::async_runtime::spawn_blocking(move || {
         let Some(path) = path else {
             let mut m = mixer();
@@ -1849,7 +1889,8 @@ pub struct AudioParams {
     /// Личная коррекция по проверке слуха: полосы левого и правого уха.
     ear_eq: Option<(Vec<dsp::EqBand>, Vec<dsp::EqBand>)>,
     /// Скорость и тон текущего трека. Интерфейс после смены делает seek.
-    pace: Option<(f64, f64)>,
+    /// Скорость, тон и «это речь».
+    pace: Option<(f64, f64, bool)>,
     /// Петля A–B текущего трека, с; [] — убрать.
     ab: Option<Vec<f64>>,
     /// Реставрация: [верхние частоты, удары]. Действует с перемотки.
@@ -1914,8 +1955,8 @@ pub fn audio_set(p: AudioParams) {
         restore::set(Some(h), Some(k));
     }
     if let Some(c) = m.cur.as_ref() {
-        if let Some((s, t)) = p.pace {
-            *c.ctl.pace.lock().unwrap() = Pace::new(Some(s), Some(t));
+        if let Some((s, t, talk)) = p.pace {
+            *c.ctl.pace.lock().unwrap() = Pace::new(Some(s), Some(t), talk);
         }
         if let Some(v) = p.ab {
             c.set_ab(&v);
@@ -2231,7 +2272,7 @@ mod pace_tests {
         TRIM.store(false, Ordering::Relaxed);
         let p = file("pace", 44_100, 6.0, |t| (t * 440.0 * TAU).sin() * 0.4);
         for (speed, pitch) in [(1.0, 1.0), (1.5, 1.0), (0.5, 1.0), (1.0, 1.25), (0.85, 0.85), (1.25, 1.25), (3.0, 1.0)] {
-            let pace = Pace::new(Some(speed), Some(pitch));
+            let pace = Pace::new(Some(speed), Some(pitch), false);
             let mut v = Voice::spawn_cue(1, p.clone(), 0.0, 1.0, 48_000, None, pace).unwrap().0;
             let x = play(&mut v, 48_000, 20.0);
             let secs = x.len() as f64 / 48_000.0;
@@ -2309,11 +2350,15 @@ mod pace_tests {
                 assert!(e < 3e-3, "{rate} {lv:?}: {e}");
             }
             // Со сменой скорости дорожки режутся там же, где трек: вычитание точное.
-            let x = run([0.0, 0.0, 0.0, 0.0], Pace::new(Some(1.3), Some(1.0)));
+            let x = run([0.0, 0.0, 0.0, 0.0], Pace::new(Some(1.3), Some(1.0), false));
             assert!(x[9_600..].iter().all(|v| v.abs() < 1e-3));
-            let x = run([0.0, 0.0, 0.0, 1.0], Pace::new(Some(0.8), Some(0.9)));
-            let top = x[9_600..].iter().fold(0f32, |m, v| m.max(v.abs()));
-            assert!((top - 0.4 * 0.4 * 0.976).abs() < 0.01, "{top}");
+            let deep = Pace::new(Some(0.8), Some(0.9), false);
+            let x = run([0.0, 0.0, 0.0, 0.0], deep);
+            assert!(x[9_600..].iter().all(|v| v.abs() < 1e-3));
+            // Вокодер чуть меняет громкость чистого тона, поэтому сравниваем с целым треком на той же скорости.
+            let top = |v: &[f32]| v[9_600..].iter().fold(0f32, |m, x| m.max(x.abs()));
+            let k = top(&run([0.0, 0.0, 0.0, 1.0], deep)) / top(&run([1.0; 4], deep));
+            assert!((k - 0.4).abs() < 0.01, "{k}");
             parts::tests::set(false, [1.0; 4]);
             let _ = std::fs::remove_file(p);
         }
@@ -2374,7 +2419,6 @@ mod karaoke_tests {
     #[ignore]
     fn real_seek_keeps_voice_in_place() {
         let _one = SOLO.lock().unwrap_or_else(|e| e.into_inner());
-        let _solo = SOLO.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::var("GLOW_KAR").unwrap();
         let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).collect();
         files.sort();
@@ -2403,7 +2447,6 @@ mod karaoke_tests {
     #[test]
     fn voice_is_subtracted_sample_exact() {
         let _one = SOLO.lock().unwrap_or_else(|e| e.into_inner());
-        let _solo = SOLO.lock().unwrap_or_else(|e| e.into_inner());
         let peak = |v: &[f32]| v.iter().fold(0f32, |m, x| m.max(x.abs()));
         TRIM.store(true, Ordering::Relaxed);
         for rate in [44_100u32, 48_000, 96_000] {

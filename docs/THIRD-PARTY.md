@@ -23,6 +23,7 @@ As an additional permission under section 7 of the GNU GPL version 3, the copyri
 | [DirectML](https://www.nuget.org/packages/Microsoft.AI.DirectML) | караоке на видеокарте | закрытая лицензия Microsoft, распространение с программами разрешено |
 | [Mel-Band RoFormer](https://huggingface.co/KimberleyJSN/melbandroformer), Kimberley Jensen | отделение голоса | MIT |
 | [HTDemucs](https://github.com/adefossez/demucs), Alexandre Défossez, Meta | пульт по инструментам, веса скачиваются по нажатию с [страницы автора](https://huggingface.co/adefossez/HTDemucs) | код MIT; для весов отдельная лицензия автором не указана |
+| [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) 1.3.1 и Signalsmith Linear, Signalsmith Audio | скорость и тон песен, код в `src-tauri/native/stretch` | MIT |
 | [LAME](https://lame.sourceforge.io) через [mp3lame-encoder](https://github.com/DoumanAsh/mp3lame-encoder) | кодер MP3 для слепого теста | LGPL-2.0; исходный код в пакете mp3lame-sys |
 | [LAION CLAP](https://github.com/LAION-AI/CLAP) | «Слух»: настроение по звуку, скачивается по нажатию | код CC0 1.0, модель Apache-2.0 |
 | [rubert-tiny2](https://huggingface.co/Djacon/rubert-tiny2-russian-emotion-detection), Djacon | «Слух»: смысл слов, скачивается по нажатию | MIT |

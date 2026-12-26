@@ -354,7 +354,7 @@ function info() {
     $('.sky-art', el).innerHTML = I.playlist;
   } else if (t) {
     $('.sky-txt', el).innerHTML = `<div class="body-strong">${esc(t.title)}</div><div class="caption">${esc(t.artist || UNKNOWN_ARTIST)}</div>`;
-    $('.sky-art', el).innerHTML = t.cover ? `<img src="${esc(picSrc(t.cover, 128))}" alt="">` : I.tracks;
+    $('.sky-art', el).innerHTML = t.cover ? `<img src="${esc(picSrc(t.cover, 128))}" alt="">` : I.music;
   }
   el.classList.toggle('path', !!M.path);
 }

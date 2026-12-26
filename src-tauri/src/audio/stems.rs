@@ -711,10 +711,18 @@ struct Job {
 }
 
 pub(super) fn decode_all(path: &str) -> Result<Vec<f32>, String> {
+    decode_while(path, || true).map(|v| v.unwrap_or_default())
+}
+
+/// То же, но бросает на полпути, когда трек стал не нужен: None.
+pub(super) fn decode_while(path: &str, live: impl Fn() -> bool) -> Result<Option<Vec<f32>>, String> {
     let mut src = decode::open(Path::new(path))?;
     let sr = src.rate().max(1);
     let mut v = Vec::new();
     while let Some(b) = src.next_block()? {
+        if !live() {
+            return Ok(None);
+        }
         v.extend(decode::to_stereo(&b, src.channels()));
         if v.len() / 2 > sr as usize * MAX_SEC {
             return Err("трек длиннее 30 минут — на голос и инструменты он не делится".into());
@@ -723,7 +731,7 @@ pub(super) fn decode_all(path: &str) -> Result<Vec<f32>, String> {
     if v.len() < 4 {
         return Err("пустой трек".into());
     }
-    Ok(Sinc::convert(v, sr, RATE))
+    Ok(Some(Sinc::convert(v, sr, RATE)))
 }
 
 /// Следующий участок: от места воспроизведения вперёд, потом — пропущенное в начале.
@@ -853,7 +861,20 @@ pub(super) fn yield_for(gpu: bool, ahead: Option<f64>) -> Yield {
     }
 }
 
+/// Поток нейросети уступает процессор звуку и окну (2.3.1).
+#[cfg(windows)]
+pub(super) fn calm_thread() {
+    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
+#[cfg(not(windows))]
+pub(super) fn calm_thread() {}
+
 fn worker(dir: PathBuf, cache: PathBuf) {
+    calm_thread();
     worker_loop(dir, cache);
     gpu_yield(Yield::No);
 }

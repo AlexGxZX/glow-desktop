@@ -222,16 +222,17 @@ export class CoreEngine extends EventTarget {
     this.rechain();
   }
 
-  _pace(track) { const [a, b] = (track && this.paceOf(track)) || [1, 1]; return [a || 1, b || 1]; }
+  /** Скорость, тон и «это речь» (книгу ядро режет иначе, чем песню). */
+  _pace(track) { const [a, b, talk] = (track && this.paceOf(track)) || [1, 1]; return [a || 1, b || 1, !!talk]; }
   /** Обычная ли скорость у текущего и следующего трека: диджей сводит только такие. */
-  get plain() { return [this.track, this.nextTrack].every((t) => !t || (String(this._pace(t)) === '1,1' && !this.solid(t))) && !this.ab; }
+  get plain() { return [this.track, this.nextTrack].every((t) => !t || (this._pace(t).slice(0, 2).every((v) => v === 1) && !this.solid(t))) && !this.ab; }
 
   /** Скорость или тон сменились: играющий трек продолжает с того же места, следующий готовится заново. */
   applyPace() {
     if (!this.track || this.casting) return;
-    const [speed, pitch] = this._pace(this.track);
+    const [speed, pitch, talk] = this._pace(this.track);
     if (!this.rust) { this.web.setRate(speed, pitch); return; }
-    this._set({ pace: [speed, pitch] });
+    this._set({ pace: [speed, pitch, talk] });
     this.rechain();
   }
 
@@ -324,8 +325,8 @@ export class CoreEngine extends EventTarget {
       this.mode = 'rust';
       this._playing = autoplay;
       this.dispatchEvent(new Event('statechange'));
-      const [speed, pitch] = this._pace(track);
-      this._cmd('audio_load', { id, path: track.path, start: startAt, play: autoplay, gain: this._rgGain(track), duration: track.duration || 0, speed, pitch })
+      const [speed, pitch, talk] = this._pace(track);
+      this._cmd('audio_load', { id, path: track.path, start: startAt, play: autoplay, gain: this._rgGain(track), duration: track.duration || 0, speed, pitch, talk })
         .then((info) => {
           if (id !== this._cur) return;
           if (this.ab) this.setAb(this.ab);
@@ -382,8 +383,8 @@ export class CoreEngine extends EventTarget {
     this._nextInfo = null;
     this._ensure().then((ok) => {
       if (!ok || id !== this._next) return;
-      const [speed, pitch] = this._pace(track);
-      this._cmd('audio_prepare', { id, path: track.path, gain: this._rgGain(track), duration: track.duration || 0, speed, pitch })
+      const [speed, pitch, talk] = this._pace(track);
+      this._cmd('audio_prepare', { id, path: track.path, gain: this._rgGain(track), duration: track.duration || 0, speed, pitch, talk })
         .then((info) => { if (id === this._next) { this._nextInfo = info; this._plan(); this._mix(); } })
         .catch(() => {
           // Ядро этот файл не читает — следующий трек запустится обычной загрузкой.

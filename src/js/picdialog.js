@@ -82,7 +82,7 @@ function draw() {
     box.innerHTML = `<div class="pic-empty"><div class="pic-ico">${I.palette}</div>
       <div class="body-strong">Выбери картинку, и Glow оденется в её цвета</div>
       <div class="caption">Фото, постер, обои — что угодно. Можно просто перетащить файл в окно Glow. Картинка остаётся у тебя: в стиль попадают только цвета.</div>
-      <div class="actions"><button class="btn primary" data-pic="file">${I.folder}Выбрать файл</button>${t && t.cover ? `<button class="btn" data-pic="cover">${I.disc || I.music}Обложка, которая играет</button>` : ''}</div></div>`;
+      <div class="actions"><button class="btn primary" data-pic="file">${I.folder}Выбрать файл</button>${t && t.cover ? `<button class="btn" data-pic="cover">${I.album}Обложка, которая играет</button>` : ''}</div></div>`;
     return;
   }
   const o = D.out = pictureStyle(D.pic, D.pick);

@@ -31,3 +31,16 @@ test('все модули интерфейса импортируют тольк
   }
   assert.deepEqual(missing, []);
 });
+
+test('у каждой страницы настроек и кнопки есть иконка (2.3.1)', async () => {
+  const { I } = await import(new URL('../../src/js/icons.js', import.meta.url));
+  const names = [...read('src/index.html').matchAll(/data-icon="([\w-]+)"/g)];
+  const dir = new URL('../../src/js/', import.meta.url);
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+    const text = read(`src/js/${f}`);
+    names.push(...text.matchAll(/\bicon: '([\w-]+)'|data-icon="([\w-]+)"/g));
+    if (/import \{[^}]*\bI\b[^}]*\} from '\.\/icons\.js'/.test(text)) names.push(...text.matchAll(/(?<![\w.])I\.(\w+)/g));
+  }
+  const lost = names.map((m) => m[1] || m[2]).filter((n) => !I[n]);
+  assert.deepEqual([...new Set(lost)], []);
+});

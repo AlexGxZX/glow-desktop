@@ -32,7 +32,7 @@ export function flipBookDir(path) {
 
 /** Книга — альбом, а без альбома — папка. */
 const keyOf = (t) => (t.album ? `${t.album_artist || t.artist || ''}|${t.album}` : t.folder || t.path);
-export const bookPace = (t) => [B.speed[keyOf(t)] || 1, 1];
+export const bookPace = (t) => [B.speed[keyOf(t)] || 1, 1, true];
 export const bookSpeed = (t = engine.track) => (t ? B.speed[keyOf(t)] || 1 : 1);
 export function setBookSpeed(v) {
   const t = engine.track;
