@@ -23,6 +23,7 @@ import { dressTitle } from './letters.js';
 import { scapeOn } from './scapes.js';
 import { placeStage } from './stage.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
+import { nowLook } from './stylekit.js';
 import { applyEra } from './eras.js';
 import { applyAlive } from './alive.js';
 import { earBands, rgBoost } from './pure.js';
@@ -45,7 +46,10 @@ export async function refreshTheme() {
   S.theme = applyTheme(settings, pal);
   applyEra(settings.style);
   applyAlive();
-  applyPlayerLook(settings.playerLook ? normalizePlayer(settings.playerLook) : null);
+  const own = (STYLES[settings.style] || {}).user ? nowLook(STYLES[settings.style].layers) : null;
+  // В мастерской виден плеер самого стиля. В остальное время свой плеер из Design Lab главнее.
+  const look = document.body.classList.contains('editing') ? own || settings.playerLook : settings.playerLook || own;
+  applyPlayerLook(look ? normalizePlayer(look) : null);
   visuals.setTheme(backgroundTheme(S.theme));
   ambient.set(S.theme.fx || (settings.styleMotifs !== false ? S.theme.motif : null), S.theme, settings.animations);
   applyWeather();

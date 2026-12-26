@@ -1,0 +1,35 @@
+/* Слои света и воздуха своего стиля. Что в них нарисовано, решает stylekit.js. */
+.kit-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+/* Под списками полосы тише: текст важнее. */
+body > .kit-bg .kit-blinds { opacity: .5; }
+.now > .kit-bg { position: absolute; }
+.kit-bg i { position: absolute; inset: 0; display: block; }
+.kit-bg .kit-wet { top: 64%; }
+.kit-air { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+body:not(.u-style) :is(.kit-bg, .kit-air) { display: none; }
+body.u-style #scape { z-index: -2; }
+body.scape.now-open > .kit-bg { display: none; }
+/* Свои слои стиля */
+.kit-objs { position: absolute; inset: 0; container-type: size; overflow: hidden; pointer-events: none; }
+.kit-objs.over { position: fixed; z-index: 39; }
+body:not(.u-style) .kit-objs { display: none; }
+body.now-open .over > .ob[data-w="app"], body:not(.now-open) .over > .ob[data-w="now"] { display: none; }
+.kit-objs > .ob { position: absolute; inset: auto; display: block; font-style: normal; }
+.kit-objs :is(em, u, b, canvas) { display: block; width: 100%; height: 100%; font-style: normal; text-decoration: none; }
+.kit-objs b { box-sizing: border-box; }
+.kit-objs u { will-change: transform, opacity; }
+@keyframes ob-drift { 0%, 100% { transform: translate(-6%, 3%); } 33% { transform: translate(5%, -5%); } 66% { transform: translate(3%, 6%); } }
+@keyframes ob-breathe { 0%, 100% { transform: scale(.94); opacity: .75; } 50% { transform: scale(1.05); opacity: 1; } }
+@keyframes ob-spin { to { transform: rotate(360deg); } }
+@keyframes ob-sway { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@keyframes ob-flicker { 0%, 8%, 11%, 58%, 62%, 100% { opacity: 1; } 7% { opacity: .5; } 10% { opacity: .3; } 57% { opacity: .4; } 60% { opacity: .65; } }
+.kit-objs .ob-beam em { transform-origin: 50% 0; }
+@media (prefers-reduced-motion: reduce) { .kit-objs em { animation: none !important; } }
+/* Строка фильтров прокручивается и режет тени и свечение кнопок прямоугольником. Поэтому тени нет, а свечению оставлено место с мягкими краями. */
+body.lit .flt-chips .chip.lt:not(:hover) { box-shadow: inset calc(var(--lx) * 1.6px) calc(var(--ly) * 1.6px) 1px -.3px rgb(var(--lc) / calc(var(--li) * .95)), var(--lb) !important; }
+.flt-chips {
+  padding: 26px; margin: -24px -24px -24px -18px; pointer-events: none;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 24px calc(100% - 30px), transparent), linear-gradient(transparent, #000 20px calc(100% - 20px), transparent); mask-composite: intersect; -webkit-mask-composite: source-in;
+}
+.flt-chips > * { pointer-events: auto; }
+

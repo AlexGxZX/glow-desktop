@@ -1,6 +1,6 @@
 {
   "name": "glow-desktop",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "private": true,
   "description": "Glow — музыкальный плеер для ПК",
   "scripts": {

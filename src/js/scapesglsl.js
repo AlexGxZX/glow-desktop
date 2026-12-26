@@ -5,7 +5,7 @@
 export const SCAPE_HEAD = `
 out vec4 o;
 uniform vec2 R, ms; uniform vec4 box, wa, ws; uniform float px, rad, T, bass, mid, high, prog, play, open, shown, hz, sp[16];
-uniform sampler2D art, trail;
+uniform vec3 ac, ac2, kn; uniform sampler2D art, trail;
 const float PI = 3.14159265;
 float H(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec2 H2(vec2 p){ vec3 q = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q += dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }

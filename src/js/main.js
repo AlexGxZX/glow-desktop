@@ -3,18 +3,20 @@
 import { I } from './icons.js';
 import { initI18n } from './i18n.js';
 import { STYLES, applyTheme } from './theme.js';
-import { createEditor, registerCustom } from './editor.js';
+import { registerCustom } from './editor.js';
+import { createStudio } from './studio.js';
+import { mountKit, onKit } from './stylekit.js';
 import { confirmModal, freshTags, openModal, promptModal } from './dialogs.js';
 import { indexLrcFolder, relinkDialog } from './features.js';
 import { bindUi } from './handlers.js';
 import { applyDesktop, scan, watchFolders } from './library.js';
 import { closeNow, next, playTracks, prev, renderWave, restoreResume, togglePlay, updateButtons, updateNowPlaying } from './player.js';
-import { setAppIcon } from './settings.js';
+import { dropLook, setAppIcon } from './settings.js';
 import { startTimeStyle } from './timestyle.js';
 import { normalizeSidebar, renderSidebar } from './sidebar.js';
 import { S, ambient, curTrack, editor, engine, saveSettings, setLibrary, settings, visuals, setEditor } from './state.js';
 import { applyAudio, applyVisualSettings, backgroundTheme, refreshTheme } from './ui.js';
-import { setDensity, $, LANG, TAURI, esc, invoke, toast, picSrc } from './util.js';
+import { ROW, setDensity, setRowStyle, $, LANG, TAURI, esc, invoke, toast, picSrc } from './util.js';
 import { render } from './views.js';
 import { checkUpdates } from './updates.js';
 import { applyProxy, initOnline } from './online.js';
@@ -57,6 +59,7 @@ import { initExtra } from './extra.js';
 import { initKnow } from './know.js';
 import { initWorld3d } from './world3d.js';
 import { glideTo, initGlide } from './glide.js';
+import { syncObjects } from './objview.js';
 
 // Перевод интерфейса включается до первой отрисовки.
 initI18n();
@@ -190,10 +193,10 @@ export async function init() {
   settings.sidebar = normalizeSidebar(settings.sidebar);
   registerCustom();
   if (!STYLES[settings.style]) settings.style = 'aura';
-  setEditor(createEditor({
+  setEditor(createStudio({
     settings, I, esc, toast, openModal, confirmModal, promptModal, invoke,
     refreshTheme, applyVisualSettings, saveSettings,
-    getPalette: () => S.palette,
+    dropLook, getPalette: () => S.palette,
     afterClose: () => { if (S.view.name === 'settings') render($('#content').scrollTop); },
   }));
   bindUi();
@@ -207,6 +210,12 @@ export async function init() {
   bindMediaSession();
   applyAudio();
   setDensity(settings.listSize, settings.gridSize);
+  // Свой стиль: свет, слои и высота строк. Готовым стилям всё это не нужно.
+  onKit((layers) => {
+    if (layers) mountKit();
+    syncObjects(layers);
+    if (setRowStyle((layers && layers.size && layers.size.row) || 0) && S.vl && S.vl.box.isConnected) { S.vl.box.style.height = `${S.vl.count * ROW}px`; S.vl.update(true); }
+  });
   applyVisualSettings();
   S.theme = applyTheme(settings, null);
   startSplash(); // под заставкой грузится медиатека (1.40.1)

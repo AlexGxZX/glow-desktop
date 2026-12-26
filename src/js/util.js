@@ -14,7 +14,7 @@ export const LANG = (() => {
 })();
 export const LOCALE = LANG === 'en' ? 'en-US' : 'ru-RU';
 /** Версия приложения — держать в одном месте с tauri.conf.json и Cargo.toml. */
-export const APP_VERSION = '2.3.1';
+export const APP_VERSION = '2.3.2';
 export const invoke = (cmd, args) => (TAURI ? TAURI.core.invoke(cmd, args) : Promise.reject(new Error('Glow запущен не в приложении')));
 // 1.30.2: ссылки из сети (обложки Яндекс Музыки) отдаём как есть — через stream:// они ломались.
 export const fileSrc = (p) => (TAURI && !/^(https?|data|blob):/i.test(String(p)) ? TAURI.core.convertFileSrc(p, 'stream') : p);
@@ -31,12 +31,19 @@ export const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е');
 export let ROW = 52;
 const ROWS = { small: 40, normal: 52, large: 66 };
 /** Плотность списков и размер карточек (2.3). */
+let rowSet = 52, rowStyle = 0;
 export function setDensity(list, grid) {
-  ROW = ROWS[list] || 52;
-  document.documentElement.style.setProperty('--row', `${ROW}px`);
+  rowSet = ROWS[list] || 52; setRowStyle(rowStyle);
   const c = document.body.classList;
-  c.toggle('ls-small', ROW === 40); c.toggle('ls-large', ROW === 66);
   c.toggle('gs-small', grid === 'small'); c.toggle('gs-large', grid === 'large');
+}
+/** Высота строки из своего стиля; 0 — как в настройках. Возвращает, изменилась ли она. */
+export function setRowStyle(px) {
+  const was = ROW, c = document.body.classList;
+  rowStyle = px; ROW = px || rowSet;
+  document.documentElement.style.setProperty('--row', `${ROW}px`);
+  c.toggle('ls-small', ROW <= 42); c.toggle('ls-large', ROW >= 64);
+  return was !== ROW;
 }
 export const UNKNOWN_ARTIST = LANG === 'en' ? 'Unknown artist' : 'Неизвестный исполнитель';
 

@@ -561,15 +561,16 @@ export function userStyleMenu(id, x, y) {
  */
 export function useStyle(id) {
   settings.style = id;
-  if (settings.playerLook) {
-    const n = normalizePlayer(settings.playerLook);
-    const key = (x) => JSON.stringify({ ...normalizePlayer(x), name: '' });
-    const list = settings.labPresets || [];
-    if (!list.some((x) => key(x) === key(n))) settings.labPresets = [n, ...list].slice(0, 40);
-    settings.playerLook = null;
-    toast('Свой плеер из Design Lab сохранён в пресеты. Экран плеера теперь как в стиле', 4200);
-  }
+  if (dropLook()) toast('Свой плеер из Design Lab сохранён в пресеты. Экран плеера теперь как в стиле', 4200);
   afterSetting('style');
+}
+/** Свой плеер из Design Lab уходит в «Мои пресеты». true — было что убирать. */
+export function dropLook() {
+  if (!settings.playerLook) return false;
+  const n = normalizePlayer(settings.playerLook), key = (x) => JSON.stringify({ ...normalizePlayer(x), name: '' }), list = settings.labPresets || [];
+  if (!list.some((x) => key(x) === key(n))) settings.labPresets = [n, ...list].slice(0, 40);
+  settings.playerLook = null;
+  return true;
 }
 
 export async function importStyle() {

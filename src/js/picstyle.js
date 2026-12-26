@@ -94,10 +94,10 @@ export function pictureStyle(p, pick = {}) {
     muted: until(mix(text, bg, 0.42), bg, 5, ink),
     line: mix(bg, mix(ink, accent, 0.4), light ? 0.14 : 0.13),
   };
-  layers.accent = { source: 'fixed', color: accent, btn: char === 'graphic' ? 'text' : char === 'night' ? 'outline' : 'accent' };
+  layers.accent = { ...layers.accent, source: 'fixed', color: accent, btn: char === 'graphic' ? 'text' : char === 'night' ? 'outline' : 'accent' };
   layers.shape = { radius: c.shape[0], cover: c.shape[1], kit: 'glow' };
-  layers.look = { layout: c.look[0], cover: c.look[1], play: c.look[2], bar: c.look[3] };
-  layers.type = { font: c.type[0], weight: c.type[1], upper: c.type[2] };
+  layers.look = { ...layers.look, layout: c.look[0], cover: c.look[1], play: c.look[2], bar: c.look[3] };
+  layers.type = { ...layers.type, font: c.type[0], weight: c.type[1], upper: c.type[2] };
   layers.effects = { glow: 0, fx: 'none', art: 'none', blur: false, neon: false, borders: false, paper: false, holo: false, ...c.fx };
   layers.player = { backdrop: c.player[0], motion: c.player[1], particle: c.player[2], particles: char !== 'graphic' && char !== 'paper', scene: 'auto' };
   // Пятна цвета на тех же местах, что на картинке. Яркость прижата к фону, чтобы текст читался поверх любого.

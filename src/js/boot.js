@@ -6,7 +6,7 @@
 // на всё, и на большой медиатеке запись срывалась. Их отдаём интерфейсу напрямую, а правки пишет store.js.
 
 const T = window.__TAURI__;
-const KEYS = ['settings', 'meta', 'resume', 'customStyles', 'styleDraft', 'hearing'];
+const KEYS = ['settings', 'meta', 'resume', 'customStyles', 'styleDraft', 'styleAssets', 'hearing'];
 const chains = {};
 
 function persist(key, value) {
