@@ -201,7 +201,7 @@ fn mic_err(e: impl std::fmt::Display) -> String {
 }
 
 /// Открыть микрофон. Поток живёт, пока жив возвращённый объект.
-fn open_mic(tx: mpsc::Sender<Vec<f32>>) -> Result<cpal::Stream, String> {
+pub(crate) fn open_mic(tx: mpsc::Sender<Vec<f32>>) -> Result<cpal::Stream, String> {
     let dev = cpal::default_host()
         .default_input_device()
         .ok_or("Микрофон не найден. Подключи его и попробуй ещё раз")?;

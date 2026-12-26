@@ -264,7 +264,7 @@ mod tests {
         m.volume = 1.0;
         m.vol_now = 1.0;
         m.cur = Some(Voice::spawn(1, a.into(), 0.0, 1.0, rate).unwrap().0);
-        m.next = Some(Voice::spawn_cue(2, b.into(), c.from, 1.0, rate, Some(c)).unwrap().0);
+        m.next = Some(Voice::spawn_cue(2, b.into(), c.from, 1.0, rate, Some(c), Default::default()).unwrap().0);
         m.cue = Some(c);
         m.paused = false;
         let mut out = Vec::new();

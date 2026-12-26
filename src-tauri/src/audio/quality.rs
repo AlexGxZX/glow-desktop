@@ -28,7 +28,7 @@ pub struct Quality {
     pub want: f32,
 }
 
-fn lossless(codec: &str) -> bool {
+pub(super) fn lossless(codec: &str) -> bool {
     let c = codec.to_uppercase();
     ["FLAC", "ALAC", "PCM", "APE", "MONKEY", "WAV", "TTA", "WAVPACK"]
         .iter()

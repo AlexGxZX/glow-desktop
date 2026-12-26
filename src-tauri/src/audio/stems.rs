@@ -214,7 +214,7 @@ impl Stem {
 /// Готовые и считающиеся сейчас голоса: (путь, голос), свежие в конце.
 static STEMS: Mutex<Vec<(String, Arc<Stem>)>> = Mutex::new(Vec::new());
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -446,7 +446,7 @@ struct Model {
 }
 
 /// Библиотека ONNX Runtime лежит рядом с Glow (папка `onnx`); `GLOW_ONNX` — свой путь.
-fn runtime_lib() -> Option<PathBuf> {
+pub(super) fn runtime_lib() -> Option<PathBuf> {
     let name = if cfg!(windows) {
         "onnxruntime.dll"
     } else {
@@ -501,7 +501,7 @@ pub(crate) fn env() -> Result<&'static ort::environment::Environment, String> {
 /// Сбои видеокарты (1.38.2). После первого пробуем сразу ещё раз, потом — с паузами: видеопамять
 /// могла занимать игра. Причину видно в настройках.
 #[derive(Default)]
-struct Gpu {
+pub(super) struct Gpu {
     fails: u32,
     err: String,
     until: Option<Instant>,
@@ -509,7 +509,7 @@ struct Gpu {
     good: u32,
 }
 
-static GPU: Mutex<Gpu> = Mutex::new(Gpu {
+pub(super) static GPU: Mutex<Gpu> = Mutex::new(Gpu {
     fails: 0,
     err: String::new(),
     until: None,
@@ -517,7 +517,7 @@ static GPU: Mutex<Gpu> = Mutex::new(Gpu {
 });
 
 impl Gpu {
-    fn failed(&mut self, e: &str) {
+    pub(super) fn failed(&mut self, e: &str) {
         eprintln!("glow karaoke gpu: {e}");
         self.fails += 1;
         self.good = 0;
@@ -532,20 +532,25 @@ impl Gpu {
 
     /// Кусок посчитан. Сбои забываем не сразу: иначе карта, которая падает через раз, перезагружала
     /// бы модель без конца и до паузы дело не доходило (1.39.2).
-    fn worked(&mut self) {
+    pub(super) fn worked(&mut self) {
         self.good += 1;
         if self.fails > 0 && self.good >= 8 {
             *self = Gpu::default();
         }
     }
 
+    /// Пора вернуться на видеокарту: сбой был, пауза прошла.
+    pub(super) fn retry(&self) -> bool {
+        self.fails > 0 && self.ready()
+    }
+
     /// Можно считать на видеокарте: сбоев не было или пауза прошла.
-    fn ready(&self) -> bool {
+    pub(super) fn ready(&self) -> bool {
         self.until.map_or(true, |t| Instant::now() >= t)
     }
 
     /// Причина, если сейчас из-за неё считает процессор.
-    fn trouble(&self) -> Option<String> {
+    pub(super) fn trouble(&self) -> Option<String> {
         (!self.ready()).then(|| gpu_reason(&self.err))
     }
 }
@@ -570,6 +575,55 @@ fn gpu_reason(e: &str) -> String {
     format!("{why} ({}{tail})", if skip > 0 { "…" } else { "" })
 }
 
+/// `gpu`: Some(true) — самая быстрая видеокарта, Some(false) — основная, None — процессор.
+pub(super) fn build(graph: &Path, gpu: Option<bool>) -> Result<ort::session::Session, String> {
+    let e = |e: ort::Error<ort::session::builder::SessionBuilder>| e.to_string();
+    let mut b = ort::session::Session::builder(env()?).map_err(|e| e.to_string())?;
+    if let Some(best) = gpu {
+        use ort::ep::directml::{DirectML, PerformancePreference};
+        let dml = DirectML::default();
+        let dml = if best {
+            dml.with_performance_preference(PerformancePreference::HighPerformance)
+        } else {
+            dml.with_device_id(0)
+        };
+        // Требования DirectML: без шаблонов памяти, по одному узлу за раз. Склейка графа в один
+        // расчёт выключена: с ней все промежуточные данные лежат в видеопамяти сразу, и 8 ГБ мало.
+        b = b
+            .with_memory_pattern(false)
+            .map_err(e)?
+            .with_parallel_execution(false)
+            .map_err(e)?
+            .with_config_entry("ep.dml.disable_graph_fusion", "1")
+            .map_err(e)?
+            // Считает карта: процессору незачем крутиться в ожидании.
+            .with_intra_threads(2)
+            .map_err(e)?
+            .with_intra_op_spinning(false)
+            .map_err(e)?
+            .with_execution_providers([dml.build().error_on_failure()])
+            .map_err(e)?;
+    } else {
+        // Половина потоков: музыка, окно и видео не дёргаются.
+        let n = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(2));
+        b = b
+            .with_intra_threads(n)
+            .map_err(e)?
+            .with_intra_op_spinning(false)
+            .map_err(e)?
+            // Веса читаются прямо из файла, без второй копии в памяти (−0,9 ГБ, скорость та же).
+            .with_prepacking(false)
+            .map_err(e)?
+            .with_memory_pattern(false)
+            .map_err(e)?
+            .with_execution_providers([ort::ep::CPU::default()
+                .with_arena_allocator(false)
+                .build()])
+            .map_err(e)?;
+    }
+    b.commit_from_file(graph).map_err(|e| e.to_string())
+}
+
 impl Model {
     fn load(dir: &Path, want_gpu: bool) -> Result<Model, String> {
         let graph = dir.join(GRAPH_FILE);
@@ -581,66 +635,17 @@ impl Model {
         }
         while want_gpu && cfg!(windows) && lock(&GPU).ready() {
             // Выбор самой быстрой карты есть не во всякой Windows — тогда берём основную.
-            let r = Self::build(&graph, Some(true))
-                .or_else(|a| Self::build(&graph, Some(false)).map_err(|b| format!("{a}; {b}")));
+            let r = build(&graph, Some(true))
+                .or_else(|a| build(&graph, Some(false)).map_err(|b| format!("{a}; {b}")));
             match r {
                 Ok(session) => return Ok(Model { session, gpu: true }),
                 Err(e) => lock(&GPU).failed(&e),
             }
         }
-        Self::build(&graph, None).map(|session| Model {
+        build(&graph, None).map(|session| Model {
             session,
             gpu: false,
         })
-    }
-
-    /// `gpu`: Some(true) — самая быстрая видеокарта, Some(false) — основная, None — процессор.
-    fn build(graph: &Path, gpu: Option<bool>) -> Result<ort::session::Session, String> {
-        let e = |e: ort::Error<ort::session::builder::SessionBuilder>| e.to_string();
-        let mut b = ort::session::Session::builder(env()?).map_err(|e| e.to_string())?;
-        if let Some(best) = gpu {
-            use ort::ep::directml::{DirectML, PerformancePreference};
-            let dml = DirectML::default();
-            let dml = if best {
-                dml.with_performance_preference(PerformancePreference::HighPerformance)
-            } else {
-                dml.with_device_id(0)
-            };
-            // Требования DirectML: без шаблонов памяти, по одному узлу за раз. Склейка графа в один
-            // расчёт выключена: с ней все промежуточные данные лежат в видеопамяти сразу, и 8 ГБ мало.
-            b = b
-                .with_memory_pattern(false)
-                .map_err(e)?
-                .with_parallel_execution(false)
-                .map_err(e)?
-                .with_config_entry("ep.dml.disable_graph_fusion", "1")
-                .map_err(e)?
-                // Считает карта: процессору незачем крутиться в ожидании.
-                .with_intra_threads(2)
-                .map_err(e)?
-                .with_intra_op_spinning(false)
-                .map_err(e)?
-                .with_execution_providers([dml.build().error_on_failure()])
-                .map_err(e)?;
-        } else {
-            // Половина потоков: музыка, окно и видео не дёргаются.
-            let n = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(2));
-            b = b
-                .with_intra_threads(n)
-                .map_err(e)?
-                .with_intra_op_spinning(false)
-                .map_err(e)?
-                // Веса читаются прямо из файла, без второй копии в памяти (−0,9 ГБ, скорость та же).
-                .with_prepacking(false)
-                .map_err(e)?
-                .with_memory_pattern(false)
-                .map_err(e)?
-                .with_execution_providers([ort::ep::CPU::default()
-                    .with_arena_allocator(false)
-                    .build()])
-                .map_err(e)?;
-        }
-        b.commit_from_file(graph).map_err(|e| e.to_string())
     }
 
     fn mask(&mut self, spec: Vec<f32>) -> Result<Vec<f32>, String> {
@@ -679,11 +684,11 @@ static WAKE: Condvar = Condvar::new();
 /// Место воспроизведения первого трека, с (биты f64).
 static POS: AtomicU64 = AtomicU64::new(0);
 /// 0 — авто (видеокарта, если есть), 1 — только процессор.
-static CPU_ONLY: AtomicBool = AtomicBool::new(false);
+pub(super) static CPU_ONLY: AtomicBool = AtomicBool::new(false);
 /// «Попробовать снова»: пересоздать модель на видеокарте.
 static RETRY: AtomicBool = AtomicBool::new(false);
 /// Предел кэша, МБ.
-static CACHE_MB: AtomicU32 = AtomicU32::new(5 * 1024);
+pub(super) static CACHE_MB: AtomicU32 = AtomicU32::new(5 * 1024);
 
 fn model_dir(app: &AppHandle) -> PathBuf {
     let d = crate::data_dir(app).join("models").join("karaoke");
@@ -705,14 +710,14 @@ struct Job {
     target: Option<usize>,
 }
 
-fn decode_all(path: &str) -> Result<Vec<f32>, String> {
+pub(super) fn decode_all(path: &str) -> Result<Vec<f32>, String> {
     let mut src = decode::open(Path::new(path))?;
     let sr = src.rate().max(1);
     let mut v = Vec::new();
     while let Some(b) = src.next_block()? {
         v.extend(decode::to_stereo(&b, src.channels()));
         if v.len() / 2 > sr as usize * MAX_SEC {
-            return Err("трек длиннее 30 минут — караоке для него недоступно".into());
+            return Err("трек длиннее 30 минут — на голос и инструменты он не делится".into());
         }
     }
     if v.len() < 4 {
@@ -779,14 +784,14 @@ fn pick() -> Option<(String, bool)> {
 /// 2.2.3: когда голоса впереди хватает или считается следующая песня, уступаем полностью. Иначе видеокарта занята
 /// нейросетью на 100 %, и всё окно идёт рывками.
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Yield {
+pub(super) enum Yield {
     No = 2,
     Some = 1,
     Full = 0,
 }
 
 #[cfg(windows)]
-fn gpu_yield(way: Yield) {
+pub(super) fn gpu_yield(way: Yield) {
     use windows::core::{s, w};
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -809,7 +814,7 @@ fn gpu_yield(way: Yield) {
     }
 }
 #[cfg(not(windows))]
-fn gpu_yield(_way: Yield) {}
+pub(super) fn gpu_yield(_way: Yield) {}
 
 /// Сколько секунд голоса готово подряд после места воспроизведения.
 fn ready_ahead(stem: &Stem, pos: f64) -> f64 {
@@ -840,7 +845,7 @@ fn rest_for(secs: f64, ahead: f64) -> f64 {
 }
 
 /// Насколько уступать: `ahead` — запас голоса играющей песни, с; None — считается не она.
-fn yield_for(gpu: bool, ahead: Option<f64>) -> Yield {
+pub(super) fn yield_for(gpu: bool, ahead: Option<f64>) -> Yield {
     match ahead {
         _ if !gpu => Yield::No,
         Some(a) if a < 12.0 => Yield::Some,
@@ -1129,7 +1134,7 @@ fn save_cache(dir: &Path, path: &str, s: &Stem) -> Result<(), String> {
 }
 
 /// Файлы кэша: (когда слушали, размер, путь).
-fn cached(dir: &Path) -> Vec<(std::time::SystemTime, u64, PathBuf)> {
+pub(super) fn cached(dir: &Path) -> Vec<(std::time::SystemTime, u64, PathBuf)> {
     fs::read_dir(dir)
         .map(|it| {
             it.flatten()
@@ -1144,7 +1149,7 @@ fn cached(dir: &Path) -> Vec<(std::time::SystemTime, u64, PathBuf)> {
 }
 
 /// Кэш больше предела — удаляем то, что дольше всего не слушали.
-fn prune(dir: &Path, limit: u64) {
+pub(super) fn prune(dir: &Path, limit: u64) {
     let mut v = cached(dir);
     v.sort();
     let mut sum: u64 = v.iter().map(|x| x.1).sum();
@@ -1199,6 +1204,26 @@ pub async fn karaoke_status(app: AppHandle) -> Status {
 static DOWNLOADING: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
+/// Файл модели, который Glow качает у автора по нажатию.
+pub(super) struct Pack {
+    pub url: &'static str,
+    pub file: &'static str,
+    pub size: u64,
+    pub sha: &'static str,
+    /// Событие с ходом загрузки.
+    pub event: &'static str,
+    pub stop: &'static AtomicBool,
+}
+
+static KIM: Pack = Pack {
+    url: MODEL_URL,
+    file: MODEL_FILE,
+    size: MODEL_SIZE,
+    sha: MODEL_SHA,
+    event: "karaoke-download",
+    stop: &CANCEL,
+};
+
 fn sha_of(p: &Path) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     let mut f = fs::File::open(p).map_err(|e| e.to_string())?;
@@ -1213,19 +1238,19 @@ fn sha_of(p: &Path) -> Result<String, String> {
     }
 }
 
-fn download(dir: &Path) -> Result<(), String> {
-    let part = dir.join(format!("{MODEL_FILE}.part"));
+pub(super) fn download(dir: &Path, m: &Pack) -> Result<(), String> {
+    let part = dir.join(format!("{}.part", m.file));
     let mut done = fs::metadata(&part).map_or(0, |m| m.len());
-    if done > MODEL_SIZE {
+    if done > m.size {
         let _ = fs::remove_file(&part);
         done = 0;
     }
-    if done < MODEL_SIZE {
+    if done < m.size {
         let agent = crate::proxy::builder()
             .timeout_connect(Duration::from_secs(15))
             .timeout_read(Duration::from_secs(60))
             .build();
-        let mut req = agent.get(MODEL_URL);
+        let mut req = agent.get(m.url);
         if done > 0 {
             req = req.set("Range", &format!("bytes={done}-"));
         }
@@ -1248,7 +1273,7 @@ fn download(dir: &Path) -> Result<(), String> {
         let mut buf = vec![0u8; 1 << 17];
         let mut last = Instant::now();
         loop {
-            if CANCEL.load(Ordering::Relaxed) {
+            if m.stop.load(Ordering::Relaxed) {
                 return Err("cancel".into());
             }
             let n = r
@@ -1262,24 +1287,24 @@ fn download(dir: &Path) -> Result<(), String> {
             if last.elapsed() > Duration::from_millis(250) {
                 last = Instant::now();
                 emit(
-                    "karaoke-download",
-                    json!({ "done": done, "total": MODEL_SIZE }),
+                    m.event,
+                    json!({ "done": done, "total": m.size }),
                 );
             }
         }
     }
-    if done != MODEL_SIZE {
+    if done != m.size {
         return Err("модель скачалась не до конца — нажми ещё раз, продолжу с этого места".into());
     }
     emit(
-        "karaoke-download",
-        json!({ "done": done, "total": MODEL_SIZE, "check": true }),
+        m.event,
+        json!({ "done": done, "total": m.size, "check": true }),
     );
-    if sha_of(&part)? != MODEL_SHA {
+    if sha_of(&part)? != m.sha {
         let _ = fs::remove_file(&part);
         return Err("файл модели повреждён — скачай ещё раз".into());
     }
-    fs::rename(&part, dir.join(MODEL_FILE)).map_err(|e| e.to_string())
+    fs::rename(&part, dir.join(m.file)).map_err(|e| e.to_string())
 }
 
 /// Скачать модель (событие `karaoke-download` {done, total}); обрыв — продолжит с места.
@@ -1290,7 +1315,7 @@ pub async fn karaoke_download(app: AppHandle) -> Result<(), String> {
     }
     CANCEL.store(false, Ordering::Relaxed);
     let dir = model_dir(&app);
-    let r = tauri::async_runtime::spawn_blocking(move || download(&dir))
+    let r = tauri::async_runtime::spawn_blocking(move || download(&dir, &KIM))
         .await
         .map_err(|e| e.to_string());
     DOWNLOADING.store(false, Ordering::SeqCst);

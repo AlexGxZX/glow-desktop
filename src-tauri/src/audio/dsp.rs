@@ -3,6 +3,7 @@
 //! (компрессор), лимитер.
 //! Фильтры — классические биквады (RBJ Audio EQ Cookbook), как у BiquadFilterNode в браузере.
 
+use super::place::{Places, Spatial, Verb};
 use serde::Deserialize;
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -20,23 +21,33 @@ pub struct EqBand {
     pub q: f64,
 }
 
+fn kind_of(t: &str) -> u8 {
+    match t {
+        "low" => 0,
+        "high" => 2,
+        "lp" => 3,
+        "hp" => 4,
+        _ => 1,
+    }
+}
+
 #[derive(Clone, Copy, Default)]
-struct Biquad {
+pub(super) struct Biquad {
     b0: f64,
     b1: f64,
     b2: f64,
     a1: f64,
     a2: f64,
     /// Состояние (транспонированная прямая форма II) для левого и правого канала.
-    z: [[f64; 2]; 2],
-    on: bool,
+    pub(super) z: [[f64; 2]; 2],
+    pub(super) on: bool,
     kind: u8,
 }
 
 impl Biquad {
     /// kind: 0 — полка снизу, 1 — пик, 2 — полка сверху, 3 — срез высоких (lowpass),
     /// 4 — срез низких (highpass).
-    fn set(&mut self, kind: u8, f: f64, gain_db: f64, q: f64, rate: f64) {
+    pub(super) fn set(&mut self, kind: u8, f: f64, gain_db: f64, q: f64, rate: f64) {
         let cut = kind >= 3;
         if (!cut && gain_db.abs() < 1e-3) || f >= rate / 2.0 || f <= 0.0 {
             self.on = false;
@@ -107,7 +118,7 @@ impl Biquad {
     }
 
     #[inline]
-    fn run(&mut self, c: usize, x: f64) -> f64 {
+    pub(super) fn run(&mut self, c: usize, x: f64) -> f64 {
         let z = &mut self.z[c];
         let y = self.b0 * x + z[0];
         z[0] = self.b1 * x - self.a1 * y + z[1];
@@ -391,6 +402,15 @@ pub struct Dsp {
     rate: f64,
     bands: Vec<Biquad>,
     eq: Vec<EqBand>,
+    /// Поправка по тесту слуха (2.3): у каждого уха своя.
+    ear: [Vec<Biquad>; 2],
+    ear_eq: [Vec<EqBand>; 2],
+    /// Места, объём в наушниках и эхо (2.3).
+    place: Places,
+    place_set: (u8, f32),
+    space: Spatial,
+    space_kind: u8,
+    verb: Verb,
     preamp: f32,
     /// Усиление сейчас: идёт к `preamp` за 10–20 мс, чтобы ползунок не щёлкал. NaN — звука ещё не было.
     pre_now: f32,
@@ -413,6 +433,13 @@ impl Dsp {
             rate: rate as f64,
             bands: Vec::with_capacity(EQ_MAX),
             eq: Vec::new(),
+            ear: [Vec::new(), Vec::new()],
+            ear_eq: [Vec::new(), Vec::new()],
+            place: Places::default(),
+            place_set: (0, 1.0),
+            space: Spatial::default(),
+            space_kind: 0,
+            verb: Verb::new(rate as f64),
             preamp: 1.0,
             pre_now: f32::NAN,
             balance: 0.0,
@@ -450,19 +477,58 @@ impl Dsp {
         self.crossfeed.set(lv, self.rate);
         let eq = std::mem::take(&mut self.eq);
         self.set_eq(&eq);
+        let [l, r] = std::mem::take(&mut self.ear_eq);
+        self.set_ear(&l, &r);
+        let (kind, s) = self.place_set;
+        self.place = Places::default();
+        self.set_place(kind, s);
+        self.space = Spatial::default();
+        self.space.set(self.space_kind, self.rate);
+        let v = self.verb.want();
+        self.verb = Verb::new(self.rate);
+        self.verb.set(v);
+        self.place.settle();
+        self.space.settle();
+    }
+
+    /// Поправка под слух: полосы левого и правого уха (пусто — выключена).
+    pub fn set_ear(&mut self, l: &[EqBand], r: &[EqBand]) {
+        for (c, list) in [l, r].into_iter().enumerate() {
+            let n = list.len().min(EQ_MAX);
+            self.ear[c].resize(n, Biquad::default());
+            for (b, e) in self.ear[c].iter_mut().zip(list) {
+                let z = b.z;
+                b.set(kind_of(&e.t), e.f, e.g.clamp(-24.0, 24.0), if e.q > 0.0 { e.q } else { 0.707 }, self.rate);
+                if b.on {
+                    b.z = z;
+                }
+            }
+            self.ear_eq[c] = list[..n].to_vec();
+        }
+    }
+
+    /// Место: 0 — выключено, 1 — машина, 2 — вечеринка, 3 — радио, 4 — за стеной, 5 — зал.
+    pub fn set_place(&mut self, kind: u8, s: f32) {
+        self.place_set = (kind, s);
+        self.place.set(kind, s, self.rate);
+    }
+
+    /// Объём в наушниках: 0 — выключен, 1 — комната, 2 — клуб, 3 — зал.
+    pub fn set_space(&mut self, kind: u8) {
+        self.space_kind = kind;
+        self.space.set(kind, self.rate);
+    }
+
+    /// Эхо «slowed + reverb», 0…1.
+    pub fn set_verb(&mut self, v: f32) {
+        self.verb.set(v);
     }
 
     pub fn set_eq(&mut self, bands: &[EqBand]) {
         let n = bands.len().min(EQ_MAX);
         self.bands.resize(n, Biquad::default());
         for (i, b) in bands.iter().take(n).enumerate() {
-            let kind = match b.t.as_str() {
-                "low" => 0,
-                "high" => 2,
-                "lp" => 3,
-                "hp" => 4,
-                _ => 1,
-            };
+            let kind = kind_of(&b.t);
             let was = self.bands[i];
             let q = if b.q > 0.0 { b.q } else { 0.707 };
             self.bands[i].set(kind, b.f, b.g.clamp(-24.0, 24.0), q, self.rate);
@@ -534,11 +600,14 @@ impl Dsp {
         if self.pre_now != self.preamp {
             self.pre_now = f32::NAN;
         }
+        self.place.settle();
+        self.space.settle();
     }
 
     /// Стерео-буфер (L, R, L, R…) на месте.
     pub fn process(&mut self, buf: &mut [f32]) {
         let any_eq = self.bands.iter().any(|b| b.on);
+        let any_ear = self.ear.iter().flatten().any(|b| b.on);
         let pre = self.preamp;
         if self.pre_now.is_nan() {
             self.pre_now = pre;
@@ -581,8 +650,26 @@ impl Dsp {
                 l = xl as f32;
                 r = xr as f32;
             }
-            // Кроссфид — только для стерео; в моно он не нужен.
-            if self.crossfeed.on && !self.mono {
+            if any_ear {
+                let mut x = [l as f64, r as f64];
+                for (c, x) in x.iter_mut().enumerate() {
+                    for b in self.ear[c].iter_mut().filter(|b| b.on) {
+                        *x = b.run(c, *x);
+                    }
+                }
+                l = x[0] as f32;
+                r = x[1] as f32;
+            }
+            if self.verb.active() {
+                (l, r) = self.verb.run(l, r);
+            }
+            if self.place.active() {
+                (l, r) = self.place.run(l, r);
+            }
+            if self.space.active() && !self.mono {
+                (l, r) = self.space.run(l, r);
+            } else if self.crossfeed.on && !self.mono {
+                // Кроссфид — только для стерео; в моно он не нужен, а у объёмного звука свой.
                 let (a, b) = self.crossfeed.run(l as f64, r as f64);
                 l = a as f32;
                 r = b as f32;
