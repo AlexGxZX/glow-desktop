@@ -11,8 +11,8 @@ import { go, render } from './views.js';
 
 const GENRE = /аудиокниг|подкаст|audio ?book|podcast|spoken|радиоспектакл|лекци/i;
 const B = {
-  pos: LS.get('books', {}), // путь → { p: место, d: дослушан, at: когда }
-  speed: LS.get('bookSpeed', {}), // книга → скорость
+  pos: {}, // путь → { p: место, d: дослушан, at: когда }
+  speed: {}, // книга → скорость
   chaps: new Map(), // путь → [{ t, title }]
   saved: 0, end: null,
 };
@@ -119,6 +119,7 @@ export function renderBooks(c, key) {
 }
 
 export function initBooks() {
+  B.pos = LS.get('books', {}); B.speed = LS.get('bookSpeed', {});
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-bk]'), o = b ? null : e.target.closest('[data-bkopen]');
     if (o) { go('books', o.dataset.bkopen); return; }

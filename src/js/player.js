@@ -33,7 +33,7 @@ import { placeStage } from './stage.js';
 import { syncMotion } from './motion.js';
 import { closeVideo, videoMedia, videoOpen } from './video.js';
 import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from './yandex.js';
-import { $, LANG, UNKNOWN_ARTIST, bigPic, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
+import { $, $$, LANG, UNKNOWN_ARTIST, bigPic, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
 import { fadeHide, glideTo, show } from './glide.js';
 import { drawQueue } from './queuelist.js';
 import { toastUndo } from './undo.js';

@@ -1889,6 +1889,9 @@ export function earStep(st, heard, { lo = -100, hi = -20 } = {}) {
   return { db: Math.min(hi, st.db + 5), hits, n, up: true };
 }
 
+/** Сектор кругового меню под мышью: 0 — сверху, дальше по часовой. В середине −1. */
+export const radialAt = (dx, dy, n) => (Math.hypot(dx, dy) < 30 ? -1 : Math.round((Math.atan2(dx, -dy) / (2 * Math.PI) + 1) * n) % n);
+
 /** Слепой тест: сколько шансов угадать столько же наугад, 0…1. */
 export function luck(right, total) {
   let p = 0;

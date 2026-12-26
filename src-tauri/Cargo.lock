@@ -1686,7 +1686,7 @@ dependencies = [
 
 [[package]]
 name = "glow"
-version = "2.2.5"
+version = "2.3.0"
 dependencies = [
  "ape-decoder",
  "base64 0.22.1",

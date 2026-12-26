@@ -725,6 +725,9 @@ export function applyTheme(settings, palette) {
     default: accent = (!st.own && coverAccent) || st.accent;
   }
 
+  // Очень тёмная обложка: её цвет сливался с чёрным фоном, поэтому на тёмных стилях он чуть светлее (2.3).
+  if (coverAccent && accent !== st.accent && !st.light && !st.dynamic && st.bg.startsWith('#')) for (let i = 0; i < 8 && contrast(accent, st.bg) < 2.6; i++) accent = mix(accent, '#ffffff', 0.1);
+
   // Soft Minimal приглушает цвет обложки, чтобы акцент не кричал на светлом фоне.
   if (st.soften) accent = mix(accent, st.softenTo || '#8a8073', st.soften);
   // Monochrome: никаких цветных акцентов — цветными остаются только обложки.

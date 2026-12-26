@@ -14,7 +14,7 @@ export const LANG = (() => {
 })();
 export const LOCALE = LANG === 'en' ? 'en-US' : 'ru-RU';
 /** Версия приложения — держать в одном месте с tauri.conf.json и Cargo.toml. */
-export const APP_VERSION = '2.2.5';
+export const APP_VERSION = '2.3.0';
 export const invoke = (cmd, args) => (TAURI ? TAURI.core.invoke(cmd, args) : Promise.reject(new Error('Glow запущен не в приложении')));
 // 1.30.2: ссылки из сети (обложки Яндекс Музыки) отдаём как есть — через stream:// они ломались.
 export const fileSrc = (p) => (TAURI && !/^(https?|data|blob):/i.test(String(p)) ? TAURI.core.convertFileSrc(p, 'stream') : p);
@@ -28,7 +28,16 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const coll = new Intl.Collator(['ru', 'en'], { sensitivity: 'base', numeric: true });
 export const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е');
-export const ROW = 52;
+export let ROW = 52;
+const ROWS = { small: 40, normal: 52, large: 66 };
+/** Плотность списков и размер карточек (2.3). */
+export function setDensity(list, grid) {
+  ROW = ROWS[list] || 52;
+  document.documentElement.style.setProperty('--row', `${ROW}px`);
+  const c = document.body.classList;
+  c.toggle('ls-small', ROW === 40); c.toggle('ls-large', ROW === 66);
+  c.toggle('gs-small', grid === 'small'); c.toggle('gs-large', grid === 'large');
+}
 export const UNKNOWN_ARTIST = LANG === 'en' ? 'Unknown artist' : 'Неизвестный исполнитель';
 
 export function fmt(sec) {

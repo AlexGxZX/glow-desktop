@@ -43,6 +43,7 @@ import { flipCol } from './cols.js';
 import { MILK_IDS } from './milkglsl.js';
 import { initMilk, lockMilk, milkOffList, milkOn, milkStep, toggleMilk } from './milkshow.js';
 import { pickCity } from './weather.js';
+import { flipNoise, openBlind, openEarTest } from './eartest.js';
 import { closePlaces, placesOpen } from './places.js';
 import { closeKaraoke, karaokeCmd, karaokeOn, karaokeOpen, prepareKaraoke, setKaraoke } from './karaoke.js';
 import { togglePalette } from './palette.js';
@@ -197,7 +198,7 @@ export function bindUi() {
     const key = r.dataset.range;
     settings[key] = parseFloat(r.value);
     const lbl = $(`[data-range-v="${key}"]`, content);
-    const fmtR = { audioVol2: (v) => Math.round(v * 100) + '%', audioShift2: (v) => `${v > 0 ? '+' : ''}${v} мс`, luxPower: (v) => Math.round(v * 100) + '%', inkPower: (v) => Math.round(v * 100) + '%', weatherPower: (v) => Math.round(v * 100) + '%', livePower: (v) => Math.round(v * 100) + '%', glow: (v) => Math.round(v * 100) + '%', glassAlpha: (v) => Math.round(v * 100) + '%', glassBlur: (v) => v + ' px', crossfade: (v) => (v ? v + ' с' : 'выкл'), partCount: (v) => Math.round(v * 100) + '%', beatSens: (v) => Math.round(v * 100) + '%', coverStrength: (v) => Math.round(v * 100) + '%', ringStrength: (v) => Math.round(v * 100) + '%' };
+    const fmtR = { noiseMax: (v) => `+${v} ${tl('дБ')}`, audioVol2: (v) => Math.round(v * 100) + '%', audioShift2: (v) => `${v > 0 ? '+' : ''}${v} мс`, luxPower: (v) => Math.round(v * 100) + '%', inkPower: (v) => Math.round(v * 100) + '%', weatherPower: (v) => Math.round(v * 100) + '%', livePower: (v) => Math.round(v * 100) + '%', glow: (v) => Math.round(v * 100) + '%', glassAlpha: (v) => Math.round(v * 100) + '%', glassBlur: (v) => v + ' px', crossfade: (v) => (v ? v + ' с' : 'выкл'), partCount: (v) => Math.round(v * 100) + '%', beatSens: (v) => Math.round(v * 100) + '%', coverStrength: (v) => Math.round(v * 100) + '%', ringStrength: (v) => Math.round(v * 100) + '%' };
     if (lbl) lbl.textContent = fmtR[key] ? fmtR[key](settings[key]) : settings[key] + ' мс';
     afterSetting(key, false);
   });
@@ -484,6 +485,9 @@ export async function onContentClick(e) {
       }
       case 'rm-excl': settings.excluded.splice(+cmdEl.dataset.i, 1); saveSettings(); render($('#content').scrollTop); scan(); break;
       case 'open-eq': openEq(); break;
+      case 'ear-test': openEarTest(); break;
+      case 'blind-test': openBlind(); break;
+      case 'noise': flipNoise(); break;
       case 'short-nav': toggleShortNav(); render($('#content').scrollTop); break;
       case 'kar-model': case 'kar-clear': case 'kar-gpu': karaokeCmd(cmd); break;
       case 'backup-save':

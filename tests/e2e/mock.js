@@ -155,7 +155,7 @@
         if (cmd === 'audio_duck') return null;
         if (cmd === 'voice_start') { window.__voice = args; return 7; }
         if (cmd === 'acoust_find') { if (sessionStorage.getItem('noNet')) throw new Error('net:Нет связи с acoustid.org'); return [{ score: 0.96, title: 'Угадано', artist: 'Кино', album: 'Ночь', year: 1986, track_no: 3 }, { score: 0.6, title: 'Другое', artist: 'Кино', album: '', year: 0, track_no: 0 }]; }
-        if (cmd === 'quality_all') return {};
+        if (cmd === 'quality_all') return sessionStorage.getItem('puffed') ? Object.fromEntries(tracks.slice(0, 9).map((t) => [t.path, { v: 'puffed', top: 16000, was: 128 }])) : {};
         if (cmd === 'quality_check') { const n = [...byPath.keys()].indexOf(args.path); return { v: { 2: 'cut', 5: 'fake', 9: 'fake', 12: 'puffed', 20: 'hires' }[n] || 'ok', top: 16000, was: 128, secs: 41, want: 200 }; }
         if (cmd === 'organize_apply') { window.__org = args.moves; mvAll(args.moves); return { done: args.moves, failed: [] }; }
         if (cmd === 'organize_last') return (window.__org || []).length;
@@ -171,6 +171,18 @@
           sessionStorage.setItem('karModel', '1');
           return null;
         }
+        // 2.3: пульт по инструментам, проверка слуха, слепой тест, шум комнаты, главы.
+        if (cmd === 'parts_status') return { have: !!sessionStorage.getItem('parts'), mb: 84, part: 0, downloading: false, runtime: true, cache_mb: 0, cached: 0 };
+        if (cmd === 'parts_download') { for (const d of [0.4, 1]) { window.__glowEmit('parts-download', { done: 84e6 * d, total: 84e6 }); await new Promise((r) => setTimeout(r, 60)); } sessionStorage.setItem('parts', '1'); return null; }
+        if (cmd === 'parts_set') { Object.assign(window.__parts ||= {}, args.p); return null; }
+        if (cmd === 'parts_want') { window.__partsWant = args; return null; }
+        if (cmd === 'tone_set') { (window.__tones ||= []).push(args); return null; }
+        if (cmd === 'blind_load') { window.__blind = args; return { lossless: true }; }
+        if (cmd === 'blind_play') { (window.__blindPlay ||= []).push(args.which); return null; }
+        if (cmd === 'noise_start') { window.__noise = args.max; setTimeout(() => window.__glowEmit('noise', { db: -42, gain: 3.5 }), 60); return null; }
+        if (cmd === 'noise_stop') { window.__noise = null; return null; }
+        if (cmd === 'book_chapters') return [{ t: 0, title: 'Начало' }, { t: 4, title: 'Дорога' }, { t: 8, title: '' }];
+        if (cmd === 'audio_set') { window.__aset = { ...window.__aset, ...Object.fromEntries(Object.entries(args.p || {}).filter(([, v]) => v !== undefined && v !== null)) }; }
         if (cmd === 'karaoke_set') { Object.assign(window.__glowKar ||= {}, args.p); return null; }
         if (cmd === 'karaoke_want') { (window.__glowWant ||= []).push(args); return args.later.length; }
         if (cmd === 'audio_second') { window.__glowSecond = { ...window.__glowSecond, ...args }; return null; }

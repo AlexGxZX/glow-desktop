@@ -22,6 +22,8 @@ As an additional permission under section 7 of the GNU GPL version 3, the copyri
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | запуск модели караоке | MIT |
 | [DirectML](https://www.nuget.org/packages/Microsoft.AI.DirectML) | караоке на видеокарте | закрытая лицензия Microsoft, распространение с программами разрешено |
 | [Mel-Band RoFormer](https://huggingface.co/KimberleyJSN/melbandroformer), Kimberley Jensen | отделение голоса | MIT |
+| [HTDemucs](https://github.com/adefossez/demucs), Alexandre Défossez, Meta | пульт по инструментам, веса скачиваются по нажатию с [страницы автора](https://huggingface.co/adefossez/HTDemucs) | код MIT; для весов отдельная лицензия автором не указана |
+| [LAME](https://lame.sourceforge.io) через [mp3lame-encoder](https://github.com/DoumanAsh/mp3lame-encoder) | кодер MP3 для слепого теста | LGPL-2.0; исходный код в пакете mp3lame-sys |
 | [LAION CLAP](https://github.com/LAION-AI/CLAP) | «Слух»: настроение по звуку, скачивается по нажатию | код CC0 1.0, модель Apache-2.0 |
 | [rubert-tiny2](https://huggingface.co/Djacon/rubert-tiny2-russian-emotion-detection), Djacon | «Слух»: смысл слов, скачивается по нажатию | MIT |
 | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), Supertone | голос Радио Glow, скачивается по нажатию | код MIT, модель [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) с ограничениями на применение: нельзя обманывать, выдавать себя за других людей, вредить |

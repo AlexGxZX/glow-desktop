@@ -14,7 +14,7 @@ import { startTimeStyle } from './timestyle.js';
 import { normalizeSidebar, renderSidebar } from './sidebar.js';
 import { S, ambient, curTrack, editor, engine, saveSettings, setLibrary, settings, visuals, setEditor } from './state.js';
 import { applyAudio, applyVisualSettings, backgroundTheme, refreshTheme } from './ui.js';
-import { $, LANG, TAURI, esc, invoke, toast, picSrc } from './util.js';
+import { setDensity, $, LANG, TAURI, esc, invoke, toast, picSrc } from './util.js';
 import { render } from './views.js';
 import { checkUpdates } from './updates.js';
 import { applyProxy, initOnline } from './online.js';
@@ -26,6 +26,8 @@ import { initConnect } from './connect.js';
 import { initHearing } from './hearing.js';
 import { loadQual } from './quality.js';
 import { qualReady } from './tidy.js';
+import { initRadial } from './radial.js';
+import { initEarTest } from './eartest.js';
 import { initBooks } from './books.js';
 import { initPlaces } from './places.js';
 import { initKaraoke } from './karaoke.js';
@@ -131,6 +133,8 @@ export function bindScrollHead() {
     // В настройках вместо шапки прилипают вкладки.
     const show = !!title && !c.querySelector('.set-tabs, .flt.on, .flt.find');
     head.classList.toggle('show', show);
+    // Шапка списка тоже прилипает: плашка встаёт под ней, а не поверх названий столбцов.
+    if (show) head.classList.toggle('low', !!c.querySelector('.tl-head'));
     if (show) {
       const name = $('#sh-title'), play = $('#sh-play'), look = S.viewList.length ? '' : 'none';
       if (name.textContent !== title.textContent) name.textContent = title.textContent;
@@ -202,6 +206,7 @@ export async function init() {
   }
   bindMediaSession();
   applyAudio();
+  setDensity(settings.listSize, settings.gridSize);
   applyVisualSettings();
   S.theme = applyTheme(settings, null);
   startSplash(); // под заставкой грузится медиатека (1.40.1)
@@ -248,7 +253,7 @@ export async function init() {
   initSync();
   initConnect();
   initHearing();
-  initBooks(); initPlaces(); // книги, места, скорость, пульт (2.3)
+  initBooks(); initRadial(); initEarTest(); initPlaces(); // книги, места, скорость, пульт (2.3)
   initKaraoke(); // голос отдельно от музыки (1.38)
   initOut(); // эксклюзивный режим и второе устройство (1.38)
   initPad();

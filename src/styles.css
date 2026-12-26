@@ -210,7 +210,7 @@ body.glass .tl-head { background: transparent; backdrop-filter: blur(24px); }
 .ph svg { width: 40%; height: 40%; opacity: .8; }
 
 /* Сетка альбомов и исполнителей */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 22px 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(172px * var(--gs, 1)), 1fr)); gap: 22px 18px; }
 .card { min-width: 0; cursor: pointer; }
 .card-art { position: relative; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden; background: var(--surface); transition: transform .25s var(--ease), box-shadow .3s var(--ease); }
 .card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -496,7 +496,7 @@ body.square .vslider .vs-thumb, body.square .vslider::before, body.square .vslid
 .preset-chips .chip { height: 30px; padding: 0 12px; font-size: 13px; }
 
 /* Настройки */
-.settings { max-width: 860px; }
+.settings { max-width: 920px; }
 .set-group { margin-top: 30px; }
 .set-group > .heading { margin-bottom: 12px; }
 .set-card { border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
@@ -1113,6 +1113,7 @@ body.style-mglass .set-card, body.style-mglass .stat { background: rgba(255,255,
   transition: opacity .25s, transform .25s var(--ease); max-width: min(560px, 70%);
 }
 body.square .scroll-head { border-radius: 0; }
+.scroll-head.low { top: 34px; }
 .scroll-head.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .scroll-head .sh-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scroll-head .btn { height: 30px; padding: 0 12px; font-size: 13px; }
@@ -1191,7 +1192,7 @@ body.md3.nav-compact .nav.active { font-weight: 600; }
   backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
 }
 .set-tab {
-  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border-radius: 18px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 9px; border-radius: 18px; white-space: nowrap;
   color: var(--muted); font: inherit; font-weight: 500; background: transparent; border: 0; cursor: pointer;
   transition: background .15s, color .15s;
 }
@@ -1200,7 +1201,7 @@ body.md3.nav-compact .nav.active { font-weight: 600; }
 .set-tab.on { color: var(--on-btn, #000); background: var(--btn, var(--accent)); }
 body.square .set-tabs, body.square .set-tab { border-radius: 0; }
 .set-search {
-  margin-left: auto; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; flex: 1 1 120px; max-width: 200px; min-width: 110px;
+  margin-left: auto; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; flex: 1 1 86px; max-width: 200px; min-width: 86px;
   border-radius: 18px; background: var(--surface); border: 1px solid var(--line); color: var(--muted);
 }
 .set-search svg { width: 16px; height: 16px; flex: none; }
@@ -1541,7 +1542,7 @@ body[data-lib="list"] .card:hover .card-play { transform: translate(50%, 50%); }
 body[data-lib="list"] .card-play svg { width: 16px; height: 16px; }
 
 /* Полка: альбомы стоят на сплошной полке, подписи под ней */
-body[data-lib="shelf"] .grid { gap: 8px 0; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); }
+body[data-lib="shelf"] .grid { gap: 8px 0; grid-template-columns: repeat(auto-fill, minmax(calc(184px * var(--gs, 1)), 1fr)); }
 body[data-lib="shelf"] .card { padding: 0 14px 6px; --shelf: color-mix(in srgb, var(--accent) 30%, var(--surface)); --shelf-hi: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
 body.light[data-lib="shelf"] .card { --shelf: color-mix(in srgb, var(--accent) 22%, #e2d3bb); --shelf-hi: color-mix(in srgb, var(--accent) 10%, #f3e8d6); }
 body[data-lib="shelf"] .card .card-art { margin-top: 16px; box-shadow: 0 10px 14px -8px rgb(0 0 0 / .55); }

@@ -1,6 +1,8 @@
 // Glow для ПК — palette.js (1.38): быстрый поиск Ctrl+K.
 // Одна строка находит треки, альбомы, исполнителей, разделы, настройки и действия.
 
+import { openBlind, openEarTest } from './eartest.js';
+import { openPlaces, pacePreset, stepAb } from './places.js';
 import { openClipMaker } from './clip.js';
 import { toggleMilk } from './milkshow.js';
 import { capsulesDialog } from './capsule.js';
@@ -62,6 +64,15 @@ function actions() {
     ['now', 'up', 'Экран воспроизведения', has(() => openNow())],
     ['queue', 'queue', 'Очередь', () => toggleQueue()],
     ['eq', 'eq', 'Эквалайзер', openEq],
+    ['places', 'place', 'Места: машина, вечеринка, радио, зал', () => openPlaces()],
+    ['pslow', 'timer', 'Замедлить с эхом (slowed + reverb)', has(() => pacePreset('slow'))],
+    ['pnight', 'timer', 'Найткор: быстрее и выше', has(() => pacePreset('night'))],
+    ['pnone', 'timer', 'Вернуть обычную скорость', has(() => pacePreset('none'))],
+    ['ab', 'repeat', 'Петля A–B: отметить начало или конец', has(stepAb)],
+    ['partsp', 'eq', 'Пульт по инструментам', has(() => openPlaces(null, 'parts'))],
+    ['ear', 'ear', 'Проверка слуха', openEarTest],
+    ['blind', 'ab', 'Слепой тест: оригинал или MP3', openBlind],
+    ['books', 'book', 'Книги и подкасты', () => go('books')],
     ['s30', 'timer', 'Таймер сна: 30 минут', () => setSleep(30)],
     ['eot', 'timer', 'Таймер сна: до конца трека', () => setSleep('eot')],
     ['s0', 'timer', 'Выключить таймер сна', () => setSleep(0)],

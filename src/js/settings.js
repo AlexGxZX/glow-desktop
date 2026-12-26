@@ -1,5 +1,7 @@
 // Glow для ПК — settings.js (часть интерфейса, вынесена из main.js).
 
+import { earGroups, noiseMax } from './eartest.js';
+import { PLACES, SPACES } from './places.js';
 import { radioOn } from './radio.js';
 import { voiceBtn, wakeSync } from './voice.js';
 import { dressTitle } from './letters.js';
@@ -16,10 +18,10 @@ import { normalizePlayer } from './playerlook.js';
 import { loadCustom, getCustom, exportData, addImported, duplicateCustom, deleteCustom } from './editor.js';
 import { confirmModal, showMenu } from './dialogs.js';
 import { applyDesktop, scan, watchFolders } from './library.js';
-import { prepareNext, prev, renderNowRight, renderWave } from './player.js';
+import { updateNowPlaying, prepareNext, prev, renderNowRight, renderWave } from './player.js';
 import { S, curTrack, editor, engine, flushNow, meta, saveSettings, settings, track } from './state.js';
 import { applyAudio, applyVisualSettings, refreshTheme, viewHead } from './ui.js';
-import { $, APP_VERSION, esc, invoke, toast, tracksWord } from './util.js';
+import { setDensity, $, APP_VERSION, esc, invoke, toast, tracksWord } from './util.js';
 import { mxmStatusFill, pendingScrobbles, scheduleFlush, updateDiscord } from './online.js';
 import { render } from './views.js';
 import { comboLabel, hotkeyClashes, hotkeyMap } from './pure.js';
@@ -173,6 +175,7 @@ function bpmStatus() {
 export const tog = (key, on) => `<button class="toggle${on ? ' on' : ''}" data-toggle="${key}"></button>`;
 export const sel = (key, opts) => `<select class="select" data-set="${key}">${Object.entries(opts).map(([k, n]) => `<option value="${k}" ${String(settings[key]) === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
 export const row = (label, hint, control) => `<div class="set-row"><div class="lbl"><div>${label}</div>${hint ? `<div class="caption">${hint}</div>` : ''}</div>${control}</div>`;
+const SIZES = { small: 'Компактно', normal: 'Обычно', large: 'Крупно' };
 export const range = (key, min, max, step, val, label) => `<input type="range" data-range="${key}" min="${min}" max="${max}" step="${step}" value="${val}" style="width:220px;accent-color:var(--accent)"><span class="time" data-range-v="${key}" style="width:64px;text-align:right">${label}</span>`;
 
 /** Что даёт включённый режим; если эффекты настроены по-своему — так и скажем. */
@@ -313,6 +316,10 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Списки треков</div><div class="set-card">
       ${row('Столбцы в списке', 'Что показывать в строках. То же меню открывает правый щелчок по шапке списка. В узком окне лишнее прячется само', `<div class="chips col-chips">${COLS.map(([id]) => `<button class="chip${colsOn().includes(id) ? ' on' : ''}" data-col="${id}" aria-pressed="${colsOn().includes(id)}">${colName(id)}</button>`).join('')}${settings.trackCols ? `<button class="chip" data-col="">Как было</button>` : ''}</div>`)}
+      ${row('Размер строк', 'Компактно — больше песен на экране, крупно — видно издалека', sel('listSize', SIZES))}
+      ${row('Размер карточек', 'Альбомы, исполнители и папки', sel('gridSize', SIZES))}
+      ${row('Метка качества', 'Формат и уровень у каждой песни в списке и плеере, например «MP3 320 · Высокое». У дутых файлов после проверки видно настоящее качество', tog('qualTag', settings.qualTag))}
+      ${row('Круговое меню', 'Зажми правую кнопку на песне и веди мышь к нужному действию. Короткий щелчок открывает обычное меню', tog('radial', settings.radial))}
       ${row('Кнопки-фильтры над списком', 'Любимые, без потерь, новые, жанр и годы одним нажатием. Ctrl+F ищет по открытому списку и без них', tog('listChips', settings.listChips !== false))}
       ${row('Почерк трека в списках', 'У каждой песни свой узор из её звука: в строках, на альбоме под мышкой и на карточке для сторис', tog('trackPrint', settings.trackPrint !== false))}
       ${row('Темп и тональность в списках', 'Рядом с исполнителем: «128 · 8A» (BPM и ключ Camelot)', tog('showBpm', settings.showBpm !== false))}
@@ -360,6 +367,8 @@ export function renderSettings(c) {
 
     <div class="set-group"><div class="heading">Звук</div><div class="set-card">
       ${row('Эквалайзер, усиление, баланс', 'Параметрический: свои полосы, профили наушников AutoEQ, пресеты, лимитер', `<button class="btn" data-cmd="open-eq">${I.eq}Открыть</button>`)}
+      ${row('Место', 'Где как будто играет музыка. Кнопка рядом с эквалайзером: там же сила, скорость, петля и пульт по инструментам', sel('place', Object.fromEntries(PLACES.map((p, i) => [i, p[0]]))))}
+      ${row('Объёмный звук в наушниках', 'Музыка звучит вокруг тебя, а не внутри головы', sel('space', Object.fromEntries(SPACES.map((p, i) => [i, p[0]]))))}
       ${row('Ночной режим', 'Сжимает громкость: тихое громче, громкое тише. Для фильмов и музыки на ночь', tog('nightMode', settings.nightMode))}
       ${row('ReplayGain', 'Выравнивание громкости по тегам', sel('replayGain', { off: 'Выкл', track: 'По треку', album: 'По альбому' }))}
       ${settings.replayGain !== 'off' ? row('Уровень выравнивания', 'Насколько громко звучат треки после ReplayGain. Песни сейчас пишут громче этого уровня, поэтому без выравнивания они ещё громче', sel('rgTarget', { '-18': 'Тихо, −18 LUFS', '-14': 'Как в стриминге, −14', '-11': 'Громко, −11' })) : ''}
@@ -368,6 +377,8 @@ export function renderSettings(c) {
       ${row('Кроссфид для наушников', 'Немного низов из одного канала подмешивается в другой — звук не «сидит в голове», как в колонках', sel('crossfeed', { 0: 'Выкл', 1: 'Мягкий', 2: 'Средний', 3: 'Сильный' }))}
       ${row('Моно', 'Оба канала смешиваются в один — удобно с одним наушником', tog('mono', settings.mono))}
     </div></div>
+
+    ${earGroups(range)}
 
     <div class="set-group"><div class="heading">Вывод звука</div><div class="set-card">
       ${row('Устройство вывода', 'Колонки, наушники или ЦАП. Работает с ядром Glow', deviceSelect())}
@@ -640,7 +651,11 @@ export function afterSetting(key, rerender = true) {
   if (key === 'tapSound') tapSound(materialOf(settings.style), 0.5);
   if (key === 'genreOn' || key === 'genreMap') checkGenreStyle(true);
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
-  if (['replayGain', 'gapless', 'rgPreamp', 'rgTarget', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'seekLook', 'dj', 'djBars'].includes(key)) { applyAudio(); prepareNext(); if (key === 'seekLook') renderWave(true); }
+  if (key === 'listSize' || key === 'gridSize') { setDensity(settings.listSize, settings.gridSize); S.vl && S.vl.refresh(); }
+  if (key === 'place') settings.place = +settings.place;
+  if (key === 'qualTag') { updateNowPlaying(); S.vl && S.vl.refresh(); }
+  if (key === 'noiseMax') noiseMax();
+  if (['replayGain', 'gapless', 'place', 'space', 'restoreHigh', 'restorePunch', 'rgPreamp', 'rgTarget', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'seekLook', 'dj', 'djBars'].includes(key)) { applyAudio(); prepareNext(); if (key === 'seekLook') renderWave(true); }
   if (key === 'karCompute' || key === 'karCacheGb') applyKaraoke();
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();

@@ -113,6 +113,7 @@ function setParts(on) {
   if (on) { want(true); status(); }
   mark(); draw();
 }
+export const partsOn = () => D.on;
 export const partsStop = () => { if (D.on) setParts(false); };
 function setLevels(lv) {
   D.lv = lv;
