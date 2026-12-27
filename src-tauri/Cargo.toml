@@ -1,6 +1,6 @@
 [package]
 name = "glow"
-version = "2.3.4"
+version = "2.4.0"
 description = "Glow — музыкальный плеер для ПК"
 edition = "2021"
 
@@ -61,6 +61,8 @@ rusty-chromaprint = "0.3"
 mp3lame-encoder = "0.3"
 # Голос ведущего (2.2): буквы в том виде, в каком их ждёт модель (NFKD).
 unicode-normalization = "0.1"
+# Словарь ударений (2.4): лежит сжатым (эта версия уже есть у ureq).
+flate2 = "1"
 
 [features]
 # Автосубтитры на видеокарте (1.38): нужен Vulkan SDK, включается при выпуске (release.yml).
@@ -81,6 +83,7 @@ windows = { version = "0.58", features = [
   "Media",
   "Storage_Streams",
   "Win32_Foundation",
+  "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Media_MediaFoundation",
   "Win32_Media_Audio",
@@ -92,10 +95,13 @@ windows = { version = "0.58", features = [
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_LibraryLoader",
+  "Win32_System_Power",
+  "Win32_System_SystemInformation",
   "Win32_System_Threading",
   "Win32_Security",
   "Win32_UI_Shell",
   "Win32_System_WinRT",
+  "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Input_XboxController",
   "Win32_UI_WindowsAndMessaging",
 ] }

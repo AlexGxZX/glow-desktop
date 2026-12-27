@@ -41,7 +41,7 @@ pub mod quality;
 pub mod taste;
 pub mod vcore;
 mod tone;
-mod vis;
+pub(crate) mod vis;
 mod wave;
 pub mod wavout;
 
@@ -2028,6 +2028,12 @@ pub fn audio_vis() -> vis::VisFrame {
         };
     }
     a.frame(&snap, rate)
+}
+
+/// Отвод звука для тех, кто смотрит на музыку сам: подсветка, обои, OBS (2.4). None — тишина или пауза.
+pub(crate) fn tap() -> Option<(Vec<f32>, u32)> {
+    let m = engine().mixer.lock().unwrap_or_else(|e| e.into_inner());
+    m.playing().then(|| (m.tap_snapshot(), m.rate))
 }
 
 /// Громкость трека по EBU R128 (как ReplayGain 2: цель −18 LUFS). Считается в фоне,

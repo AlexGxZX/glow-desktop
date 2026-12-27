@@ -1218,7 +1218,7 @@ await scenario('каталог: применить стиль, тему и сх�
     const list = m.readCatalog(doc);
     return { all: doc.items.length, ok: list.length, kinds: [...new Set(list.map((x) => x.kind))].length };
   });
-  check(kinds.all === kinds.ok && kinds.kinds === 4, `каталог: ${JSON.stringify(kinds)}`);
+  check(kinds.all === kinds.ok && kinds.kinds === 5, `каталог: ${JSON.stringify(kinds)}`);
   for (const k of ['style', 'player', 'theme', 'flow']) {
     await pg.click('#sidebar [data-view="catalog"]');
     await sleep(150);
@@ -1226,6 +1226,7 @@ await scenario('каталог: применить стиль, тему и сх�
     await sleep(150);
     await pg.click('[data-cat="use"]');
     await sleep(400);
+    if (k === 'style' || k === 'player') await pg.click('[data-try="keep"]');
     if (k === 'theme') check(await pg.$('[data-ltab="phone"].on'), 'тема не открылась на вкладке телефона');
     await pg.screenshot({ path: path.join(shots, `catalog-${k}.png`) });
   }
@@ -3730,6 +3731,96 @@ await scenario('дутый битрейт: «Найти лучше» тольк�
   await pg.waitForFunction(() => /Лучше не нашлось/.test(document.querySelector('#content').textContent));
   await pg.screenshot({ path: path.join(shots, 'find-better.png') });
 }, { init: "sessionStorage.setItem('core', '1');" });
+
+await scenario('обмен кодом: примерить, вернуть, оставить (2.4)', async (pg) => {
+  await pg.evaluate(() => { window.__clip = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__clip = t; } } }); });
+  await pg.click('#sidebar [data-view="catalog"]');
+  await sleep(500);
+  // Примерка сцены и возврат: ни одна настройка не должна остаться чужой.
+  const look = () => inApp(pg, async () => { const { settings } = await import('./js/state.js'), { VKEYS } = await import('./js/vprofiles.js'); return JSON.stringify([settings.style, settings.playerLook, settings.styleKnobs || null, ...VKEYS.map((k) => settings[k])]); });
+  const was = await look();
+  await pg.click('[data-cat="use"][data-key="sc-night-sea"]');
+  await pg.waitForFunction(() => document.body.classList.contains('style-tide'));
+  await sleep(400);
+  await pg.screenshot({ path: path.join(shots, 'try.png') });
+  check(await look() !== was, 'сцена не надета');
+  await pg.click('[data-cat="use"][data-key="sakura"]');
+  await sleep(900);
+  await pg.click('[data-try="back"]');
+  await sleep(900);
+  check(await look() === was, `после «Вернуть» вид другой: ${await look()} вместо ${was}`);
+  check(!(await inApp(pg, async () => (await import('./js/editor.js')).loadCustom().length)), 'чужой стиль остался в списке');
+  check(!(await pg.$('#try-bar')), 'полоска примерки не ушла');
+  // Свой вид — в код, код — обратно.
+  await pg.click('[data-cat="share"]');
+  await pg.fill('#shr-n', 'Моя сцена');
+  await sleep(150);
+  await pg.screenshot({ path: path.join(shots, 'share.png') });
+  await pg.click('#shr-c');
+  await pg.waitForFunction(() => /^glow1:/.test(window.__clip));
+  await pg.click('.modal [data-close]');
+  await sleep(300);
+  await pg.click('[data-cat="paste"]');
+  await pg.fill('#pst-t', 'какой-то текст');
+  await pg.waitForFunction(() => /нет кода/.test(document.querySelector('#pst-r').textContent));
+  await pg.fill('#pst-t', `Лови! ${await pg.evaluate(() => window.__clip)} Как тебе?`);
+  await pg.waitForSelector('#pst-u');
+  await pg.screenshot({ path: path.join(shots, 'paste.png') });
+  check(/Моя сцена/.test(await pg.textContent('#pst-r')), 'название потерялось');
+  await pg.click('#pst-u');
+  await pg.click('[data-try="keep"]');
+  await sleep(500);
+  check(await look() === was, 'сцена из кода отличается от своей');
+});
+
+await scenario('за окном: подсветка, обои, заставка, OBS (2.4)', async (pg) => {
+  const calls = (n) => pg.evaluate((k) => ((window.__out || {})[k] || []), n);
+  await pg.click('.row[data-i="1"]', { clickCount: 2 });
+  await sleep(500);
+  check(!(await calls('out_state')).length, 'состояние ушло, хотя ничего не включено');
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-settab="outside"]');
+  await sleep(300);
+  await pg.screenshot({ path: path.join(shots, 'outside.png') });
+  await pg.click('[data-setpage="lights"]');
+  await sleep(450);
+  await pg.click('[data-ol="find"]');
+  await pg.waitForSelector('[data-ol="wled"].on');
+  await pg.click('[data-toggle="lightsOn"]');
+  await sleep(300);
+  let c = (await calls('lights_set')).at(-1).cfg;
+  check(c.on && c.openrgb && c.wled[0].ip === '192.168.1.40' && c.effect === 'breathe', `подсветка: ${JSON.stringify(c)}`);
+  await pg.click('[data-ol="rgb"][data-key="Мышь"]');
+  await pg.click('[data-ol="hue"]');
+  await pg.waitForSelector('[data-ol="hue-off"]', { timeout: 6000 });
+  c = (await calls('lights_set')).at(-1).cfg;
+  check(c.skip[0] === 'Мышь' && c.hue.key === 'k'.repeat(20) && c.hue.lights.length === 2, `устройства: ${JSON.stringify(c)}`);
+  await pg.waitForFunction(() => /светятся/.test(document.querySelector('#ol-state').textContent));
+  await pg.screenshot({ path: path.join(shots, 'outside-lights.png') });
+  const doc = (await calls('out_state')).at(-1).doc;
+  check(doc.title && doc.colors.length === 4 && doc.playing && doc.wall && doc.saver, `состояние: ${JSON.stringify(doc).slice(0, 400)}`);
+  await pg.click('[data-setpage="wall"]');
+  await sleep(450);
+  await pg.click('[data-toggle="wallOn"]');
+  await pg.selectOption('[data-set="wallPic"]', 'orbit');
+  await sleep(300);
+  check((await calls('outside_set')).at(-1).cfg.wall === true && (await calls('out_state')).at(-1).doc.wall.pic === 'orbit', 'обои не включились');
+  await pg.click('[data-setpage="saver"]');
+  await sleep(450);
+  await pg.click('[data-toggle="saverOn"]');
+  await pg.click('[data-ol="saver"]');
+  await sleep(350);
+  check((await calls('outside_set')).at(-1).cfg.saver === 5 && (await calls('saver_show')).length === 1, 'заставка не включилась');
+  await pg.click('[data-setpage="obs"]');
+  await sleep(450);
+  await pg.click('[data-toggle="obsOn"]');
+  await pg.waitForFunction(() => /47640/.test(document.querySelector('#oo-url')?.textContent || ''));
+  await pg.screenshot({ path: path.join(shots, 'outside-obs.png') });
+  // Ничего не меняется — ничего и не шлём: место в песне там досчитывают сами.
+  const n = (await calls('out_state')).length;
+  await sleep(1500);
+  check((await calls('out_state')).length - n <= 1, `лишние сообщения: ${(await calls('out_state')).length - n}`);
+});
 
 await browser.close();
 server.close();

@@ -8,7 +8,7 @@ import { I } from './icons.js';
 import { TTS, onTts, radioTest, ttsDrop, ttsLoad, voiceKind } from './radio.js';
 import { t as tl } from './i18n.js';
 import { saveSettings, settings } from './state.js';
-import { $, TAURI, invoke, toast } from './util.js';
+import { $, TAURI, esc, invoke, toast } from './util.js';
 
 const ASR = {
   lite: ['Лёгкая', 'Успевает даже на слабом ПК, но чаще ошибается'],
@@ -34,7 +34,8 @@ export function extraGroups() {
       ${row('Голос ведущего', '<span id="tts-m"></span>', '<button class="btn" data-ttsb id="tts-b" style="display:none"></button>')}
       ${row('Кто говорит', '', `${sel('radioVoice', { M1: 'Он', F1: 'Она' })}<button class="btn" data-ttst>${I.play}Послушать</button>`)}
       ${row('Как часто', '', sel('radioEvery', { 1: 'Перед каждой песней', 2: 'Через одну', 3: 'Раз в три песни', 5: 'Раз в пять песен' }))}
-      <div class="folder-row muted caption">Голос искусственный: Supertonic 3, модель Supertone, лицензия OpenRAIL-M. Говорит через обычное устройство Windows</div>
+      ${row('Свои ударения', 'Если ведущий ошибся в имени, поставь плюс перед ударной гласной. Слова через запятую', `<input class="field radio-say" data-set="radioSay" value="${esc(settings.radioSay)}" placeholder="Земф+ира, Агут+ин" maxlength="2000" spellcheck="false">`)}
+      <div class="folder-row muted caption">Голос искусственный: TeraTTSv2, модель TeraSpace на основе Supertonic 3, лицензия OpenRAIL-M. Словарь ударений — RUAccent, лицензия MIT. Говорит через обычное устройство Windows</div>
     </div></div>
     <div class="set-group"><div class="heading">Модель караоке</div><div class="set-card">
       ${row('Модель для отделения голоса', '<span id="kar-model">Kim Mel-Band RoFormer</span>', '<button class="btn" data-cmd="kar-model" id="kar-model-b" style="display:none"></button>')}
@@ -73,8 +74,8 @@ function drawVoice() {
   }
   const ts = $('#tts-m'), tb = $('#tts-b');
   if (ts && TTS.mb) {
-    tb.style.display = ''; tb.textContent = tl(TTS.busy ? 'Отменить' : TTS.ready ? 'Удалить' : 'Скачать');
-    ts.textContent = tl(TTS.busy ? (TTS.total ? `${Math.round(TTS.done / 1e6)} из ${Math.round(TTS.total / 1e6)} МБ` : 'Начинаю…') : TTS.ready ? 'Живой голос скачан, работает без интернета' : voiceKind() === 'win' ? `Сейчас говорит голос Windows. Живой голос — ${TTS.mb} МБ, один раз` : `Живой голос — ${TTS.mb} МБ, один раз`);
+    tb.style.display = ''; tb.textContent = tl(TTS.busy ? 'Отменить' : TTS.ready && !TTS.old ? 'Удалить' : 'Скачать');
+    ts.textContent = tl(TTS.busy ? (TTS.total ? `${Math.round(TTS.done / 1e6)} из ${Math.round(TTS.total / 1e6)} МБ` : 'Начинаю…') : TTS.old ? `Вышел новый голос: живая интонация и ударения по словарю, ${TTS.mb} МБ. Прежний исчезнет сам` : TTS.ready ? 'Живой голос скачан, работает без интернета' : voiceKind() === 'win' ? `Сейчас говорит голос Windows. Живой голос — ${TTS.mb} МБ, один раз` : `Живой голос — ${TTS.mb} МБ, один раз`);
   }
 }
 
@@ -114,7 +115,7 @@ export function initExtra() {
     if (!c) return;
     if (c.closest('[data-vob]')) press('lite');
     else if (c.closest('[data-ttst]')) radioTest();
-    else if (c.closest('[data-ttsb]')) { if (TTS.ready && !TTS.busy) ttsDrop(); else ttsLoad(); }
+    else if (c.closest('[data-ttsb]')) { if (TTS.ready && !TTS.busy && !TTS.old) ttsDrop(); else ttsLoad(); }
   });
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-earb]')) { if (EAR.ready && !EAR.busy) earDrop(); else earLoad(); } });
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-asrm]'); if (b) press(b.dataset.asrm); });

@@ -1686,7 +1686,7 @@ dependencies = [
 
 [[package]]
 name = "glow"
-version = "2.3.4"
+version = "2.4.0"
 dependencies = [
  "ape-decoder",
  "base64 0.22.1",
@@ -1694,6 +1694,7 @@ dependencies = [
  "cpal",
  "ebur128",
  "flacenc",
+ "flate2",
  "hmac",
  "if-addrs",
  "image",

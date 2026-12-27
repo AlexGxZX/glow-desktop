@@ -54,6 +54,11 @@ export const DEFAULTS = {
   // Сеть (1.35): пульт и стрим для телефона, треков от одного гостя; защита слуха; карточки.
   webRemote: false, partyLimit: 3, hearing: true, hearMax: '106', hearAll: false, hearCap: 'off',
   cardLook: 'glow', cardSize: 'story', cardLyric: true,
+  // За окном (2.4): подсветка (lights — найденные устройства), обои, заставка, виджет OBS, свои ударения ведущего.
+  lightsOn: false, lightFx: 'breathe', lightBright: 0.8, lights: { openrgb: true, skip: [], wled: [], hue: null },
+  wallOn: false, wallPic: 'auto', wallPlace: 'center', wallLyric: true, wallClock: false, wallDim: 0.85, wallFps: '60', wallAll: true, wallBattery: true,
+  saverOn: false, saverMin: '5', saverMusic: true, saverPic: 'auto', saverLyric: true, saverClock: true,
+  obsOn: false, obsLook: 'card', obsLyric: false, obsHide: false, radioSay: '', shareBy: '',
   // Визуал (1.36): живая обложка, погода (off | auto | season | вид), город, стена обложек.
   liveCover: true, livePower: 0.6, weather: 'off', weatherPower: 1, weatherPlace: null, wallMode: 'canvas', wallSort: 'name',
   // Свет и материал (1.37): единый свет, стекло (auto | all | off), живая краска (all | now | off), частицы, анимация, праздники.

@@ -50,6 +50,15 @@ fn front() -> Front {
     Front::Normal
 }
 
+/// Обычный рабочий стол (2.4): ни игры, ни фильма во весь экран, ни показа слайдов, и компьютер не заблокирован.
+#[cfg(windows)]
+pub(crate) fn desk_is_free() -> bool {
+    use windows::Win32::UI::Shell::{
+        SHQueryUserNotificationState, QUNS_ACCEPTS_NOTIFICATIONS, QUNS_QUIET_TIME,
+    };
+    matches!(unsafe { SHQueryUserNotificationState() }, Ok(s) if s == QUNS_ACCEPTS_NOTIFICATIONS || s == QUNS_QUIET_TIME)
+}
+
 /// Glow сам впереди — тогда всплывашка не нужна, всё и так видно.
 #[cfg(windows)]
 pub(crate) fn glow_in_front(app: &AppHandle) -> bool {

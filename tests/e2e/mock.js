@@ -226,6 +226,15 @@
         if (cmd === 'cast_connect') return { volume: 0.4 };
         if (cmd === 'cast_load') { window.__glowCast = args.load; const n = args.load.n; setTimeout(() => window.__glowEmit('cast-status', { n, state: 'playing', t: args.load.start, volume: 0.4 }), 30); return null; }
         if (cmd === 'cast_cmd') { (window.__glowCastCmds ||= []).push(args); return null; }
+        // За окном (2.4): обои, заставка, OBS, подсветка.
+        if (/^(out_|outside_|saver_|obs_|lights_)/.test(cmd)) {
+          ((window.__out ||= {})[cmd] ||= []).push(args);
+          if (cmd === 'obs_set') return args.on ? 'http://127.0.0.1:47640/' : '';
+          if (cmd === 'lights_find') return { openrgb: { ok: true, devices: [['Клавиатура', 104], ['Мышь', 2]], error: '' }, wled: [{ ip: '192.168.1.40', name: 'Лента за столом', leds: 120 }], hue: ['192.168.1.30'] };
+          if (cmd === 'lights_status') return { ok: true, devices: [['Клавиатура', 104], ['Мышь', 2]], error: '' };
+          if (cmd === 'lights_hue') { if ((window.__press = (window.__press || 0) + 1) < 2) throw 'press'; return { ip: args.ip, key: 'k'.repeat(20), lights: [['1', 'Торшер'], ['2', 'Полка']] }; }
+          return null;
+        }
         if (cmd === 'catalog_fetch') throw new Error('нет сети');
         if (cmd === 'save_image') { window.__glowImage = args; return true; }
         if (cmd === 'set_global_hotkeys') { window.__glowHotkeys = args; return []; }

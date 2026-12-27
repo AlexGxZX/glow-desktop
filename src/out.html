@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>Glow</title>
+  <!-- Живые обои и заставка (2.4): отдельные окна, см. src-tauri/src/outside.rs. Что показывать — в адресе: #wall, #saver, #dark. -->
+  <link rel="stylesheet" href="out.css" />
+</head>
+<body>
+  <canvas id="pic" aria-hidden="true"></canvas>
+  <main id="play" hidden>
+    <div id="cover"><i></i><i></i></div>
+    <div id="words"><b id="title"></b><span id="artist"></span><div id="bar"><i></i></div></div>
+  </main>
+  <p id="line"></p>
+  <time id="clock" hidden><b></b><span></span></time>
+  <script type="module" src="js/outpage.js"></script>
+</body>
+</html>

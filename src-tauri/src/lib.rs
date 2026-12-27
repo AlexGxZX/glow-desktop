@@ -36,6 +36,7 @@ mod desktop;
 mod ear;
 mod game;
 mod genius;
+mod lights;
 mod lyrdb;
 mod memory;
 mod revive;
@@ -44,8 +45,11 @@ mod motion;
 mod mpv;
 mod mxm;
 mod net;
+mod obs;
+mod outside;
 mod pad;
 mod proxy;
+mod pulse;
 mod shelf;
 mod store;
 mod sync;
@@ -1661,10 +1665,17 @@ fn win_close(window: WebviewWindow) {
     } else {
         // 1.26.1: закрыть только окно мало — скрытое окно всплывашки (1.24) держало Glow
         // в трее. Окно уже всё сохранило — выходим целиком.
+        outside_close(window.app_handle());
         cast::shutdown();
         store_close(window.app_handle());
         window.app_handle().exit(0);
     }
+}
+
+/// Перед выходом (2.4): вернуть обычные обои и прежний свет ламп.
+pub(crate) fn outside_close(app: &tauri::AppHandle) {
+    outside::shutdown(app);
+    lights::shutdown();
 }
 
 /// Видео в маленьком окне поверх всех (1.27, «картинка в картинке»). Размер — 16:9 в углу.
@@ -1861,6 +1872,7 @@ pub fn run() {
                     let app = window.app_handle().clone();
                     std::thread::spawn(move || {
                         std::thread::sleep(std::time::Duration::from_millis(350));
+                        outside_close(&app);
                         cast::shutdown();
                         store_close(&app);
                         app.exit(0);
@@ -2098,6 +2110,21 @@ pub fn run() {
             net::catalog_fetch,
             weather::weather_city,
             weather::weather_now,
+            lights::lights_set,
+            lights::lights_status,
+            lights::lights_test,
+            lights::lights_find,
+            lights::lights_wled,
+            lights::lights_hue,
+            obs::obs_set,
+            outside::out_state,
+            outside::out_last,
+            outside::out_vis,
+            outside::out_asleep,
+            outside::outside_set,
+            outside::outside_error,
+            outside::saver_show,
+            outside::saver_hide,
             web::web_info,
             web::web_set,
             web::web_forget,

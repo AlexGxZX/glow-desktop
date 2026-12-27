@@ -159,6 +159,12 @@
 **Онлайн, по желанию**
 - Яндекс Музыка, скробблинг в Last.fm и ListenBrainz, статус в Discord, поиск обложек.
 
+**За пределами окна**
+
+- Подсветка в такт (OpenRGB, WLED, Philips Hue), живые обои, заставка и виджет для OBS.
+- Обмен стилями и сценами одним кодом: чужой вид можно примерить и вернуть как было.
+- Радио Glow: ведущий между песнями, без интернета. Text-to-speech powered by [TeraTTSv2 by TeraSpace](https://huggingface.co/TeraSpace/TeraTTSv2).
+
 Подробно обо всём — в [руководстве](docs/GUIDE.md), а в самом Glow — в разделе «Что умеет Glow».
 
 ## Установка
@@ -185,6 +191,7 @@ Glow — свободная программа под лицензией [GNU GP
 - **It understands music.** Glow analyses tracks in advance: the lights go down before a drop and burst on it.
 - **Karaoke from any song.** A neural network on your PC separates the vocals.
 - **Serious sound.** A Rust audio core, gapless playback, parametric EQ, AutoEQ profiles for 6000+ headphones, WASAPI exclusive mode.
+- **Beyond its window.** Lights in time with music (OpenRGB, WLED, Philips Hue), live wallpaper, a screensaver and an OBS widget. Styles are shared as a single code.
 - **Works offline.** Online features can be switched off with one toggle.
 
 It also has a vinyl mode, a time capsule for songs, synced full-screen lyrics, a video player, 8 mini-player skins, Chromecast and DLNA output, and Wi-Fi sync with [Glow for Android](https://github.com/AlexGxZX/GlowPlayer-android). The interface is available in English and Russian; the 3D home is in Russian for now.

@@ -56,6 +56,7 @@ export async function refreshTheme() {
   if (req !== themeReq) return;
   S.palette = pal;
   S.theme = applyTheme(settings, pal);
+  S.onPush && S.onPush();
   applyEra(settings.style);
   applyAlive();
   const own = (STYLES[settings.style] || {}).user ? nowLook(STYLES[settings.style].layers) : null;

@@ -56,6 +56,7 @@ import { endSplash, startSplash } from './splash.js';
 import { initRare } from './rare.js';
 import { initCapsules } from './capsule.js';
 import { initExtra } from './extra.js';
+import { initOutside } from './outside.js';
 import { initKnow } from './know.js';
 import { initWorld3d } from './world3d.js';
 import { glideTo, initGlide } from './glide.js';
@@ -273,6 +274,7 @@ export async function init() {
   initRare();
   initWorld3d();
   initExtra();
+  initOutside(); // обои, заставка, виджет OBS, подсветка (2.4)
   initCapsules();
   initKnow();
   initStart();

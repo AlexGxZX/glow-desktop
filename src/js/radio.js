@@ -5,11 +5,11 @@ import { EAR, earAt } from './ear.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { DUCK, duckCurve } from './pure.js';
-import { hostLine } from './radiotext.js';
+import { hostLine, stresses } from './radiotext.js';
 import { S, curTrack, engine, meta, saveSettings, settings } from './state.js';
 import { $, LANG, TAURI, clamp, invoke, toast } from './util.js';
 
-export const TTS = { ready: false, mb: 0, busy: false, done: 0, total: 0 };
+export const TTS = { ready: false, old: false, mb: 0, busy: false, done: 0, total: 0 };
 const R = { ctx: null, src: null, an: null, on: false, seq: 0, used: [], prev: null, n: 0, path: '', raf: 0, hi: false, utt: null, due: null };
 const subs = new Set();
 export const onTts = (f) => { subs.add(f); };
@@ -40,7 +40,7 @@ export const voiceKind = () => (TTS.ready ? 'glow' : winVoice() ? 'win' : '');
 
 /** Сказать фразу. Обещание — когда договорил (или не вышло). */
 export async function speak(line, { chime = false } = {}) {
-  const { text, say = text, pace = 1.05 } = typeof line === 'string' ? { text: line } : line;
+  const { text, say: as = text, pace = 1.05 } = typeof line === 'string' ? { text: line } : line, say = stresses(as, settings.radioSay);
   hush();
   const id = ++R.seq;
   if (settings.audioExclusive) return false; // устройство целиком отдано музыке
@@ -72,7 +72,7 @@ export async function speak(line, { chime = false } = {}) {
     await new Promise((r) => setTimeout(r, 500));
     if (id !== R.seq) return true;
     await new Promise((done) => {
-      const u = new SpeechSynthesisUtterance(say);
+      const u = new SpeechSynthesisUtterance(say.replace(/\+(?=\p{L})/gu, ''));
       u.voice = v; u.lang = v.lang; u.rate = pace; u.volume = settings.muted ? 0 : clamp(settings.volume * 1.3, 0.1, 1);
       u.onend = u.onerror = done; R.utt = u; speechSynthesis.speak(u);
     });
@@ -188,7 +188,7 @@ const freeVoice = () => { if (!settings.radio && !R.src && TTS.ready) invoke('tt
 
 export async function ttsStatus() {
   const s = TAURI ? await invoke('tts_status').catch(() => null) : null;
-  if (s && typeof s === 'object') { TTS.ready = !!s.ready; TTS.mb = s.mb || 0; }
+  if (s && typeof s === 'object') { TTS.ready = !!s.ready; TTS.old = !!s.old; TTS.mb = s.mb || 0; }
   tell();
 }
 export async function ttsLoad() {

@@ -5,7 +5,9 @@
   "windows": [
     "main",
     "overlay",
-    "world3d"
+    "world3d",
+    "wall*",
+    "saver*"
   ],
   "permissions": [
     "core:default",

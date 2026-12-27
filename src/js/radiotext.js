@@ -175,3 +175,13 @@ export function hostLine(kind, f, lang = 'ru') {
   const voice = { ...v, t: sayName(v.t, f.a), a: sayName(v.a, f.t), pt: sayName(v.pt, f.pa), pa: sayName(v.pa, f.pt) };
   return { line, text: fill(v), say: lang === 'en' ? fill(voice).replace(/\d+/g, enNumber) : sayRu(fill(voice)), pace: PACE[mode] || 1.05 };
 }
+
+/** Свои ударения: «Земф+ира, Агут+ин» — плюс перед ударной гласной. Слово в фразе заменяется целиком, регистр не важен. */
+export function stresses(say, list) {
+  for (const w of String(list || '').split(/[,;\n]+/)) {
+    const s = w.trim(), bare = s.replace(/\+/g, '');
+    if (bare.length < 2 || bare === s) continue;
+    say = say.replace(new RegExp(`(?<![\\p{L}+])${bare.replace(/[.*?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}+])`, 'giu'), () => s);
+  }
+  return say;
+}

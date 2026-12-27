@@ -754,6 +754,7 @@ export async function loadLyrics(force = false) {
   S.lyrics = parseLrc(text || '');
   if (S.lyrics && S.lyrics.synced) for (const l of S.lyrics.lines) l.ws = l.words ? wordEnds(l) : estimateWords(l);
   S.lyricsFor = t.path;
+  S.onPush && S.onPush();
   readWords();
   if (settings.lyrTranslate) translateLyrics();
   $('#b-lyrics').classList.toggle('on', !!S.lyrics);

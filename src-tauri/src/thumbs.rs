@@ -46,6 +46,16 @@ pub fn response(app: &AppHandle, req: &Request<Vec<u8>>) -> Option<Response<Vec<
         .ok()
 }
 
+/// Небольшая обложка для виджета OBS (2.4): миниатюра, а если файл и так мал — он сам.
+pub fn small(app: &AppHandle, path: &str, size: u32) -> Option<(Vec<u8>, &'static str)> {
+    let p = Path::new(path);
+    if let Some(x) = thumb(&super::cover_dir(app).join("thumbs"), p, size) {
+        return Some(x);
+    }
+    let mime = super::mime_for(&super::ext_of(p)?).filter(|m| m.starts_with("image/"))?;
+    fs::read(p).ok().map(|b| (b, mime))
+}
+
 fn mime(b: &[u8]) -> &'static str {
     if b.starts_with(&[0x89, b'P']) {
         "image/png"

@@ -27,7 +27,9 @@ As an additional permission under section 7 of the GNU GPL version 3, the copyri
 | [LAME](https://lame.sourceforge.io) через [mp3lame-encoder](https://github.com/DoumanAsh/mp3lame-encoder) | кодер MP3 для слепого теста | LGPL-2.0; исходный код в пакете mp3lame-sys |
 | [LAION CLAP](https://github.com/LAION-AI/CLAP) | «Слух»: настроение по звуку, скачивается по нажатию | код CC0 1.0, модель Apache-2.0 |
 | [rubert-tiny2](https://huggingface.co/Djacon/rubert-tiny2-russian-emotion-detection), Djacon | «Слух»: смысл слов, скачивается по нажатию | MIT |
-| [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), Supertone | голос Радио Glow, скачивается по нажатию | код MIT, модель [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) с ограничениями на применение: нельзя обманывать, выдавать себя за других людей, вредить |
+| [TeraTTSv2](https://huggingface.co/TeraSpace/TeraTTSv2), TeraSpace, на основе [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), Supertone | голос Радио Glow, скачивается по нажатию. Text-to-speech powered by TeraTTSv2 by TeraSpace | модель [OpenRAIL-M](https://huggingface.co/TeraSpace/TeraTTSv2) с ограничениями на применение: нельзя обманывать, выдавать себя за другого человека и вредить людям |
+| [RUAccent](https://github.com/Den4ikAI/ruaccent), Денис Петров | словарь ударений ведущего, скачивается вместе с голосом | MIT |
+| [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), Supertone | прежний голос Радио Glow (до 2.4), работает, пока не скачан новый | код MIT, модель [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) с ограничениями на применение: нельзя обманывать, выдавать себя за других людей, вредить |
 | [rusty-chromaprint](https://github.com/darksv/rusty-chromaprint), порт [Chromaprint](https://github.com/acoustid/chromaprint) на Rust | отпечаток звука | MIT |
 | [AcoustID](https://acoustid.org) | имя песни по отпечатку, только по нажатию | бесплатно для некоммерческих программ |
 | [three.js](https://github.com/mrdoob/three.js), с правками для Glow | 3D-дом | MIT |

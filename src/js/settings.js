@@ -33,6 +33,7 @@ import { renderSidebar } from './sidebar.js';
 import { ymAccountText, ymSignedIn } from './yandex.js';
 import { applyTips } from './tips.js';
 import { applyRemote } from './connect.js';
+import { shareWork } from './catalog.js';
 import { hearingGroup } from './hearing.js';
 import { BKQ, BK, bkPending, scheduleBk, setBkProgress, stopBk } from './bpmkey.js';
 import { translateLyrics } from './player.js';
@@ -40,6 +41,7 @@ import { styleMorph } from './morph.js';
 import { applyKaraoke, karaokeGroup } from './karaoke.js';
 import { capsulesText } from './capsule.js';
 import { extraGroups } from './extra.js';
+import { outSetting, outsideGroups } from './outside.js';
 import { pushFest, world3dGroup } from './world3d.js';
 import { outText } from './output.js';
 import { placeStage } from './stage.js';
@@ -476,6 +478,7 @@ export function renderSettings(c) {
     ${karaokeGroup()}
     ${world3dGroup()}
     ${extraGroups()}
+    ${outsideGroups()}
     ${hearingGroup()}
 
     <div class="set-group"><div class="heading">Обмен с Android</div><div class="set-card">
@@ -549,11 +552,13 @@ export function userStyleMenu(id, x, y) {
   showMenu(`<button class="mi" data-m="use">${I.check}Применить</button>
     <button class="mi" data-m="edit">${I.edit}Изменить</button>
     <button class="mi" data-m="dup">${I.plus}Создать копию</button>
+    <button class="mi" data-m="share">${I.up}Поделиться кодом…</button>
     <button class="mi" data-m="export">${I.folder}Экспорт .glowtheme</button>
     <div class="mi-sep"></div><button class="mi" data-m="del">${I.trash}Удалить</button>`, x, y, async (cmd) => {
     if (cmd === 'use') useStyle(id);
     else if (cmd === 'edit') editor.open({ targetId: id });
     else if (cmd === 'dup') { duplicateCustom(id); render($('#content').scrollTop); toast('Копия создана'); }
+    else if (cmd === 'share') shareWork(`style:${id}`);
     else if (cmd === 'export') {
       try {
         const ok = await invoke('save_theme', { name: `${c.name}.glowtheme`, content: exportData(c) });
@@ -649,6 +654,7 @@ function padGroup() {
 
 export function afterSetting(key, rerender = true) {
   saveSettings();
+  outSetting(key);
   // 1.36: стиль перетекает в стиль; если переход невозможен, меняем сразу, как раньше.
   if (key === 'style' && styleMorph(async () => { await refreshTheme(); if (rerender && S.view.name === 'settings') render($('#content').scrollTop); })) return;
   if (key === 'voice' || key === 'voiceWake') { voiceBtn(); wakeSync(); if (key === 'voice' && rerender && S.view.name === 'settings') render($('#content').scrollTop); }
