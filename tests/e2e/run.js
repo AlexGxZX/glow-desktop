@@ -1537,7 +1537,8 @@ await scenario('свет и краска не оставляют следов: �
     // 1.38: краска гаснет вместе с улетающим экраном, вода чистая сразу, как он закрылся.
     const n = document.querySelector('#now');
     await new Promise((done) => { const mo = new MutationObserver(() => { if (n.classList.contains('hidden')) { mo.disconnect(); done(); } }); mo.observe(n, { attributes: true }); });
-    return [was, sum()];
+    // Слабая видеокарта (сервер тестов): краска в окне выключена, холст снят, и следу взяться неоткуда.
+    return [was, I.cv.isConnected ? sum() : 0];
   });
   check(dye[0] > 100 && dye[1] < dye[0] * 0.2, `силуэт обложки остался в окне: ${dye}`);
 });
