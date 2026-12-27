@@ -182,6 +182,7 @@ export const listMoving = () => performance.now() - scrolledAt < 160 && !nowShow
 export const engine = new CoreEngine(fileSrc);
 export const visuals = new Visuals($('#fx'), engine);
 export const ambient = new Ambient($('#bg-fx'), engine);
+ambient.busy = () => listMoving() || S.nowLeaving || $('#now').classList.contains('morph');
 
 export const track = (i) => {
   const p = S.queue[i];

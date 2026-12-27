@@ -14,7 +14,7 @@ import { fetchOnlineLyrics, onlineSeeked, onlineStateChanged, onlineTrackChanged
 import { updateMediaSession } from './main.js';
 import { gameNotify, smtcSync } from './game.js';
 import { toastGo } from './setpages.js';
-import { LS, S, curTrack, engine, favs, isFav, meta, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
+import { LS, S, curTrack, engine, favs, isFav, meta, nowShown, saveMeta, saveSettings, settings, track, vis, visuals } from './state.js';
 import { qualTag, qualWord } from './quality.js';
 import { bookAt, isBook } from './books.js';
 import { placesActive } from './places.js';
@@ -471,17 +471,20 @@ export function renderWave(force = false) {
 export function updateProgress() {
   renderWave();
   const d = engine.duration, t = engine.time;
-  const p = d ? clamp(t / d, 0, 1) : 0;
-  for (const id of ['#progress', '#n-progress']) {
-    const el = $(id);
-    if (!el.classList.contains('drag')) el.style.setProperty('--p', p);
+  // Время приходит 25 раз в секунду, а сдвиг меньше половины точки не виден: пишем только то, что изменилось,
+  // и только на ту полосу, которую видно. Каждая лишняя запись — новая раскладка и перерисовка панели (2.3.4).
+  const p = d ? Math.round(clamp(t / d, 0, 1) * 4000) / 4000 : 0, cur = fmt(t), all = fmt(d);
+  const bar = $('#progress'), big = $('#n-progress'), held = bar.classList.contains('drag') || big.classList.contains('drag');
+  for (const [el, seen, a, b] of [[bar, !S.nowOpen, '#t-cur', '#t-dur'], [big, nowShown(), '#n-cur', '#n-dur']]) {
+    if (!seen) continue;
+    if (!el.classList.contains('drag') && el.style.getPropertyValue('--p') !== String(p)) el.style.setProperty('--p', p);
+    if (!held) setText($(a), cur);
+    setText($(b), all);
   }
-  if (!$('#progress').classList.contains('drag') && !$('#n-progress').classList.contains('drag')) {
-    $('#t-cur').textContent = $('#n-cur').textContent = fmt(t);
-  }
-  $('#t-dur').textContent = $('#n-dur').textContent = fmt(d);
-  $('#mini-bar').style.width = `${p * 100}%`;
+  const w = `${p * 100}%`, mini = $('#mini-bar');
+  if (mini._w !== w) { mini._w = w; mini.style.width = w; }
 }
+function setText(el, s) { if (el.textContent !== s) el.textContent = s; }
 
 export function makeSlider(el, { onInput, onCommit, vertical = false, wheel }) {
   let val = 0;
@@ -608,6 +611,7 @@ export function openNow(side) {
     placeWeather();
     visuals.start();
     placeStage();
+    updateProgress(); // пока экран был закрыт, его полоса стояла
   }
   renderNowRight();
   if (opened) growNow(); // 1.36: обложка вырастает из списка или нижней панели
@@ -626,6 +630,7 @@ export function closeNow() {
   if (!morph) n.classList.add('closing');
   // Интерфейс под экраном плеера возвращаем сразу, чтобы он проступал во время закрытия.
   document.body.classList.remove('now-open');
+  updateProgress(); // пока плеер был открыт, полоса нижней панели стояла
   placeScape(); // фон стиля провожает обложку до нижней панели
   clearTimeout(leaveTimer);
   leaveTimer = setTimeout(() => {
@@ -651,10 +656,12 @@ visuals.onPulse = (p, lv) => {
   if (vis().motion !== 'beat') return;
   const el = $('#now-cover');
   const fx = visuals.coverFx;
-  el.style.setProperty('--pulse', p.toFixed(3));
-  el.style.setProperty('--kick', fx.kick.toFixed(3));
-  el.style.setProperty('--jr', fx.jr.toFixed(2) + 'deg');
-  el.style.setProperty('--flash', fx.flash.toFixed(3));
+  const put = (k, v) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
+  put('--pulse', p < 0.002 ? '0' : p.toFixed(3));
+  put('--kick', fx.kick.toFixed(3));
+  put('--jr', fx.jr.toFixed(2) + 'deg');
+  // Обводка вспышки перерисовывает обложку вместе с её большой тенью: невидимый хвост не тянем.
+  put('--flash', fx.flash < 0.02 ? '0' : fx.flash.toFixed(2));
 };
 
 /** Раскладки «По центру» и «Сцена» (1.40): открыт текст — обложка отъезжает влево, а словам достаётся половина экрана. */

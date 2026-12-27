@@ -2629,6 +2629,44 @@ await scenario('мастерская: ползунок не пересчитыв
   check(await pg.$('.card-art.lt'), 'после ползунка свет на обложки не вернулся');
 });
 
+await scenario('плавность: свет не пересчитывает карточки на ходу, полосы времени сходятся (2.3.4)', async (pg) => {
+  await pg.setViewportSize({ width: 1100, height: 700 });
+  await pg.dblclick('.row[data-i="0"]');
+  await pg.evaluate(async () => (await import('./js/views.js')).go('albums'));
+  await pg.waitForSelector('.card-art.lt');
+  await sleep(1800);
+  // Прокрутка: у карточек, которые уже освещены, грань на ходу не меняется.
+  const n = await pg.evaluate(() => new Promise((done) => {
+    const c = document.querySelector('#content'), lit = [...document.querySelectorAll('.card-art.lt')];
+    let edits = 0, i = 0, gap = 0, was = performance.now();
+    const mo = new MutationObserver((l) => { edits += l.length; });
+    for (const el of lit) mo.observe(el, { attributes: true });
+    const id = setInterval(() => {
+      const now = performance.now(); gap = Math.max(gap, now - was); was = now;
+      c.scrollTop += 10;
+      if (++i === 40) { clearInterval(id); done({ edits, gap, lit: lit.length }); }
+    }, 25);
+  }));
+  check(n.lit > 3, `освещённых карточек: ${n.lit}`);
+  // На загруженной машине пауза между шагами законно включает пересчёт: тогда число не судим.
+  check(n.gap > 140 || n.edits === 0, `свет правил карточки на ходу ${n.edits} раз`);
+  await sleep(1200);
+  check(await pg.evaluate(() => { const h = innerHeight; return [...document.querySelectorAll('.card-art')].filter((e) => { const r = e.getBoundingClientRect(); return r.top < h && r.bottom > 0; }).every((e) => e.classList.contains('lt')); }), 'после прокрутки не все карточки освещены');
+  // На паузе плеер открывают и закрывают: на обеих полосах одно и то же место.
+  await pg.evaluate(async () => { const { engine } = await import('./js/state.js'); engine.pause(); });
+  await sleep(500);
+  const bars = () => pg.evaluate(() => ['#progress', '#n-progress'].map((q) => document.querySelector(q).style.getPropertyValue('--p')).concat(document.querySelector('#t-cur').textContent, document.querySelector('#n-cur').textContent));
+  await pg.click('#pb-cover'); await sleep(900);
+  let b = await bars();
+  const at = await pg.evaluate(async () => { const { engine } = await import('./js/state.js'); return engine.time / engine.duration; });
+  check(at > 0 && Math.abs(+b[1] - at) < 0.001, `плеер открыт, полоса: ${b[1]}, а песня на ${at}`);
+  await pg.evaluate(async () => { const { engine } = await import('./js/state.js'); engine.seek(7); });
+  await sleep(400);
+  await pg.keyboard.press('Escape'); await sleep(900);
+  b = await bars();
+  check(b[0] === b[1] && b[2] === '0:07', `плеер закрыт, полосы: ${b}`);
+});
+
 await scenario('мастерская: живые картины рисуются, свой плеер уходит в пресеты (2.3.2)', async (pg) => {
   await pg.evaluate(async () => { const { settings } = await import('./js/state.js'); settings.labPresets = []; settings.playerLook = (await import('./js/playerlook.js')).normalizePlayer({ name: 'Мой' }); });
   await openStudio(pg);

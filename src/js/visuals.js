@@ -118,12 +118,14 @@ export class Visuals {
     requestAnimationFrame(this._loop);
   }
 
-  stop() { this.running = false; }
+  stop() { this.running = false; this._at = null; }
 
   _loop(now) {
     if (!this.running) return;
     this.dt = this._lastNow == null ? 1 / 60 : Math.min(0.05, (now - this._lastNow) / 1000);
     this._lastNow = now;
+    // Место обложки спрашиваем раз за кадр и до того, как двинутся буквы и сама обложка: иначе страница раскладывалась дважды.
+    this._at = this.anchor();
     this.pdt = this.dt * (0.04 + 0.96 * this.calm);
     this._t += this.pdt;
     const lv = this.engine.levels();
@@ -151,7 +153,7 @@ export class Visuals {
     this._kick.v += 1.6 * p * this.coverStrength * 2;
     this._flash = 1;
     if (!this.particlesOn || !this.animations || !this.theme) return;
-    const a = this.anchor(), n = Math.round(170 * p * this.partMul * ((PRESET[this.preset] || {}).count || 1));
+    const a = this._at || this.anchor(), n = Math.round(170 * p * this.partMul * ((PRESET[this.preset] || {}).count || 1));
     for (let i = 0; i < n; i++) this._spawn(a, 260 + Math.random() * 760 * p, 1.1 + Math.random() * 1.1, 2 + Math.random() * 5.5);
     this._cap();
   }
@@ -173,7 +175,7 @@ export class Visuals {
       }
     }
     if (!this.particlesOn || !this.animations || !this.theme) return;
-    const a = this.anchor();
+    const a = this._at || this.anchor();
     const m = this.partMul * ((PRESET[this.preset] || {}).count || 1);
     // Удар по всему спектру — основной залп из-за обложки.
     if (s > 0) {
@@ -191,7 +193,7 @@ export class Visuals {
   /** Постоянный поток частиц, пока звучит музыка: плотность зависит от громкости. */
   _ambientSpawn(level, dt) {
     this._spawnAcc += (6 + level * 40) * this.partMul * ((PRESET[this.preset] || {}).count || 1) * dt;
-    const a = this.anchor();
+    const a = this._at || this.anchor();
     while (this._spawnAcc >= 1) {
       this._spawnAcc -= 1;
       this._spawn(a, 20 + Math.random() * 50, 1 + Math.random() * 1, 1.5 + Math.random() * 2);
@@ -258,7 +260,7 @@ export class Visuals {
     cx.clearRect(0, 0, w, h);
     const acc = th.accent, sec = th.second || acc;
     const glow = Math.max(0.15, th.glow || 0);
-    const a = this.anchor();
+    const a = this._at || this.anchor();
     const level = lv.level || 0;
 
     switch (this.mode) {

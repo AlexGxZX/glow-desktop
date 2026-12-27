@@ -81,7 +81,7 @@ body.editing #queue { display: none !important; }
 .st-t span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .st-t button { padding: 6px 2px 7px; display: grid; justify-items: center; align-content: start; gap: 4px; background: var(--st-2); color: var(--st-m); font-size: 12px; line-height: 1.2; }
 .st-ed .st-t svg { width: 100%; max-width: 74px; height: auto; stroke: none; }
-.st-t[style*="5"] button, .st-t[style*="6"] button { font-size: 11.500px; }
+.st-t.many button { font-size: 11.500px; }
 .st-t button:hover, .st-c button:hover, .st-m button:hover { background: var(--st-3); color: var(--st-t); }
 .st-t button[aria-checked="true"] { background: var(--st-3); color: var(--st-t); box-shadow: inset 0 0 0 2px var(--st-on); }
 .st-c { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }

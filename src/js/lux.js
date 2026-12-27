@@ -187,9 +187,12 @@ export function litScan() {
   const cover = $(S.nowOpen ? '#now-cover' : '#pb-cover');
   if (!cover || !cover.offsetWidth) return;
   const src = rect(cover), reach = S.nowOpen ? Math.max(700, innerWidth * 0.6) : Math.hypot(innerWidth, innerHeight) * 0.85;
+  // Список едет: свет получают только новые карточки, а уже освещённые пересчитаем, когда он встанет.
+  // Иначе грань каждой карточки перерисовывалась девять раз в секунду, и прокрутка теряла кадры (2.3.4).
+  const ride = listMoving();
   const els = [...root.querySelectorAll(LIT)], todo = [];
   for (const el of els) {
-    if (el === cover) continue;
+    if (el === cover || (ride && el._lit && el.classList.contains('lt'))) continue;
     const r = rect(el);
     if (!r.w || r.y > innerHeight || r.y + r.h < 0) continue;
     todo.push([el, lightOn(src, r, reach)]);
@@ -200,7 +203,7 @@ export function litScan() {
     const k = Math.min(1, l.k * pow * 1.15), [r, g, b] = lift(artAt(l.u, l.v), S.theme.light ? 150 : 225);
     const sig = `${l.x.toFixed(1)}${l.y.toFixed(1)}${k.toFixed(2)}${r >> 4}${g >> 4}${b >> 4}`;
     if (el._lit === sig && el.classList.contains('lt')) continue;
-    el.classList.toggle('lk', el.classList.contains('lt') && !!el._lit);
+    el.classList.toggle('lk', ride || (el.classList.contains('lt') && !!el._lit)); // на ходу — без разгорания: оно рисовало бы новый ряд полсекунды
     el._lit = sig;
     const st = el.style;
     st.setProperty('--lx', l.x.toFixed(2)); st.setProperty('--ly', l.y.toFixed(2)); st.setProperty('--li', k.toFixed(3));
@@ -209,6 +212,9 @@ export function litScan() {
     st.setProperty('--lb', el._lb);
     el.classList.add('lt');
   }
+  // Свои же правки классов новый пересчёт вызывать не должны.
+  if (mo) mo.takeRecords();
+  if (ride) litSoon(180);
 }
 export const litSoon = (ms = 90) => { if (!L.scanT) L.scanT = setTimeout(litScan, ms); };
 

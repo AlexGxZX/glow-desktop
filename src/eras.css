@@ -161,7 +161,7 @@ body.style-mag70 .nav.active { background: var(--s2); color: #fff6e0; box-shadow
 body.style-mag70 .nav.active svg { color: #fff6e0; }
 body.style-mag70 .row.playing { background: rgb(230 160 44 / .22); }
 body.style-mag70 .card { border: 0; background: var(--card, #f0c063); color: #3a2115; }
-body.style-mag70 .card:nth-child(4n+2) { --card: #e88a52; } body.style-mag70 .card:nth-child(4n+3) { --card: #8fbab0; } body.style-mag70 .card:nth-child(4n+4) { --card: #d9a986; }
+.card:is(body.style-mag70 *):nth-child(4n+2) { --card: #e88a52; } .card:is(body.style-mag70 *):nth-child(4n+3) { --card: #8fbab0; } .card:is(body.style-mag70 *):nth-child(4n+4) { --card: #d9a986; }
 body.style-mag70 .card .card-title { font-family: "Glow Playfair", Georgia, serif; font-weight: 800; }
 body.style-mag70 .card .card-sub { color: #5b3a25; }
 body.style-mag70 .playerbar { border-top: 0; background: linear-gradient(var(--s4) 0 3px, var(--s3) 3px 6px, var(--s2) 6px 9px, var(--bg) 9px); }

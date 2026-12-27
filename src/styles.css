@@ -204,6 +204,8 @@ body.glass .tl-head { background: transparent; backdrop-filter: blur(24px); }
 .eqbars.paused i { animation-play-state: paused; }
 /* Растяжением, а не высотой: высота заставляла раскладывать страницу заново на каждом кадре (2.2). */
 @keyframes eqb { 0%,100% { transform: scaleY(.29); } 50% { transform: none; } }
+/* Под открытым плеером списка не видно: его столбики и переливы стоят (2.3.4). */
+body.now-open #app :is(.eqbars i, .btn, .display, .brand-dot, .play-btn, .sl-fill) { animation-play-state: paused; }
 
 .ph { width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted);
   background: linear-gradient(135deg, rgb(var(--accent-rgb) / .35), var(--surface)); }
@@ -267,6 +269,8 @@ body.glass .queue { backdrop-filter: blur(30px) saturate(1.5); }
 .queue-list { flex: 1; overflow-y: auto; padding: 0 8px 16px; }
 .q-item { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 6px; border-radius: var(--row-radius); }
 .q-item:hover { background: var(--surface); }
+/* В очереди до 300 строк, на экране десяток: остальные браузер не считает (2.3.4). */
+.queue-list .q-item[data-qi]:not(.current, .q-drag) { content-visibility: auto; contain-intrinsic-size: auto 52px; }
 .q-item.current { background: rgb(var(--accent-rgb) / .14); }
 .q-item .grip { color: var(--muted); cursor: grab; opacity: .5; }
 .q-item .grip svg { width: 16px; height: 16px; }
@@ -354,6 +358,8 @@ body.light .now-blur { filter: blur(90px) saturate(1.3) brightness(1.15); }
 }
 .now-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .now-cover.motion-breathe { animation: breathe 7s ease-in-out infinite; }
+/* Свой слой: удар баса растягивает готовую картинку, а не рисует заново обложку с её большой тенью (2.3.4). */
+.now-cover.motion-beat { will-change: transform; }
 @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.035); } }
 .now-cover.motion-kenburns img { animation: kenburns 24s ease-in-out infinite alternate; }
 @keyframes kenburns { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.18) translate(-4%, 3%); } }
@@ -723,7 +729,6 @@ body.fx-ambient .tl-head { border-bottom-color: transparent; }
 body.fx-ambient .nav.active { background: rgb(var(--accent-rgb) / .12); }
 body.fx-ambient .btn { border-color: transparent; background: rgba(255,255,255,.06); }
 body.fx-ambient .btn.primary { background: var(--btn); }
-body.fx-ambient .brand-dot, body.fx-ambient .sl-fill, body.fx-ambient .play-btn, body.fx-ambient .now-cover, body.fx-ambient .pb-cover { transition: background 1.2s linear, box-shadow 1.2s linear; }
 
 /* Soft Dark — графит, тонкие границы вместо теней */
 body.borders .pb-cover, body.borders .vh-cover, body.borders .now-cover, body.borders .card-art, body.borders .play-btn, body.borders .sl-fill { box-shadow: none; }
@@ -1416,8 +1421,8 @@ body[data-cover="polaroid"] .vh-cover { width: 180px; transform: rotate(-2deg); 
 body[data-cover="polaroid"] :is(.now-cover, .vh-cover) img { border-radius: 1px; }
 body[data-cover="polaroid"] .card:not(.round) .card-art { aspect-ratio: .88; padding: 5% 5% 16%; background: #fffdf7; border-radius: 2px;
   box-shadow: 0 1px 2px rgba(58,46,36,.12), 0 10px 22px -14px rgba(58,46,36,.5); transform: rotate(-1.2deg); }
-body[data-cover="polaroid"] .card:nth-child(even):not(.round) .card-art { transform: rotate(1.1deg); }
-body[data-cover="polaroid"] .card:nth-child(3n):not(.round) .card-art { transform: rotate(-.4deg); }
+.card:is(body[data-cover="polaroid"] *):nth-child(even):not(.round) .card-art { transform: rotate(1.1deg); }
+.card:is(body[data-cover="polaroid"] *):nth-child(3n):not(.round) .card-art { transform: rotate(-.4deg); }
 body[data-cover="polaroid"] .card:not(.round):hover .card-art { transform: rotate(0) translateY(-3px); }
 body[data-cover="polaroid"] .card:not(.round) .card-art img { border-radius: 1px; }
 body[data-cover="polaroid"] .card-play { bottom: 20%; }

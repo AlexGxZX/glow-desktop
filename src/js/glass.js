@@ -94,9 +94,9 @@ export function glassScan() {
 function shine() {
   raf = 0;
   if (!document.body.classList.contains('rglass')) return;
-  for (const el of $$(PANELS)) {
-    if (!el.offsetWidth) continue;
-    const r = el.getBoundingClientRect(), x = pt.x - r.left, y = pt.y - r.top;
+  // Сначала все места, потом запись: иначе страница раскладывалась заново на каждой панели.
+  for (const [el, r] of [...$$(PANELS)].filter((p) => p.offsetWidth).map((p) => [p, p.getBoundingClientRect()])) {
+    const x = pt.x - r.left, y = pt.y - r.top;
     const far = Math.hypot(Math.max(0, -x, x - r.width), Math.max(0, -y, y - r.height));
     const k = Math.max(0, 1 - far / 420);
     if (!k && !el._k) continue;

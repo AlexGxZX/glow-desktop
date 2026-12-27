@@ -211,6 +211,21 @@ test('стили: нет :has() у body, html и #content — с ним прок
   }
 });
 
+test('стили: правила, из-за которых любая мелочь пересчитывает всё окно (2.3.4)', async () => {
+  const fs = await import('node:fs');
+  const dir = new URL('../../src/', import.meta.url);
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.css'))) {
+    const css = fs.readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // [style…] в селекторе: каждая правка style у любого элемента, хоть у <html>, перепроверяет всё внутри него.
+    const attr = /[^{};]*\[style[^\]]*\][^{};]*\{/.exec(css);
+    assert.equal(attr, null, `${f}: ${attr && attr[0].trim()}`);
+    // Порядковый номер карточки считается раньше, чем стиль окна: новый ряд сетки пересчитывал все карточки во всех стилях.
+    // Стиль окна пишем внутрь: .card:is(body.style-x *):nth-child(…).
+    const nth = /[^{},;]*\.(?:card|row|q-item)(?!:is\(body)[\w.-]*:nth-[^{},]*[{,]/.exec(css);
+    assert.equal(nth, null, `${f}: ${nth && nth[0].trim()}`);
+  }
+});
+
 test('музыка под ведущего: внизу к первому слову, приподнимается в паузе, в конце возвращается (2.2.2)', async () => {
   const { duckCurve, DUCK } = await import('../../src/js/pure.js');
   const say = (ms, v) => Array(ms / 20).fill(v);

@@ -1,6 +1,6 @@
 [package]
 name = "glow"
-version = "2.3.3"
+version = "2.3.4"
 description = "Glow — музыкальный плеер для ПК"
 edition = "2021"
 

@@ -300,7 +300,7 @@ export function createStudio(ctx) {
   };
   const tiles = (path, label = def(path)[2], n = 3, keys = null) => {
     const f = def(path), v = get(path), pic = PIC[path] || {};
-    return row(path, label, `<div class="st-t" style="--n: ${n}" role="radiogroup" aria-label="${label}">${(keys || Object.keys(f[3])).map((k) => `<button role="radio" aria-checked="${k === v}" data-t="${path}" data-v="${esc(k)}">${pic[k] ? svg(pic[k]) : ''}<span>${esc(f[3][k])}</span></button>`).join('')}</div>`);
+    return row(path, label, `<div class="st-t${/[56]/.test(n) ? ' many' : ''}" style="--n: ${n}" role="radiogroup" aria-label="${label}">${(keys || Object.keys(f[3])).map((k) => `<button role="radio" aria-checked="${k === v}" data-t="${path}" data-v="${esc(k)}">${pic[k] ? svg(pic[k]) : ''}<span>${esc(f[3][k])}</span></button>`).join('')}</div>`);
   };
   const chips = (path, label = def(path)[2], names = null) => {
     const f = def(path), v = get(path);

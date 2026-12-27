@@ -19,6 +19,7 @@ export class Ambient {
     this.stars = [];
     this.flash = 0;
     this._loop = this._loop.bind(this);
+    this.busy = () => false; // едет список или летит обложка: новый цвет подождёт
     window.addEventListener('resize', () => this._resize());
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.kind && this.anim) this._kick(); });
   }
@@ -69,7 +70,7 @@ export class Ambient {
       this.flash *= 0.9;
       const t = (now - this.t0) / 1000;
       this._draw(t, lv.level || 0);
-      if (this.kind === 'ambient' && now - (this.lastDrift || 0) > 500) { this.lastDrift = now; this._drift(t); }
+      if (this.kind === 'ambient' && now - (this.lastDrift || 0) > 500 && !this.busy()) { this.lastDrift = now; this._drift(t); }
     }
     requestAnimationFrame(this._loop);
   }
@@ -293,9 +294,13 @@ export class Ambient {
     cx.fillRect(0, 0, w, h);
   }
 
-  /** Ambient: акцент медленно плывёт по оттенку (±18°), полный цикл около двух минут. */
+  /** Ambient: акцент медленно плывёт по оттенку (±18°), полный цикл около двух минут. Новый цвет
+   *  пересчитывает всё окно, поэтому шаг — 2,5°: глазу он не виден, а окно не дёргается дважды в секунду (2.3.4). */
   _drift(t) {
-    const c = hueShift(this.theme.accent, Math.sin(t * 0.05) * 18);
+    const h = Math.sin(t * 0.05) * 18, was = this.drift;
+    if (was && was.a === this.theme.accent && Math.abs(h - was.h) < 2.5) return;
+    this.drift = { a: this.theme.accent, h };
+    const c = hueShift(this.theme.accent, h);
     const [r, g, b] = hexToRgb(c);
     const root = document.documentElement.style;
     root.setProperty('--accent', c);

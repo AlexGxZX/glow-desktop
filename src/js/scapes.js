@@ -134,7 +134,7 @@ function measure(open, dt) {
 function loop(now) {
   N.raf = 0;
   if (!N.cv || !N.cv.isConnected || !N.id || document.hidden) return;
-  const open = S.nowOpen, gap = open || N.go || N.was !== open ? 15 : 30;
+  const open = S.nowOpen, gap = open || N.go || N.was !== open ? 12 : 30; // 12, а не 15: на экране 75 Гц фон шёл через кадр, 37 в секунду
   N.raf = requestAnimationFrame(loop);
   const ride = listMoving();
   if (ride && settings.quality === 'low') { N.last = 0; return; } // на остальных фон идёт, как шёл: замедление видно глазом
@@ -143,7 +143,7 @@ function loop(now) {
   N.last = now;
   scapeFrame(Math.min(0.05, raw / 1000), open);
   // Слабая видеокарта: слой рисуется мельче, а не дёргается.
-  if (engine.playing && !ride) { N.slow = N.slow * 0.96 + (raw > gap + 17 ? 0.04 : 0); if (N.slow > 0.45 && N.q > 0.4) { N.q *= 0.78; N.slow = 0; } }
+  if (engine.playing && !ride) { N.slow = N.slow * 0.96 + (raw > (gap < 30 ? 32 : 47) ? 0.04 : 0); if (N.slow > 0.45 && N.q > 0.4) { N.q *= 0.78; N.slow = 0; } }
   if (N.play < 0.004 && now > N.wake && !N.trailOn) { cancelAnimationFrame(N.raf); N.raf = 0; }
 }
 
