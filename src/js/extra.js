@@ -2,7 +2,7 @@
 // Караоке качает свою модель само (karaoke.js), здесь только строка; модели автосубтитров — отсюда целиком.
 
 import { EAR, earDrop, earLoad, earStatus, earText, onEar } from './ear.js';
-import { row, sel, tog } from './settings.js';
+import { range, row, sel, tog } from './settings.js';
 import { partsExtra } from './places.js';
 import { I } from './icons.js';
 import { TTS, onTts, radioTest, ttsDrop, ttsLoad, voiceKind } from './radio.js';
@@ -32,7 +32,9 @@ export function extraGroups() {
     <div class="set-group"><div class="heading">Радио Glow</div><div class="set-card">
       ${row('Ведущий между песнями', 'Объявляет песни поверх вступления, вспоминает, когда ты их слушал, и шутит. Музыка в это время тише', tog('radio', settings.radio))}
       ${row('Голос ведущего', '<span id="tts-m"></span>', '<button class="btn" data-ttsb id="tts-b" style="display:none"></button>')}
-      ${row('Кто говорит', '', `${sel('radioVoice', { M1: 'Он', F1: 'Она' })}<button class="btn" data-ttst>${I.play}Послушать</button>`)}
+      ${row('Кто говорит', '', `${sel('radioVoice', { M1: 'Он', F1: 'Она', F2: 'Она, спокойная' })}<button class="btn" data-ttst>${I.play}Послушать</button>`)}
+      ${row('Манера', 'Спокойно — ровнее, без восклицаний и шуток', sel('radioMood', { live: 'Живо, с шутками', calm: 'Спокойно, без шуток' }))}
+      ${row('Громкость ведущего', 'Относительно музыки', range('radioVol', 0.3, 1.5, 0.05, settings.radioVol, Math.round(settings.radioVol * 100) + '%'))}
       ${row('Как часто', '', sel('radioEvery', { 1: 'Перед каждой песней', 2: 'Через одну', 3: 'Раз в три песни', 5: 'Раз в пять песен' }))}
       ${row('Свои ударения', 'Если ведущий ошибся в имени, поставь плюс перед ударной гласной. Слова через запятую', `<input class="field radio-say" data-set="radioSay" value="${esc(settings.radioSay)}" placeholder="Земф+ира, Агут+ин" maxlength="2000" spellcheck="false">`)}
       <div class="folder-row muted caption">Голос искусственный: TeraTTSv2, модель TeraSpace на основе Supertonic 3, лицензия OpenRAIL-M. Словарь ударений — RUAccent, лицензия MIT. Говорит через обычное устройство Windows</div>

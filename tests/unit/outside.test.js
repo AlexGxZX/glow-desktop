@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PICS, drift, lineAt, mmss, picOf, placeNow } from '../../src/js/outkit.js';
 import { packCode, readCode } from '../../src/js/share.js';
-import { stresses } from '../../src/js/radiotext.js';
+import { LINES, hostLine, soften, stresses } from '../../src/js/radiotext.js';
 
 test('картина: своя сцена стиля или цвета обложки', () => {
   assert.equal(picOf('auto', 'tide'), 'tide');
@@ -57,4 +57,12 @@ test('свои ударения ведущего', () => {
   assert.equal(stresses('замок, ЗАМОК', 'зам+ок; $&+а'), 'зам+ок, зам+ок');
   assert.equal(stresses('C++ (live)', 'C++, +'), 'C++ (live)');
   assert.equal(stresses('ничего', ''), 'ничего');
+});
+
+test('спокойная манера: без шуток, восклицаний и спешки', () => {
+  const r = soften({ text: 'Мы — нет! Ура…', say: 'Спят… Мы, нет! Файл пылится… обижается. Ура…', pace: 1.12, line: 'x' });
+  assert.equal(r.say, 'Спят. Мы, нет. Файл пылится, обижается. Ура.');
+  assert.equal(r.text, 'Мы — нет! Ура…');
+  assert.ok(r.pace <= 1);
+  for (let i = 0; i < 400; i++) assert.ok(!LINES.ru.joke.includes(hostLine('now', { t: 'А', a: 'Б', hour: 14, calm: true, rnd: () => (i + 0.5) / 400 }).line));
 });

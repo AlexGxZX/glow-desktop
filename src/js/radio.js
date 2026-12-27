@@ -5,7 +5,7 @@ import { EAR, earAt } from './ear.js';
 import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { DUCK, duckCurve } from './pure.js';
-import { hostLine, stresses } from './radiotext.js';
+import { hostLine, soften, stresses } from './radiotext.js';
 import { S, curTrack, engine, meta, saveSettings, settings } from './state.js';
 import { $, LANG, TAURI, clamp, invoke, toast } from './util.js';
 
@@ -73,7 +73,7 @@ export async function speak(line, { chime = false } = {}) {
     if (id !== R.seq) return true;
     await new Promise((done) => {
       const u = new SpeechSynthesisUtterance(say.replace(/\+(?=\p{L})/gu, ''));
-      u.voice = v; u.lang = v.lang; u.rate = pace; u.volume = settings.muted ? 0 : clamp(settings.volume * 1.3, 0.1, 1);
+      u.voice = v; u.lang = v.lang; u.rate = pace; u.volume = settings.muted ? 0 : clamp(clamp(settings.volume * 1.3, 0.1, 1) * (settings.radioVol || 1), 0, 1);
       u.onend = u.onerror = done; R.utt = u; speechSynthesis.speak(u);
     });
   }
@@ -135,9 +135,9 @@ const facts = (t) => {
     year: parseInt(t.year, 10) || 0, now: now.getFullYear(), secs: t.duration || 0, hour: now.getHours(), wday: now.getDay(), mood: mood[1] > 0 ? mood[0] : '', used: R.used };
 };
 function compose(kind, t) {
-  const r = hostLine(kind, t ? facts(t) : { used: R.used }, LANG === 'en' ? 'en' : 'ru');
+  const calm = settings.radioMood === 'calm', r = hostLine(kind, { ...(t ? facts(t) : { used: R.used }), calm }, LANG === 'en' ? 'en' : 'ru');
   R.used = [...R.used, r.line].slice(-14);
-  return r;
+  return calm ? soften(r) : r;
 }
 
 /** Объявить песню, как только она заиграет. На паузе объявление ждёт: после запуска Glow песня стоит, пока её не включат. */

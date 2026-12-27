@@ -154,7 +154,7 @@ export function hostLine(kind, f, lang = 'ru') {
   const add = (k, w) => { for (const s of L[k] || []) if (!used.includes(s)) ways.push([s, w / L[k].length, k]); };
   if (kind !== 'now') add(kind, 1);
   else {
-    add('now', 3); add('joke', 1.6);
+    add('now', 3); if (!f.calm) add('joke', 1.6);
     if (f.pt && f.pa !== f.a) add('back', 2.4);
     if (f.pa && f.pa === f.a) add('same', 4);
     if (!f.plays) add('never', 2.5); else if (f.plays >= 15) add('many', 2);
@@ -175,6 +175,9 @@ export function hostLine(kind, f, lang = 'ru') {
   const voice = { ...v, t: sayName(v.t, f.a), a: sayName(v.a, f.t), pt: sayName(v.pt, f.pa), pa: sayName(v.pa, f.pt) };
   return { line, text: fill(v), say: lang === 'en' ? fill(voice).replace(/\d+/g, enNumber) : sayRu(fill(voice)), pace: PACE[mode] || 1.05 };
 }
+
+/** Спокойная манера: без восклицаний и театральных пауз, темп не быстрее обычного. На экране реплика та же. */
+export const soften = (r) => ({ ...r, say: r.say.replace(/\s*…\s*(?=\p{Lu})/gu, '. ').replace(/\s*…\s*(?=\S)/g, ', ').replace(/…/g, '.').replace(/!/g, '.'), pace: Math.min(1, r.pace * 0.95) });
 
 /** Свои ударения: «Земф+ира, Агут+ин» — плюс перед ударной гласной. Слово в фразе заменяется целиком, регистр не важен. */
 export function stresses(say, list) {

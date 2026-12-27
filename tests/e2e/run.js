@@ -3732,6 +3732,24 @@ await scenario('дутый битрейт: «Найти лучше» тольк�
   await pg.screenshot({ path: path.join(shots, 'find-better.png') });
 }, { init: "sessionStorage.setItem('core', '1');" });
 
+await scenario('Радио Glow: спокойная ведущая, манера и громкость (2.4.1)', async (pg) => {
+  await pg.click('.row[data-i="1"]', { clickCount: 2 });
+  await pg.click('#sidebar [data-view="settings"]');
+  await pg.click('[data-settab="extra"]');
+  await pg.click('[data-setpage="radio"]');
+  await sleep(500);
+  await pg.selectOption('[data-set="radioVoice"]', 'F2');
+  await pg.selectOption('[data-set="radioMood"]', 'calm');
+  await pg.fill('[data-range="radioVol"]', '0.5');
+  await sleep(200);
+  check(/50%/.test(await pg.textContent('[data-range-v="radioVol"]')), 'подпись громкости не поменялась');
+  await pg.screenshot({ path: path.join(shots, 'radio-calm.png') });
+  await pg.click('[data-ttst]');
+  await pg.waitForFunction(() => (window.__said || []).length > 0, null, { timeout: 8000 });
+  const x = await pg.evaluate(() => window.__sayArgs);
+  check(x.voice === 'F2' && x.pace <= 1 && !/[!…]/.test(x.text), `ведущей ушло: ${JSON.stringify(x)}`);
+}, { init: "sessionStorage.setItem('tts', '1');" });
+
 await scenario('обмен кодом: примерить, вернуть, оставить (2.4)', async (pg) => {
   await pg.evaluate(() => { window.__clip = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__clip = t; } } }); });
   await pg.click('#sidebar [data-view="catalog"]');

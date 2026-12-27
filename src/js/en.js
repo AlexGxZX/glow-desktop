@@ -3704,4 +3704,12 @@ export const EN = {
  "Windows не пустила обои за значки: {0}": "Windows did not let the wallpaper behind the icons: {0}",
  "OpenRGB не отвечает: открой программу и нажми «Start Server» на вкладке SDK Server": "OpenRGB does not respond: open it and press “Start Server” on the SDK Server tab",
  "файл голоса испорчен — удали голос и скачай ещё раз": "the voice file is damaged: delete the voice and download it again",
+ // 2.4.1
+ "Она, спокойная": "She, calm",
+ "Манера": "Manner",
+ "Спокойно — ровнее, без восклицаний и шуток": "Calm is steadier, with no exclamations or jokes",
+ "Живо, с шутками": "Lively, with jokes",
+ "Спокойно, без шуток": "Calm, no jokes",
+ "Громкость ведущего": "Host volume",
+ "Относительно музыки": "Relative to the music",
 };

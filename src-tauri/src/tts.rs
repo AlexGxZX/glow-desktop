@@ -139,6 +139,13 @@ const OLD: [(&str, u64); 7] = [
     ("F1.json", 292_046),
 ];
 
+/// Спокойная ведущая (2.4.1): ниже и без придыхания. Смесь поровну голосов ru_f2 и eng_f3 из TeraTTSv2. Весит 50 КБ
+/// и едет вместе с Glow, поэтому скачивать голос заново не нужно.
+const CALM: (&[u8], &[u8]) = (
+    include_bytes!("../voice/calm_f.ttl.npy"),
+    include_bytes!("../voice/calm_f.dp.npy"),
+);
+
 type Part = (Vec<usize>, Vec<f32>);
 struct Voice {
     /// TeraTTSv2 (иначе Supertonic 3 из 2.2).
@@ -172,8 +179,7 @@ fn old_ready(d: &Path) -> bool {
 }
 
 /// Массив numpy: float32 подряд после заголовка.
-fn npy(file: &Path, dims: &[usize]) -> Result<Part, String> {
-    let b = fs::read(file).map_err(|e| e.to_string())?;
+fn npy(b: &[u8], dims: &[usize]) -> Result<Part, String> {
     let n: usize = dims.iter().product();
     let bad = || "файл голоса испорчен — удали голос и скачай ещё раз".to_string();
     let head = 10 + u16::from_le_bytes([*b.get(8).ok_or_else(bad)?, *b.get(9).ok_or_else(bad)?]) as usize;
@@ -188,11 +194,12 @@ fn npy(file: &Path, dims: &[usize]) -> Result<Part, String> {
 fn who_is(voice: &str, lang: &str, new: bool) -> Option<&'static str> {
     Some(match (new, lang, voice) {
         (false, _, "M1") => "M1",
-        (false, _, "F1") => "F1",
+        (false, _, "F1" | "F2") => "F1",
         (true, "en", "M1") => "eng_m3",
-        (true, "en", "F1") => "eng_f3",
+        (true, "en", "F1" | "F2") => "eng_f3",
         (true, _, "M1") => "ru_m5",
         (true, _, "F1") => "ru_f1",
+        (true, _, "F2") => "calm_f",
         _ => return None,
     })
 }
@@ -443,10 +450,12 @@ impl Voice {
         let bad = |e: ort::Error| e.to_string();
         if !self.styles.contains_key(who) {
             let s = if self.new {
-                (
-                    npy(&d.join(format!("{who}.ttl.npy")), &[1, 50, 256])?,
-                    npy(&d.join(format!("{who}.dp.npy")), &[1, 8, 16])?,
-                )
+                let part = |f: &str| fs::read(d.join(format!("{who}.{f}.npy"))).map_err(|e| e.to_string());
+                let (ttl, dp) = match who {
+                    "calm_f" => (CALM.0.to_vec(), CALM.1.to_vec()),
+                    _ => (part("ttl")?, part("dp")?),
+                };
+                (npy(&ttl, &[1, 50, 256])?, npy(&dp, &[1, 8, 16])?)
             } else {
                 style(&d.join(format!("{who}.json")))?
             };
@@ -539,7 +548,7 @@ impl Voice {
         if !peak.is_finite() || peak < 1e-4 {
             return Err("голос промолчал".into());
         }
-        let g = 0.89 / peak;
+        let g = level(&w, peak);
         // Края сводим к нулю, чтобы не щёлкало.
         let (n, edge) = (w.len(), 400.min(w.len() / 2));
         for (i, x) in w.iter_mut().enumerate() {
@@ -548,6 +557,20 @@ impl Voice {
         }
         Ok(w)
     }
+}
+
+/// Во сколько раз усилить фразу. Раньше голоса ровняли по пику, и высокий звучал на 4 дБ громче остальных;
+/// теперь — по громкости для слуха, −19 LUFS. Совсем короткую фразу измерить нельзя: её ставим по пику потише.
+fn level(w: &[f32], peak: f32) -> f32 {
+    let loud = ebur128::EbuR128::new(1, SR, ebur128::Mode::I)
+        .and_then(|mut m| {
+            m.add_frames_f32(w)?;
+            m.loudness_global()
+        })
+        .ok()
+        .filter(|l| l.is_finite());
+    let g = loud.map_or(0.6 / peak, |l| 10f64.powf((-19.0 - l) / 20.0) as f32);
+    g.min(0.89 / peak)
 }
 
 /// Нормальный шум: каждый раз новый, поэтому одна фраза звучит чуть по-разному.
@@ -684,6 +707,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn same_loudness() {
+        // Тихий ровный и громкий с одиноким пиком: после выравнивания громкость одна, пик не выше 0,89.
+        let tone = |a: f32, spike: f32| {
+            let mut w: Vec<f32> = (0..SR * 3).map(|i| a * (i as f32 * 0.03).sin()).collect();
+            w[SR as usize] = spike;
+            w
+        };
+        let loud = |w: &[f32]| {
+            let peak = w.iter().fold(0f32, |a, x| a.max(x.abs()));
+            let g = level(w, peak);
+            assert!(g * peak < 0.891);
+            let w: Vec<f32> = w.iter().map(|x| x * g).collect();
+            let mut m = ebur128::EbuR128::new(1, SR, ebur128::Mode::I).unwrap();
+            m.add_frames_f32(&w).unwrap();
+            m.loudness_global().unwrap()
+        };
+        assert!((loud(&tone(0.05, 0.05)) + 19.0).abs() < 0.2);
+        assert!((loud(&tone(0.4, 0.95)) + 19.0).abs() < 0.2);
+        assert!((level(&[0.5; 400], 0.5) - 1.2).abs() < 1e-3);
+    }
+
+    #[test]
     fn text_for_voice() {
         assert_eq!(
             prepare("«Ночь»  — моя 🎵 , да", "ru"),
@@ -697,6 +742,11 @@ mod tests {
     #[test]
     fn voices_and_plus() {
         assert_eq!(who_is("M1", "ru", true), Some("ru_m5"));
+        assert_eq!(who_is("F1", "ru", true), Some("ru_f1"));
+        assert_eq!(who_is("F2", "ru", true), Some("calm_f"));
+        assert_eq!(who_is("F2", "ru", false), Some("F1"));
+        assert!(npy(CALM.0, &[1, 50, 256]).unwrap().1.iter().all(|x| x.is_finite()));
+        assert!(npy(CALM.1, &[1, 8, 16]).unwrap().1.iter().all(|x| x.is_finite()));
         assert_eq!(who_is("F1", "en", true), Some("eng_f3"));
         assert_eq!(who_is("F1", "ru", false), Some("F1"));
         assert_eq!(who_is("../x", "ru", true), None);
@@ -745,6 +795,7 @@ mod tests {
         for (i, (who, lang, text)) in [
             ("ru_m5", "ru", "Ты на волне Радио Glow. Это была «Последний трамвай», а сейчас — Night Drive."),
             ("ru_f1", "ru", "Йод, ёлка и ещё немного музыки. Поехали!"),
+            ("calm_f", "ru", "Радио Glow снова в эфире. Первой идёт «Последний трамвай», исполняет Земфира."),
             ("eng_f3", "en", "You are listening to Glow Radio. Next up: Neon Coast."),
         ]
         .into_iter()
