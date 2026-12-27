@@ -47,7 +47,7 @@ export const SET_TABS = [
     { id: 'trans', name: 'Переходы между треками', icon: 'shuffle', text: 'Без пауз, кроссфейд, диджей', groups: ['Переходы между треками'] },
     { id: 'queue', name: 'Что играет дальше', icon: 'queue', text: 'Умный микс, похожие, продолжение', groups: ['Что играет дальше'] },
     { id: 'scan', name: 'Анализ музыки', icon: 'stats', text: 'Разбор медиатеки в фоне, темп и тональность', groups: ['Анализ музыки'] },
-    { id: 'karaoke', name: 'Караоке', icon: 'mic', text: 'Чем считать, готовые голоса', groups: ['Караоке'] },
+    { id: 'karaoke', name: 'Караоке', icon: 'mic', text: 'Модель, чем считать, готовые голоса', groups: ['Караоке'] },
     { id: 'ears', name: 'Защита слуха', icon: 'headphones', text: 'Недельная доза громкости', groups: ['Защита слуха'] },
   ] },
   { id: 'library', name: 'Медиатека', icon: 'folder', pages: [

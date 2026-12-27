@@ -505,7 +505,7 @@ export async function onContentClick(e) {
       case 'blind-test': openBlind(); break;
       case 'noise': flipNoise(); break;
       case 'short-nav': toggleShortNav(); render($('#content').scrollTop); break;
-      case 'kar-model': case 'kar-clear': case 'kar-gpu': karaokeCmd(cmd); break;
+      case 'kar-kim': case 'kar-fast': case 'kar-clear': case 'kar-gpu': karaokeCmd(cmd); break;
       case 'backup-save':
         flushNow();
         try { await (window.__glowFlush && window.__glowFlush()); if (await invoke('backup_save')) toast('Резервная копия сохранена'); } catch (e2) { toast(`Не удалось сохранить: ${e2}`); }

@@ -35,6 +35,7 @@ pub mod lab;
 mod restore;
 pub mod second;
 mod sinc;
+mod fast;
 pub mod stems;
 pub mod structure;
 pub mod quality;

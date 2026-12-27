@@ -41,8 +41,9 @@ export function extraGroups() {
       <div class="folder-row muted caption">Голос искусственный: TeraTTSv2, модель TeraSpace на основе Supertonic 3, лицензия OpenRAIL-M. Словарь ударений — RUAccent, лицензия MIT. Говорит через обычное устройство Windows</div>
     </div></div>
     <div class="set-group"><div class="heading">Модель караоке</div><div class="set-card">
-      ${row('Модель для отделения голоса', '<span id="kar-model">Kim Mel-Band RoFormer</span>', '<button class="btn" data-cmd="kar-model" id="kar-model-b" style="display:none"></button>')}
-      <div class="folder-row muted caption">С ней караоке убирает голос из любой песни или оставляет только его. Kim Mel-Band RoFormer — модель Kimberley Jensen, лицензия MIT. Считает ONNX Runtime от Microsoft</div>
+      ${row('Чище: Kim Mel-Band RoFormer', '<span id="kar-m-kim"></span>', '<button class="btn" data-cmd="kar-kim" id="kar-b-kim" style="display:none"></button>')}
+      ${row('Быстрее: UVR-MDX-Net Inst HQ 5', '<span id="kar-m-fast"></span>', '<button class="btn" data-cmd="kar-fast" id="kar-b-fast" style="display:none"></button>')}
+      <div class="folder-row muted caption">С моделью караоке убирает голос из любой песни или оставляет только его. Какой считать, выбирается в самом караоке. Kim Mel-Band RoFormer — модель Kimberley Jensen, лицензия MIT. Inst HQ 5 — модель авторов Ultimate Vocal Remover (Anjok07 и aufr33). Считает ONNX Runtime от Microsoft</div>
     </div></div>
     <div class="set-group"><div class="heading">Пульт по инструментам</div><div class="set-card">
       ${partsExtra(row)}

@@ -9,6 +9,8 @@
 //! потоку декодера (`Stem::read`), поэтому слушать можно, не дожидаясь всего трека: считаем
 //! с места воспроизведения. Готовый голос хранится в кэше (FLAC 24 бита).
 //! Музыка = трек − голос, поэтому при голосе 100 % звучит ровно исходный трек.
+//!
+//! Вторая модель, быстрая (2.5.1), — в fast.rs; очередь, участки и кэш у них общие.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -24,12 +26,12 @@ use serde_json::json;
 use tauri::AppHandle;
 
 use super::sinc::Sinc;
-use super::{decode, emit};
+use super::{decode, emit, fast};
 
 /// Частота модели.
 pub const RATE: u32 = 44_100;
 /// Кусок модели — 8 с, шаг — половина (как у автора: каждый сэмпл считается дважды).
-const CHUNK: usize = 352_800;
+pub(super) const CHUNK: usize = 352_800;
 const STEP: usize = CHUNK / 2;
 const NFFT: usize = 2048;
 const HOP: usize = 441;
@@ -211,6 +213,11 @@ impl Stem {
     }
 }
 
+/// Быстрая модель вместо точной (2.5.1).
+static FAST: AtomicBool = AtomicBool::new(false);
+/// Номер выбора модели: сменился — голоса в памяти уже не те.
+static PICK: AtomicU32 = AtomicU32::new(0);
+
 /// Готовые и считающиеся сейчас голоса: (путь, голос), свежие в конце.
 static STEMS: Mutex<Vec<(String, Arc<Stem>)>> = Mutex::new(Vec::new());
 
@@ -241,6 +248,7 @@ fn put_stem(path: &str, s: Arc<Stem>) {
 pub struct Reader {
     path: String,
     rate: u32,
+    pick: u32,
     stem: Option<Arc<Stem>>,
     sinc: Option<Sinc>,
     tmp: Vec<f32>,
@@ -251,6 +259,7 @@ impl Reader {
         Reader {
             path: path.to_string(),
             rate,
+            pick: 0,
             stem: None,
             sinc: None,
             tmp: Vec::new(),
@@ -263,7 +272,9 @@ impl Reader {
             self.stem = None;
             return None;
         }
-        if self.stem.is_none() {
+        let pick = PICK.load(Ordering::Relaxed);
+        if self.stem.is_none() || self.pick != pick {
+            self.pick = pick;
             self.stem = stem_of(&self.path);
         }
         let stem = self.stem.as_ref()?;
@@ -427,7 +438,7 @@ fn weight(i: usize) -> f32 {
 }
 
 /// Участок `r` из двух соседних кусков: вторая половина куска r и первая — куска r + 1.
-fn join(a: &[f32], b: &[f32], frames: usize) -> Vec<f32> {
+fn join(a: &[f32], b: &[f32], frames: usize, weight: fn(usize) -> f32) -> Vec<f32> {
     let mut v = Vec::with_capacity(frames * 2);
     for i in 0..frames {
         let (wa, wb) = (weight(STEP + i), weight(i));
@@ -440,9 +451,22 @@ fn join(a: &[f32], b: &[f32], frames: usize) -> Vec<f32> {
 
 // ---------------- Модель ----------------
 
+/// Преобразования обеих моделей: таблицы лёгкие, строим сразу.
+struct Ffts {
+    kim: Stft,
+    fast: fast::Stft,
+}
+
+impl Ffts {
+    fn new() -> Ffts {
+        Ffts { kim: Stft::new(), fast: fast::Stft::new() }
+    }
+}
+
 struct Model {
     session: ort::session::Session,
     gpu: bool,
+    fast: bool,
 }
 
 /// Библиотека ONNX Runtime лежит рядом с Glow (папка `onnx`); `GLOW_ONNX` — свой путь.
@@ -578,7 +602,11 @@ fn gpu_reason(e: &str) -> String {
 /// `gpu`: Some(true) — самая быстрая видеокарта, Some(false) — основная, None — процессор.
 pub(super) fn build(graph: &Path, gpu: Option<bool>) -> Result<ort::session::Session, String> {
     let e = |e: ort::Error<ort::session::builder::SessionBuilder>| e.to_string();
-    let mut b = ort::session::Session::builder(env()?).map_err(|e| e.to_string())?;
+    // У быстрой модели караоке размер пачки свободный: с точными размерами DirectML готовит всё заранее.
+    let mut b = ort::session::Session::builder(env()?)
+        .map_err(|e| e.to_string())?
+        .with_dimension_override("batch_size", 1)
+        .map_err(e)?;
     if let Some(best) = gpu {
         use ort::ep::directml::{DirectML, PerformancePreference};
         let dml = DirectML::default();
@@ -625,9 +653,9 @@ pub(super) fn build(graph: &Path, gpu: Option<bool>) -> Result<ort::session::Ses
 }
 
 impl Model {
-    fn load(dir: &Path, want_gpu: bool) -> Result<Model, String> {
-        let graph = dir.join(GRAPH_FILE);
-        if fs::metadata(&graph).map_or(true, |m| m.len() != GRAPH.len() as u64) {
+    fn load(dir: &Path, want_gpu: bool, fast: bool) -> Result<Model, String> {
+        let graph = dir.join(if fast { fast::PACK.file } else { GRAPH_FILE });
+        if !fast && fs::metadata(&graph).map_or(true, |m| m.len() != GRAPH.len() as u64) {
             fs::write(&graph, GRAPH).map_err(|e| e.to_string())?;
             for old in ["kim-melband-1.onnx", "kim-melband-2.onnx"] {
                 let _ = fs::remove_file(dir.join(old));
@@ -638,14 +666,38 @@ impl Model {
             let r = build(&graph, Some(true))
                 .or_else(|a| build(&graph, Some(false)).map_err(|b| format!("{a}; {b}")));
             match r {
-                Ok(session) => return Ok(Model { session, gpu: true }),
+                Ok(session) => return Ok(Model { session, gpu: true, fast }),
                 Err(e) => lock(&GPU).failed(&e),
             }
         }
         build(&graph, None).map(|session| Model {
             session,
             gpu: false,
+            fast,
         })
+    }
+
+    /// Голос одного куска (CHUNK кадров стерео).
+    fn voice(&mut self, stft: &Ffts, chunk: &[f32]) -> Result<Vec<f32>, String> {
+        if !self.fast {
+            let spec = stft.kim.forward(chunk);
+            let mask = self.mask(spec.clone())?;
+            return Ok(stft.kim.masked(&spec, &mask));
+        }
+        let spec = stft.fast.forward(chunk);
+        let x = ort::value::Tensor::from_array((fast::SHAPE, stft.fast.input(&spec)))
+            .map_err(|e| e.to_string())?;
+        let out = self
+            .session
+            .run(ort::inputs!["input" => x])
+            .map_err(|e| e.to_string())?;
+        let (_, music) = out["output"]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| e.to_string())?;
+        if music.iter().any(|v| !v.is_finite()) {
+            return Err("модель вернула не числа".into());
+        }
+        Ok(stft.fast.voice(&spec, music))
     }
 
     fn mask(&mut self, spec: Vec<f32>) -> Result<Vec<f32>, String> {
@@ -696,12 +748,18 @@ fn model_dir(app: &AppHandle) -> PathBuf {
     d
 }
 
-fn have_model(dir: &Path) -> bool {
-    fs::metadata(dir.join(MODEL_FILE)).map_or(false, |m| m.len() == MODEL_SIZE)
+fn pack(fast: bool) -> &'static Pack {
+    if fast { &fast::PACK } else { &KIM }
+}
+
+fn have_model(dir: &Path, fast: bool) -> bool {
+    let m = pack(fast);
+    fs::metadata(dir.join(m.file)).map_or(false, |f| f.len() == m.size)
 }
 
 struct Job {
     path: String,
+    fast: bool,
     audio: Vec<f32>,
     stem: Arc<Stem>,
     /// Последние посчитанные куски: сосед участка обычно уже здесь.
@@ -880,7 +938,7 @@ fn worker(dir: PathBuf, cache: PathBuf) {
 }
 
 fn worker_loop(dir: PathBuf, cache: PathBuf) {
-    let stft = Stft::new();
+    let stft = Ffts::new();
     let mut model: Option<Model> = None;
     let mut job: Option<Job> = None;
     let mut idle = Instant::now();
@@ -906,7 +964,12 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
             continue;
         };
         idle = Instant::now();
-        if job.as_ref().map_or(true, |j| j.path != path) {
+        // Модель выбрали другую: начатое прежней бросаем.
+        let fast = FAST.load(Ordering::Relaxed);
+        if model.as_ref().map_or(false, |m| m.fast != fast) {
+            model = None;
+        }
+        if job.as_ref().map_or(true, |j| j.path != path || j.fast != fast) {
             job = None;
             let finish = |p: &str| lock(&QUEUE).later.retain(|x| x != p);
             if let Some(s) = stem_of(&path).filter(|s| s.done()) {
@@ -914,7 +977,7 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
                 finish(&path);
                 continue;
             }
-            if let Some(s) = load_cache(&cache, &path) {
+            if let Some(s) = load_voice(&cache, &path, fast) {
                 // Из «заранее» в памяти держать незачем: файл уже в кэше.
                 if lock(&QUEUE).now.contains(&path) {
                     put_stem(&path, Arc::new(s));
@@ -927,7 +990,7 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
                 finish(&path);
                 continue;
             }
-            if !have_model(&dir) {
+            if !have_model(&dir, fast) {
                 fail(&path, "no-model");
                 continue;
             }
@@ -941,6 +1004,7 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
                     put_stem(&path, stem.clone());
                     job = Some(Job {
                         path,
+                        fast,
                         audio,
                         stem,
                         chunks: Vec::new(),
@@ -957,7 +1021,7 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
                 json!({ "path": path, "loading": true }),
             );
             (pace, warm) = (0.0, false);
-            match Model::load(&dir, !CPU_ONLY.load(Ordering::Relaxed)) {
+            match Model::load(&dir, !CPU_ONLY.load(Ordering::Relaxed), fast) {
                 Ok(m) => model = Some(m),
                 Err(e) => {
                     job = None;
@@ -1007,14 +1071,14 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
         else {
             let get = |c: usize| &j.chunks.iter().find(|x| x.0 == c).unwrap().1;
             let len = STEP.min(j.stem.frames - r * STEP);
-            let d = join(get(r), get(r + 1), len);
+            let d = join(get(r), get(r + 1), len, if fast { fast::weight } else { weight });
             j.stem.regions.write().unwrap()[r] = Some(Arc::new(d));
             j.target = None;
             if j.stem.done() {
                 lock(&QUEUE).later.retain(|p| *p != j.path);
                 // Поток Яндекс Музыки на диск не сохраняем, голос из него — тоже.
                 if !crate::yandex::is_ym(&j.path) {
-                    if let Err(e) = save_cache(&cache, &j.path, &j.stem) {
+                    if let Err(e) = save_cache(&cache, &j.path, &j.stem, fast) {
                         eprintln!("glow karaoke cache: {e}");
                     }
                 }
@@ -1026,14 +1090,13 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
             }
             continue;
         };
-        let spec = stft.forward(&cut(&j.audio, c));
+        let chunk = cut(&j.audio, c);
         gpu_yield(yield_for(
             m.gpu,
             current.then(|| ready_ahead(&j.stem, f64::from_bits(POS.load(Ordering::Relaxed)))),
         ));
-        match m.mask(spec.clone()) {
-            Ok(mask) => {
-                let v = stft.masked(&spec, &mask);
+        match m.voice(&stft, &chunk) {
+            Ok(v) => {
                 while j.chunks.len() > 2 {
                     j.chunks.remove(0);
                 }
@@ -1083,16 +1146,22 @@ fn worker_loop(dir: PathBuf, cache: PathBuf) {
 /// Голос в файле тише вдвое: пики выше 0 дБ не срезаются.
 const HEAD: f32 = 0.5;
 
-fn cache_name(path: &str) -> String {
+fn cache_name(path: &str, fast: bool) -> String {
     let (mtime, size) = super::wave::file_stamp(path);
+    let kind = if fast { "hq5" } else { "1" };
     format!(
         "{:x}.flac",
-        md5::compute(format!("1|{path}|{mtime}|{size}"))
+        md5::compute(format!("{kind}|{path}|{mtime}|{size}"))
     )
 }
 
-fn load_cache(dir: &Path, path: &str) -> Option<Stem> {
-    let p = dir.join(cache_name(path));
+/// Готовый голос с диска. Быстрой модели годится и точный: он чище, и считать не надо.
+fn load_voice(dir: &Path, path: &str, fast: bool) -> Option<Stem> {
+    load_cache(dir, path, false).or_else(|| fast.then(|| load_cache(dir, path, true)).flatten())
+}
+
+fn load_cache(dir: &Path, path: &str, fast: bool) -> Option<Stem> {
+    let p = dir.join(cache_name(path, fast));
     if !p.is_file() {
         return None;
     }
@@ -1129,7 +1198,7 @@ fn load_cache(dir: &Path, path: &str) -> Option<Stem> {
     }
 }
 
-fn save_cache(dir: &Path, path: &str, s: &Stem) -> Result<(), String> {
+fn save_cache(dir: &Path, path: &str, s: &Stem, fast: bool) -> Result<(), String> {
     use flacenc::component::BitRepr;
     use flacenc::error::Verify;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -1146,7 +1215,7 @@ fn save_cache(dir: &Path, path: &str, s: &Stem) -> Result<(), String> {
         .map_err(|e| format!("{e:?}"))?;
     let mut sink = flacenc::bitsink::ByteSink::new();
     stream.write(&mut sink).map_err(|e| format!("{e:?}"))?;
-    let p = dir.join(cache_name(path));
+    let p = dir.join(cache_name(path, fast));
     let part = p.with_extension("part");
     fs::write(&part, sink.as_slice()).map_err(|e| e.to_string())?;
     fs::rename(&part, &p).map_err(|e| e.to_string())?;
@@ -1191,12 +1260,19 @@ fn cache_dir(app: &AppHandle) -> PathBuf {
 }
 
 #[derive(Serialize)]
-pub struct Status {
+struct ModelState {
     /// Модель скачана.
     have: bool,
     mb: u32,
     /// Скачано раньше, байт (докачка).
     part: u64,
+}
+
+#[derive(Serialize)]
+pub struct Status {
+    /// Точная и быстрая модели.
+    kim: ModelState,
+    fast: ModelState,
     downloading: bool,
     /// В сборке есть ONNX Runtime.
     runtime: bool,
@@ -1210,10 +1286,17 @@ pub struct Status {
 pub async fn karaoke_status(app: AppHandle) -> Status {
     let dir = model_dir(&app);
     let files = cached(&cache_dir(&app));
+    let state = |fast: bool| {
+        let m = pack(fast);
+        ModelState {
+            have: have_model(&dir, fast),
+            mb: (m.size / 1_000_000) as u32,
+            part: fs::metadata(dir.join(format!("{}.part", m.file))).map_or(0, |f| f.len()),
+        }
+    };
     Status {
-        have: have_model(&dir),
-        mb: (MODEL_SIZE / 1_000_000) as u32,
-        part: fs::metadata(dir.join(format!("{MODEL_FILE}.part"))).map_or(0, |m| m.len()),
+        kim: state(false),
+        fast: state(true),
         downloading: DOWNLOADING.load(Ordering::Relaxed),
         runtime: runtime_lib().is_some(),
         gpu_err: lock(&GPU).trouble(),
@@ -1223,7 +1306,7 @@ pub async fn karaoke_status(app: AppHandle) -> Status {
 }
 
 static DOWNLOADING: AtomicBool = AtomicBool::new(false);
-static CANCEL: AtomicBool = AtomicBool::new(false);
+pub(super) static CANCEL: AtomicBool = AtomicBool::new(false);
 
 /// Файл модели, который Glow качает у автора по нажатию.
 pub(super) struct Pack {
@@ -1330,13 +1413,13 @@ pub(super) fn download(dir: &Path, m: &Pack) -> Result<(), String> {
 
 /// Скачать модель (событие `karaoke-download` {done, total}); обрыв — продолжит с места.
 #[tauri::command]
-pub async fn karaoke_download(app: AppHandle) -> Result<(), String> {
+pub async fn karaoke_download(app: AppHandle, fast: bool) -> Result<(), String> {
     if DOWNLOADING.swap(true, Ordering::SeqCst) {
         return Err("модель уже скачивается".into());
     }
     CANCEL.store(false, Ordering::Relaxed);
     let dir = model_dir(&app);
-    let r = tauri::async_runtime::spawn_blocking(move || download(&dir, &KIM))
+    let r = tauri::async_runtime::spawn_blocking(move || download(&dir, pack(fast)))
         .await
         .map_err(|e| e.to_string());
     DOWNLOADING.store(false, Ordering::SeqCst);
@@ -1348,7 +1431,7 @@ pub fn karaoke_cancel() {
     CANCEL.store(true, Ordering::Relaxed);
 }
 
-/// Удалить модель (what = "model") или готовые голоса ("cache").
+/// Удалить точную модель (what = "kim"), быструю ("fast") или готовые голоса ("cache").
 #[tauri::command]
 pub async fn karaoke_delete(app: AppHandle, what: String) -> Result<(), String> {
     if what == "cache" {
@@ -1357,14 +1440,17 @@ pub async fn karaoke_delete(app: AppHandle, what: String) -> Result<(), String> 
         }
         return Ok(());
     }
-    {
+    let fast = what == "fast";
+    // Останавливаем счёт, только если он идёт на удаляемой модели.
+    if fast == FAST.load(Ordering::Relaxed) {
         let mut q = lock(&QUEUE);
         q.now.clear();
         q.later.clear();
     }
     let dir = model_dir(&app);
-    let _ = fs::remove_file(dir.join(format!("{MODEL_FILE}.part")));
-    match fs::remove_file(dir.join(MODEL_FILE)) {
+    let m = pack(fast);
+    let _ = fs::remove_file(dir.join(format!("{}.part", m.file)));
+    match fs::remove_file(dir.join(m.file)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             Err("модель сейчас занята — попробуй через минуту".into())
         }
@@ -1381,6 +1467,8 @@ pub struct Params {
     /// Только голос, без музыки.
     solo: Option<bool>,
     cpu: Option<bool>,
+    /// Быстрая модель вместо точной.
+    fast: Option<bool>,
     cache_gb: Option<f32>,
 }
 
@@ -1397,6 +1485,13 @@ pub fn karaoke_set(p: Params) {
     }
     if let Some(v) = p.cpu {
         CPU_ONLY.store(v, Ordering::Relaxed);
+    }
+    if let Some(v) = p.fast {
+        if FAST.swap(v, Ordering::Relaxed) != v {
+            lock(&STEMS).clear();
+            PICK.fetch_add(1, Ordering::Relaxed);
+            WAKE.notify_all();
+        }
     }
     if let Some(v) = p.cache_gb {
         CACHE_MB.store((v.clamp(0.5, 500.0) * 1024.0) as u32, Ordering::Relaxed);
@@ -1507,7 +1602,7 @@ pub(super) mod tests {
             .collect();
         for r in 0..3 {
             let len = STEP.min(n - r * STEP);
-            let d = join(&c[r], &c[r + 1], len);
+            let d = join(&c[r], &c[r + 1], len, weight);
             for i in 0..len * 2 {
                 let want = audio[r * STEP * 2 + i];
                 assert!((d[i] - want).abs() < 2e-3, "{r} {i}: {} {want}", d[i]);
@@ -1527,8 +1622,13 @@ pub(super) mod tests {
             let v = (0..len * 2).map(|i| ((i + r) as f32 * 0.01).sin() * 1.5).collect();
             *slot = Some(Arc::new(v));
         }
-        save_cache(&dir, "нет/файла.mp3", &s).unwrap();
-        let b = load_cache(&dir, "нет/файла.mp3").unwrap();
+        save_cache(&dir, "нет/файла.mp3", &s, false).unwrap();
+        let b = load_cache(&dir, "нет/файла.mp3", false).unwrap();
+        // Быстрой модели точный голос годится, точной быстрый — нет.
+        assert!(load_voice(&dir, "нет/файла.mp3", true).is_some());
+        save_cache(&dir, "другой.mp3", &s, true).unwrap();
+        assert!(load_voice(&dir, "другой.mp3", true).is_some());
+        assert!(load_voice(&dir, "другой.mp3", false).is_none());
         assert_eq!(b.frames, n);
         for (x, y) in s.whole().iter().zip(b.whole()) {
             assert!((x - y).abs() < 1e-6);
@@ -1596,7 +1696,7 @@ pub(super) mod tests {
         let dir = PathBuf::from(std::env::var("GLOW_KIM").unwrap());
         let a = decode_all(&std::env::var("GLOW_SONG").unwrap()).unwrap();
         let t = Instant::now();
-        let mut m = Model::load(&dir, false).unwrap();
+        let mut m = Model::load(&dir, false, false).unwrap();
         println!("load {:?}", t.elapsed());
         let st = Stft::new();
         // Кусок с 20-й секунды: на нём граф сверялся с исходной моделью на PyTorch.
@@ -1612,6 +1712,7 @@ pub(super) mod tests {
 
     /// Весь путь с настоящей моделью: очередь → нейросеть → голос в памяти → кэш → чтение из кэша.
     /// Переменные те же, что у `real_model`; песня короче 20 секунд, иначе на процессоре долго.
+    /// GLOW_FAST=1 — быстрая модель (её .onnx в той же папке).
     #[test]
     #[ignore]
     fn real_queue() {
@@ -1620,6 +1721,8 @@ pub(super) mod tests {
         let cache = std::env::temp_dir().join(format!("glow-kar-{}", std::process::id()));
         fs::create_dir_all(&cache).unwrap();
         CPU_ONLY.store(true, Ordering::Relaxed);
+        let fast = std::env::var("GLOW_FAST").is_ok();
+        FAST.store(fast, Ordering::Relaxed);
         lock(&QUEUE).now = vec![song.clone()];
         lock(&QUEUE).running = true;
         let c = cache.clone();
@@ -1638,13 +1741,17 @@ pub(super) mod tests {
         }
         println!("кэш записан за {:?}", t.elapsed());
         let a = stem_of(&song).unwrap();
-        let b = load_cache(&cache, &song).unwrap();
+        let b = load_cache(&cache, &song, fast).unwrap();
         let (mut x, mut y) = (Vec::new(), Vec::new());
         assert!(a.read(0, a.frames, &mut x) && b.read(0, a.frames, &mut y));
         let d = x.iter().zip(&y).fold(0f32, |m, (p, q)| m.max((p - q).abs()));
         let voice = x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32;
         println!("кэш отличается на {d}, громкость голоса {}", voice.sqrt());
         assert!(d < 1e-6 && voice > 0.0);
+        // GLOW_OUT — куда положить голос (f32, стерео), чтобы сравнить с настоящим.
+        if let Ok(p) = std::env::var("GLOW_OUT") {
+            fs::write(p, x.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+        }
         let _ = fs::remove_dir_all(&cache);
     }
 

@@ -690,7 +690,7 @@ export function afterSetting(key, rerender = true) {
   if (key === 'qualTag') { updateNowPlaying(); S.vl && S.vl.refresh(); }
   if (key === 'noiseMax') noiseMax();
   if (['replayGain', 'gapless', 'place', 'space', 'restoreHigh', 'restorePunch', 'rgPreamp', 'rgTarget', 'crossfade', 'audioCore', 'audioDevice', 'audioExclusive', 'audioDevice2', 'audioVol2', 'audioShift2', 'trimSilence', 'mono', 'crossfeed', 'nightMode', 'smartCrossfade', 'seekLook', 'dj', 'djBars'].includes(key)) { applyAudio(); prepareNext(); if (key === 'seekLook') renderWave(true); }
-  if (key === 'karCompute' || key === 'karCacheGb') applyKaraoke();
+  if (key === 'karModel' || key === 'karCompute' || key === 'karCacheGb') applyKaraoke();
   if (key === 'lang') { flushNow(); (window.__glowFlush ? window.__glowFlush() : Promise.resolve()).then(() => location.reload()); return; }
   if (['todOn', 'todFrom', 'todTo', 'todStyle'].includes(key)) checkTimeStyle();
   if (key === 'ymOn') renderSidebar();

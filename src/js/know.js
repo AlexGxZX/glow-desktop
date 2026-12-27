@@ -141,7 +141,7 @@ function tick() {
 }
 
 /** Подпись настройки → карточка: из окошка «?» можно перейти к подробному рассказу. */
-export const KNOW_FOR = { 'Место': 'places', 'Нейросеть для пульта': 'parts', 'Проверка слуха': 'eartest', 'Полоса перемотки': 'print', 'Почерк трека в списках': 'print', 'Режиссёр': 'director', 'Диджей': 'dj', 'Длина сведения': 'dj', 'Модель для отделения голоса': 'karaoke', 'Сцена во весь экран плеера': 'exp', 'Версия 3D-дома': 'world3d', 'Открыть 3D-дом': 'world3d', 'Капсулы времени': 'capsule' };
+export const KNOW_FOR = { 'Место': 'places', 'Нейросеть для пульта': 'parts', 'Проверка слуха': 'eartest', 'Полоса перемотки': 'print', 'Почерк трека в списках': 'print', 'Режиссёр': 'director', 'Диджей': 'dj', 'Длина сведения': 'dj', 'Чище: Kim Mel-Band RoFormer': 'karaoke', 'Быстрее: UVR-MDX-Net Inst HQ 5': 'karaoke', 'Сцена во весь экран плеера': 'exp', 'Версия 3D-дома': 'world3d', 'Открыть 3D-дом': 'world3d', 'Капсулы времени': 'capsule' };
 
 export function initKnow() {
   document.addEventListener('click', (e) => {

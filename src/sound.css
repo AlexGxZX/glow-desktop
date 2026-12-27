@@ -27,6 +27,8 @@
 .kar-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .kar-modes .chip { height: 32px; padding: 0 12px; font-size: 13px; justify-content: center; }
 .kar:not(.is-on) .kar-modes .chip.on { background: var(--surface); border-color: var(--line); }
+.kar-pick { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.kar-pick .chip { height: 28px; padding: 0 12px; font-size: 13px; }
 .kar-later { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .kar-later[hidden] { display: none; }
 .kar-kino { margin: 10px -6px -6px; width: calc(100% + 12px); padding: 0 6px; }

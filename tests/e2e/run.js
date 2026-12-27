@@ -1625,6 +1625,17 @@ await scenario('караоке: модель, голос, только голо�
   await pg.evaluate((path) => { sessionStorage.setItem('karGpuErr', 'не хватило видеопамяти (8007000E)'); window.__glowEmit('karaoke-progress', { path, done: 3, total: 10, gpu: false, speed: 0.5 }); }, cur);
   await pg.waitForFunction(() => /30% · видеокарта отказала/.test(document.querySelector('[data-kar-st]').textContent));
   await pg.screenshot({ path: path.join(shots, 'karaoke-gpu.png') });
+  // Быстрая модель (2.5.1): своя загрузка, песня считается заново, точная остаётся на месте.
+  await pg.click('[data-kar="q:fast"]');
+  check(await pg.evaluate(() => window.__glowKar.fast === true), 'ядро не узнало про быструю модель');
+  check(/59 МБ/.test(await pg.textContent('[data-kar-dl]')), 'не предлагает скачать быструю модель');
+  await pg.screenshot({ path: path.join(shots, 'karaoke-fast.png') });
+  await pg.click('[data-kar="get"]');
+  await pg.waitForSelector('[data-kar="get"]', { state: 'detached', timeout: 5000 });
+  check(/Готовлю нейросеть/.test(await pg.textContent('[data-kar-st]')), 'старый счёт не сброшен');
+  await pg.screenshot({ path: path.join(shots, 'karaoke-fast-ready.png') });
+  await pg.click('[data-kar="q:kim"]');
+  check(await pg.evaluate(() => window.__glowKar.fast === false && !document.querySelector('[data-kar="get"]')), 'точная модель не вернулась');
   await pg.click('[data-kar="m:solo"]');
   check(await pg.evaluate(() => window.__glowKar.solo === true), 'только голос не включился');
   await pg.click('[data-kar="m:low"]');
@@ -1656,6 +1667,14 @@ await scenario('караоке: модель, голос, только голо�
   await pg.screenshot({ path: path.join(shots, 'karaoke-set.png') });
   await pg.evaluate(() => { sessionStorage.removeItem('karGpuErr'); document.querySelector('#kar-gpu-b').click(); });
   await pg.waitForFunction(() => /в разы быстрее/.test(document.querySelector('#kar-gpu').textContent) && document.querySelector('#kar-gpu-b').style.display === 'none');
+  await pg.selectOption('[data-set="karModel"]', 'fast');
+  check(await pg.evaluate(() => window.__glowKar.fast === true), 'выбор модели в настройках не дошёл до ядра');
+  await pg.click('[data-settab="extra"]');
+  await pg.click('[data-setpage="karmodel"]');
+  await pg.waitForFunction(() => /Скачана, 59 МБ/.test((document.querySelector('#kar-m-fast') || {}).textContent || ''));
+  await pg.screenshot({ path: path.join(shots, 'karaoke-models.png') });
+  await pg.click('#kar-b-fast');
+  await pg.waitForFunction(() => /Не скачана, 59 МБ/.test(document.querySelector('#kar-m-fast').textContent) && /Скачана, 913/.test(document.querySelector('#kar-m-kim').textContent));
 }, { init: "sessionStorage.setItem('core', '1');" });
 
 await scenario('плавная прокрутка колесом и мягкое закрытие окон (1.39.3)', async (pg) => {
@@ -3192,7 +3211,7 @@ await scenario('Доп. контент и переехавшие настрой�
   await pg.click('#asr-b-fast');
   await pg.waitForFunction(() => /Скачать/.test(document.querySelector('#asr-b-fast').textContent));
   const home = await inApp(pg, () => { const o = {}; for (const g of document.querySelectorAll('.set-group')) for (const r of g.querySelectorAll('.set-row .lbl > div:first-child')) o[(r.firstChild || r).textContent.trim()] = `${g.dataset.tab}/${g.dataset.page}`; return o; });
-  for (const [k, v] of [['Полоса перемотки', 'look/now'], ['Почерк трека в списках', 'look/lists'], ['Темп и тональность в списках', 'look/lists'], ['Папка с текстами .lrc', 'online/texts'], ['Модель для отделения голоса', 'extra/karmodel'], ['Версия 3D-дома', 'extra/w3d'], ['Капсулы времени', 'library/tidy']]) check(home[k] === v, `«${k}» лежит в ${home[k]}, а не в ${v}`);
+  for (const [k, v] of [['Полоса перемотки', 'look/now'], ['Почерк трека в списках', 'look/lists'], ['Темп и тональность в списках', 'look/lists'], ['Папка с текстами .lrc', 'online/texts'], ['Быстрее: UVR-MDX-Net Inst HQ 5', 'extra/karmodel'], ['Версия 3D-дома', 'extra/w3d'], ['Капсулы времени', 'library/tidy']]) check(home[k] === v, `«${k}» лежит в ${home[k]}, а не в ${v}`);
 });
 
 await scenario('капсула времени: песня прячется, приходит без названия и сама не играет (2.0)', async (pg) => {

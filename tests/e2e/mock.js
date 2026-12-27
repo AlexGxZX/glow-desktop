@@ -168,10 +168,10 @@
         if (cmd === 'asr_models') return ['lite', 'fast', 'best'].map((id, i) => ({ id, mb: [78, 190, 547][i], have: (window.__asr ||= []).includes(id) }));
         if (cmd === 'asr_download') { window.__asr.push(args.id); return null; }
         if (cmd === 'asr_delete') { window.__asr = window.__asr.filter((x) => x !== args.id); return null; }
-        if (cmd === 'karaoke_status') return { have: !!sessionStorage.getItem('karModel'), mb: 913, part: 0, downloading: false, runtime: true, gpu_err: sessionStorage.getItem('karGpuErr'), cache_mb: 0, cached: 0 };
+        if (cmd === 'karaoke_status') return { kim: { have: !!sessionStorage.getItem('karModel'), mb: 913, part: 0 }, fast: { have: !!sessionStorage.getItem('karFast'), mb: 59, part: 0 }, downloading: false, runtime: true, gpu_err: sessionStorage.getItem('karGpuErr'), cache_mb: 0, cached: 0 };
         if (cmd === 'karaoke_download') {
-          for (const d of [0.2, 0.6, 1]) { window.__glowEmit('karaoke-download', { done: 913e6 * d, total: 913e6, check: d === 1 }); await new Promise((r) => setTimeout(r, 60)); }
-          sessionStorage.setItem('karModel', '1');
+          for (const d of [0.2, 0.6, 1]) { window.__glowEmit('karaoke-download', { done: (args.fast ? 59e6 : 913e6) * d, total: args.fast ? 59e6 : 913e6, check: d === 1 }); await new Promise((r) => setTimeout(r, 60)); }
+          sessionStorage.setItem(args.fast ? 'karFast' : 'karModel', '1');
           return null;
         }
         // 2.3: пульт по инструментам, проверка слуха, слепой тест, шум комнаты, главы.
@@ -187,6 +187,7 @@
         if (cmd === 'book_chapters') return [{ t: 0, title: 'Начало' }, { t: 4, title: 'Дорога' }, { t: 8, title: '' }];
         if (cmd === 'audio_set') { window.__aset = { ...window.__aset, ...Object.fromEntries(Object.entries(args.p || {}).filter(([, v]) => v !== undefined && v !== null)) }; }
         if (cmd === 'karaoke_set') { Object.assign(window.__glowKar ||= {}, args.p); return null; }
+        if (cmd === 'karaoke_delete') { sessionStorage.removeItem({ kim: 'karModel', fast: 'karFast' }[args.what]); return null; }
         if (cmd === 'karaoke_want') { (window.__glowWant ||= []).push(args); return args.later.length; }
         if (cmd === 'audio_second') { window.__glowSecond = { ...window.__glowSecond, ...args }; return null; }
         // Ядро отвечает, только если тест его включил: остальные проверяют браузерный движок.

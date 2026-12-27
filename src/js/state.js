@@ -42,7 +42,7 @@ export const DEFAULTS = {
   qualTag: true, listSize: 'normal', gridSize: 'normal', radial: true, noiseMax: 6, bookSkip: '30',
   // 1.38: эксклюзивный режим, второе устройство, караоке (голос, только голос, чем считать, место под готовые голоса).
   audioExclusive: false, audioDevice2: '', audioVol2: 1, audioShift2: 0,
-  karVoice: 0, karSolo: false, karCompute: 'auto', karCacheGb: '10', asrCompute: 'auto',
+  karVoice: 0, karSolo: false, karModel: 'kim', karCompute: 'auto', karCacheGb: '10', asrCompute: 'auto',
   mono: false, crossfeed: '0', nightMode: false, smartCrossfade: true, waveSeek: true, seekLook: '',
   autoContinue: true, gapless: true, replayGain: 'track', rgPreamp: 0, resume: true,
   // 2.2: кнопки-фильтры над списком; вкладка правой панели (queue | text | info).
