@@ -67,7 +67,7 @@ export function createObjUi(ui) {
   function handles() {
     const on = ui.active(), o = on && cur(), l = on ? ui.list().filter((x) => x.on && seen(x)) : [];
     box.hidden = !on;
-    if (!on) { box.textContent = ''; return; }
+    if (!on) { box.textContent = ''; delete box.dataset.key; return; }
     const key = l.map((x) => x.id + isFull(x)).join() + id;
     if (box.dataset.key !== key) {
       box.dataset.key = key;

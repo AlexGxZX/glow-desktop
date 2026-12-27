@@ -2575,6 +2575,34 @@ await scenario('мастерская: свет, материал, место в 
   check(await pg.$('.kit-bg .ob-glow'), 'после закрытия мастерской слой пропал');
 });
 
+await scenario('мастерская: «Слои» открываются снова и снова (2.3.3)', async (pg) => {
+  await openStudio(pg);
+  const go = async (k) => { await pg.click(`#editor .st-rail [data-sec="${k}"]`); await sleep(150); };
+  const opened = async () => (await pg.$$('#editor .ob-add button')).length > 5 && (await pg.$eval('#editor .st-rail [data-sec="objs"]', (e) => e.getAttribute('aria-current'))) === 'true';
+  await go('objs');
+  check(await opened(), 'пустые «Слои» не открылись');
+  await click(pg, '#editor [data-ob="add"][data-v="glow"]');
+  await sleep(300);
+  await go('back');
+  await go('objs');
+  check(await opened(), '«Слои» не открылись после ухода в «Фон»');
+  check(await pg.$('.ob-stage .ob-box'), 'рамка слоя не вернулась');
+  // Слой не выбран: в окне остаются точки слоёв.
+  await click(pg, '#editor [data-ob="sel"][aria-pressed="true"]');
+  await go('light');
+  await go('objs');
+  check(await opened(), '«Слои» не открылись, когда слой не выбран');
+  check(await pg.$('.ob-stage [data-pin]'), 'точка слоя не вернулась');
+  // Сохранить, открыть этот же стиль ещё раз.
+  await click(pg, '#editor [data-act="save"]');
+  await pg.waitForFunction(() => document.querySelector('#editor').classList.contains('hidden'));
+  await pg.evaluate(async () => { const id = JSON.parse(localStorage.getItem('glow.customStyles'))[0].id; (await import('./js/state.js')).editor.open({ targetId: id }); });
+  await pg.waitForSelector('#editor:not(.hidden) .st-rail');
+  await sleep(300);
+  await go('objs');
+  check(await opened(), '«Слои» не открылись у сохранённого стиля');
+});
+
 await scenario('мастерская: живые картины рисуются, свой плеер уходит в пресеты (2.3.2)', async (pg) => {
   await pg.evaluate(async () => { const { settings } = await import('./js/state.js'); settings.labPresets = []; settings.playerLook = (await import('./js/playerlook.js')).normalizePlayer({ name: 'Мой' }); });
   await openStudio(pg);
