@@ -10,6 +10,7 @@ const has = (el, c) => !!el && el.classList.contains(c);
 function look() {
   const b = document.body, now = $('#now'), open = !!now && !has(now, 'hidden');
   set(b, 'is-panel', !has($('#queue'), 'hidden'));
+  set(b, 'is-pane', !has($('#pane'), 'hidden'));
   set(b, 'is-now', open);
   set(b, 'is-exp', open && has(now, 'exp'));
   set(b, 'is-milk', has(now, 'milk-in'));
@@ -22,7 +23,7 @@ function look() {
 export function initMirror() {
   // Наблюдатель срабатывает до отрисовки того же кадра: промежуточного вида не бывает.
   const o = new MutationObserver(look), cls = { attributes: true, attributeFilter: ['class'] };
-  for (const el of [document.body, $('#now'), $('#queue'), $('#content')]) if (el) o.observe(el, cls);
+  for (const el of [document.body, $('#now'), $('#queue'), $('#pane'), $('#content')]) if (el) o.observe(el, cls);
   // Панель «Глоу» и мастерская появляются по требованию, прямо в <body>.
   new MutationObserver(() => { const v = $('#voice'); if (v && !v._seen) { v._seen = true; o.observe(v, cls); } look(); }).observe(document.body, { childList: true });
   look();

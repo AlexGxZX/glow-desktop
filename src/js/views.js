@@ -32,6 +32,7 @@ import { renderTidy } from './tidy.js';
 import { renderSky } from './starmap.js';
 import { renderDiary } from './diary.js';
 import { renderBooks } from './books.js';
+import { drawTabs } from './tabs.js';
 import { albumMag, artistMag, magBtn, magOn } from './mags.js';
 
 // ================= Навигация =================
@@ -45,7 +46,7 @@ export const SMART = {
 };
 
 /** Поле поиска повторяет экран (2.1.1): ушли из результатов — пустое, вернулись — снова с запросом. */
-function syncSearch() {
+export function syncSearch() {
   const q = $('#search'), v = S.view.name === 'search' ? String(S.view.param || '') : '';
   clearTimeout(S.searchT);
   // Пишет прямо сейчас — не трогаем: в поле уже больше букв, чем в запросе.
@@ -111,6 +112,7 @@ export function markSidebar() {
     const on = b.dataset.view === S.view.name && (!b.dataset.param || b.dataset.param === String(S.view.param));
     b.classList.toggle('active', on);
   }
+  drawTabs();
 }
 
 export function render(scroll = 0) {
@@ -141,6 +143,16 @@ export function render(scroll = 0) {
   c.scrollTop = scroll;
   drawPickbar();
   S.vl && S.vl.update(true);
+}
+
+/** Песни готовой подборки. */
+export function smartTracks(kind) {
+  const now = Date.now() / 1000;
+  if (kind === 'recent') return sortTracks(S.tracks, 'added').slice(0, 300);
+  if (kind === 'most') return S.tracks.filter((t) => meta.plays[t.path]).sort((a, b) => meta.plays[b.path] - meta.plays[a.path]).slice(0, 200);
+  if (kind === 'rated') return S.tracks.filter((t) => (meta.ratings[t.path] || 0) >= 4).sort((a, b) => meta.ratings[b.path] - meta.ratings[a.path] || (meta.plays[b.path] || 0) - (meta.plays[a.path] || 0));
+  if (kind === 'forgotten') return S.tracks.filter((t) => (meta.plays[t.path] || 0) >= 2 && now - (meta.last[t.path] || 0) > 30 * 86400).sort((a, b) => (meta.last[a.path] || 0) - (meta.last[b.path] || 0)).slice(0, 200);
+  return [];
 }
 
 export const VIEWS = {
@@ -309,12 +321,7 @@ export const VIEWS = {
   },
 
   smart(c, kind) {
-    const now = Date.now() / 1000;
-    let list = [];
-    if (kind === 'recent') list = sortTracks(S.tracks, 'added').slice(0, 300);
-    else if (kind === 'most') list = S.tracks.filter((t) => meta.plays[t.path]).sort((a, b) => meta.plays[b.path] - meta.plays[a.path]).slice(0, 200);
-    else if (kind === 'rated') list = S.tracks.filter((t) => (meta.ratings[t.path] || 0) >= 4).sort((a, b) => meta.ratings[b.path] - meta.ratings[a.path] || (meta.plays[b.path] || 0) - (meta.plays[a.path] || 0));
-    else if (kind === 'forgotten') list = S.tracks.filter((t) => (meta.plays[t.path] || 0) >= 2 && now - (meta.last[t.path] || 0) > 30 * 86400).sort((a, b) => (meta.last[a.path] || 0) - (meta.last[b.path] || 0)).slice(0, 200);
+    const list = smartTracks(kind);
     c.innerHTML = viewHead({ title: SMART[kind] || 'Подборка', metaText: listMeta(list), noCover: true }) + '<div id="tl"></div>';
     if (!list.length) {
       const hint = { most: 'Послушай что-нибудь, и здесь появятся любимые треки.', rated: 'Поставь трекам 4–5 звёзд.', forgotten: 'Здесь будут треки, которые ты слушал, но давно не включал.' }[kind] || '';

@@ -31,6 +31,7 @@ import { glideTo } from './glide.js';
 import { qualTag } from './quality.js';
 import { filterItems, filterNone } from './filter.js';
 import { drawPickbar } from './pickbar.js';
+import { nearCmd, nearItems } from './pane.js';
 
 // ================= Тема =================
 
@@ -459,11 +460,12 @@ export function folderMenu(path, x, y) {
   const own = meta.folderCovers && meta.folderCovers[path];
   showMenu(`<button class="mi" data-m="play">${I.play}Слушать папку</button><button class="mi" data-m="shuffle">${I.shuffle}Перемешать</button>
     <button class="mi" data-m="next">${I.next}Играть следующим</button><button class="mi" data-m="queue">${I.queue}Добавить в очередь</button>
-    <div class="mi-sep"></div><button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="cover">${I.album}Выбрать обложку…</button>
+    <div class="mi-sep"></div>${nearItems('folder')}<button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="cover">${I.album}Выбрать обложку…</button>
     ${own ? `<button class="mi" data-m="reset">${I.refresh}Вернуть обложку из треков</button>` : ''}
     ${folderCovers(f).length ? `<button class="mi" data-m="folderjpg">${I.check}Сохранить обложку в папку (folder.jpg)</button>` : ''}
     <button class="mi" data-m="book">${isBookDir(path) ? I.check : I.book}${isBookDir(path) ? 'Это не книги' : 'Это книги или подкасты'}</button>
     <button class="mi" data-m="reveal">${I.folder}Открыть в проводнике</button>`, x, y, async (cmd) => {
+    if (nearCmd(cmd, 'folder', path)) return;
     if (cmd === 'book') flipBookDir(path);
     else if (cmd === 'play') playTracks(f.tracks, 0);
     else if (cmd === 'shuffle') playTracks(f.tracks, Math.floor(Math.random() * f.tracks.length), { shuffle: true });

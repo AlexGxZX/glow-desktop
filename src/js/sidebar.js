@@ -14,6 +14,7 @@ import { shiftRows } from './ui.js';
 import { redraw } from './library.js';
 import { toastUndo } from './undo.js';
 import { glideInto } from './glide.js';
+import { drawPane, nearCmd, nearItems } from './pane.js';
 import { moveItems } from './pure.js';
 
 // ================= Плейлисты =================
@@ -213,13 +214,14 @@ export function pinToSidebar(view, param, label) {
 }
 
 export function sidebarMenu(e) {
-  const pinEl = e.target.closest('[data-pin]');
+  const pinEl = e.target.closest('[data-pin]'), nav = e.target.closest('.nav[data-view]');
   const m = settings.sidebar.mode;
-  showMenu(`${pinEl ? `<button class="mi" data-m="unpin">${I.close}Открепить</button><div class="mi-sep"></div>` : ''}
+  showMenu(`${nav ? `${nearItems(nav.dataset.view)}<div class="mi-sep"></div>` : ''}${pinEl ? `<button class="mi" data-m="unpin">${I.close}Открепить</button><div class="mi-sep"></div>` : ''}
     <button class="mi" data-m="edit">${I.edit}Настроить меню…</button>
     <button class="mi" data-m="${m === 'compact' ? 'full' : 'compact'}">${I.sidebar}${m === 'compact' ? 'Полное меню' : 'Компактное меню — только иконки'}</button>
     <button class="mi" data-m="hidden">${I.close}Скрыть меню <span class="grow"></span><span class="caption">Ctrl+B</span></button>`,
   e.clientX, e.clientY, (cmd) => {
+    if (nav && nearCmd(cmd, nav.dataset.view, nav.dataset.param || null)) return;
     if (cmd === 'unpin') { const [gi, ii] = pinEl.dataset.pin.split(':').map(Number); settings.sidebar.groups[gi].items.splice(ii, 1); saveSidebar(); }
     else if (cmd === 'edit') startNavEdit();
     else setNavMode(cmd);
@@ -298,8 +300,8 @@ export function bindSidebar() {
       const id = b.dataset.param;
       const pl = meta.playlists.find((p) => p.id === id);
       showMenu(`<button class="mi" data-m="play">${I.play}Слушать</button><button class="mi" data-m="rename">${I.edit}Переименовать</button><button class="mi" data-m="delete">${I.trash}Удалить</button>
-        <div class="mi-sep"></div><button class="mi" data-m="edit-nav">${I.edit}Настроить меню…</button>`,
-      e.clientX, e.clientY, (cmd) => { if (cmd === 'edit-nav') startNavEdit(); else playlistCmd(cmd, id); });
+        <div class="mi-sep"></div>${nearItems('playlist')}<div class="mi-sep"></div><button class="mi" data-m="edit-nav">${I.edit}Настроить меню…</button>`,
+      e.clientX, e.clientY, (cmd) => { if (nearCmd(cmd, 'playlist', id)) return; if (cmd === 'edit-nav') startNavEdit(); else playlistCmd(cmd, id); });
       return;
     }
     sidebarMenu(e);
@@ -308,6 +310,7 @@ export function bindSidebar() {
 }
 
 export function renderPlaylists() {
+  drawPane();
   if (!$('#pl-list')) return;
   $('#pl-list').innerHTML = meta.playlists.map((p) => `<button class="nav" data-view="playlist" data-param="${esc(p.id)}">${I.playlist}<span class="pl-name">${esc(p.name)}</span></button>`).join('');
   markSidebar();
@@ -344,6 +347,7 @@ export function addToPlaylist(id, paths) {
 
 /** Плейлист на экране изменился: обновить список. `from`, `dir` — с какой строки и куда съезжают остальные. */
 function playlistChanged(id, from = -1, dir = 0) {
+  drawPane();
   if (S.view.name !== 'playlist' || S.view.param !== id) return;
   redraw();
   if (dir) shiftRows(from, dir);
@@ -368,6 +372,26 @@ export function removeFromPlaylist(id, at) {
     playlistChanged(id, row + 1, gone.length === 1 && row >= 0 ? -1 : 0);
   });
   return row;
+}
+
+/** Вставить песни в плейлист перед номером `to` (перетащили на место). Какие уже есть, те не повторяются. Номер первой или −1. */
+export function insertInPlaylist(id, paths, to) {
+  const pl = meta.playlists.find((p) => p.id === id);
+  if (!pl) return { at: -1, n: 0 };
+  const have = new Set(pl.tracks), add = [...new Set(paths)].filter((p) => !have.has(p));
+  if (!add.length) { toast('Уже есть в плейлисте'); return { at: -1, n: 0 }; }
+  const at = Math.max(0, Math.min(to, pl.tracks.length));
+  pl.tracks.splice(at, 0, ...add);
+  saveMeta();
+  playlistChanged(id);
+  toastUndo(`Добавлено в «${pl.name}»`, () => {
+    const now = meta.playlists.find((p) => p.id === id), gone = new Set(add);
+    if (!now) return false;
+    now.tracks = now.tracks.filter((p) => !gone.has(p));
+    saveMeta();
+    playlistChanged(id);
+  });
+  return { at, n: add.length };
 }
 
 /** Перенести треки плейлиста на другое место; `to` — перед каким встать. Возвращает номер первого на новом месте. */

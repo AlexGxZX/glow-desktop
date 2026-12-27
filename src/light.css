@@ -83,7 +83,7 @@ body.rglass :is(.wall-info) { position: absolute; }
 body.rglass :is(.toast, .tips-offer) { position: fixed; }
 body.rglass :is(.menu, .modal, .queue, .scroll-head, .wall-info, .toast, .tips-offer, .help-pop) { isolation: isolate; }
 /* Список уходит под стеклянную панель — есть что преломлять. */
-body.rglass:not(.mini) #main-wrap { grid-row: 2 / 4; min-height: 0; }
+body.rglass:not(.mini) #main-wrap { grid-row: 3 / 5; min-height: 0; }
 body.rglass #content:not(.wall-on) { padding-bottom: calc(var(--bar) + 32px); }
 body.rglass #content::-webkit-scrollbar-track { margin-bottom: var(--bar); }
 body.rglass .sy-bar { bottom: calc(var(--bar) + 12px); }
@@ -107,7 +107,7 @@ body[data-cover="polaroid"] .now-cover .cv-motion, body[data-cover="frame"] .now
 #ny-fw.night { background-color: rgb(3 4 14 / .74); }
 body:is(.mini, .vid-open) #ny { display: none; }
 /* Гирлянде — своя полоска под шапкой, чтобы лампы не ложились на заголовки. */
-body.ny-on #app { grid-template-rows: calc(var(--title) + 22px) minmax(0, 1fr) var(--bar); }
+body.ny-on #app { grid-template-rows: calc(var(--title) + 22px) auto minmax(0, 1fr) var(--bar); }
 body.ny-on .titlebar { height: var(--title); align-self: start; }
 /* Над яркой стеной обложек стекло темнее и мутнее: кнопки и время должны читаться. */
 body.rglass.is-wall .playerbar { background-color: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(calc(var(--gblur) * .55)) var(--lens, blur(0px)) saturate(1.3) brightness(.8); }

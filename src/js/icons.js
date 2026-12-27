@@ -5,6 +5,10 @@ const f = (body) =>
   `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">${body}</svg>`;
 
 export const I = {
+  // Вкладки, второе окно, рабочие места (2.5)
+  tab: s('<path d="M3 19V7a2 2 0 0 1 2-2h5l2 4h7a2 2 0 0 1 2 2v8z"/><path d="M14.500 14h4M16.500 12v4"/>'),
+  split: s('<rect x="3" y="4.500" width="18" height="15" rx="2.500"/><path d="M13 4.500v15M16 9h2M16 12.500h2"/>'),
+  desk: s('<rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 9h18M9 9v11M9 14.500h12"/>'),
   // Караоке (1.38)
   mic: s('<rect x="9" y="3" width="6" height="11.500" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0"/><path d="M12 18v3"/><path d="M9 21h6"/>'),
   // Места и звук (2.3)

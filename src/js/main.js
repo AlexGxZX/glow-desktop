@@ -61,6 +61,8 @@ import { initKnow } from './know.js';
 import { initWorld3d } from './world3d.js';
 import { glideTo, initGlide } from './glide.js';
 import { syncObjects } from './objview.js';
+import { bootDesk, initDesks } from './desks.js';
+import { restoreTabs } from './tabs.js';
 
 // Перевод интерфейса включается до первой отрисовки.
 initI18n();
@@ -219,6 +221,7 @@ export async function init() {
   });
   applyVisualSettings();
   S.theme = applyTheme(settings, null);
+  bootDesk(); // у рабочего места свой размер окна (2.5)
   startSplash(); // под заставкой грузится медиатека (1.40.1)
   initAlive();
   visuals.setTheme(backgroundTheme(S.theme));
@@ -244,11 +247,12 @@ export async function init() {
   initDj(); // темп и тональность (1.34)
   setLibrary(lib || []);
   setTimeout(() => loadQual(qualReady), 4000);
-  render();
+  render(restoreTabs()); // вкладки прошлого запуска (2.5)
   const rv = await invoke('revive_take').catch(() => null);
   restoreResume(rv && rv.at ? rv : null);
   if (rv && rv.at) setTimeout(() => toast('Окно Glow перестало работать и открылось заново', 5000), 1500);
   updateNowPlaying();
+  initDesks();
   refreshTheme().finally(() => endSplash());
   indexLrcFolder();
   applyDesktop();

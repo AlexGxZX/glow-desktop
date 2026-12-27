@@ -34,6 +34,7 @@ export function extraGroups() {
       ${row('Голос ведущего', '<span id="tts-m"></span>', '<button class="btn" data-ttsb id="tts-b" style="display:none"></button>')}
       ${row('Кто говорит', '', `${sel('radioVoice', { M1: 'Он', F1: 'Она', F2: 'Она, спокойная' })}<button class="btn" data-ttst>${I.play}Послушать</button>`)}
       ${row('Манера', 'Спокойно — ровнее, без восклицаний и шуток', sel('radioMood', { live: 'Живо, с шутками', calm: 'Спокойно, без шуток' }))}
+      ${row('Колокольчик перед фразой', 'Три мягкие ноты, с которых ведущий иногда начинает', tog('radioBell', settings.radioBell !== false))}
       ${row('Громкость ведущего', 'Относительно музыки', range('radioVol', 0.3, 1.5, 0.05, settings.radioVol, Math.round(settings.radioVol * 100) + '%'))}
       ${row('Как часто', '', sel('radioEvery', { 1: 'Перед каждой песней', 2: 'Через одну', 3: 'Раз в три песни', 5: 'Раз в пять песен' }))}
       ${row('Свои ударения', 'Если ведущий ошибся в имени, поставь плюс перед ударной гласной. Слова через запятую', `<input class="field radio-say" data-set="radioSay" value="${esc(settings.radioSay)}" placeholder="Земф+ира, Агут+ин" maxlength="2000" spellcheck="false">`)}

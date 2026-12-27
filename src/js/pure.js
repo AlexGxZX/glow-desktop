@@ -912,6 +912,13 @@ export const FIND_WORDS = {
   voice: 'голос микрофон команда voice microphone command',
   radio: 'ведущий диджей эфир host radio dj',
   tidy: 'распознать shazam узнать качество fake flac битые переименовать организовать organize rename identify',
+  'dk-main': 'рабочее место обычное workspace default',
+  'dk-listen': 'рабочее место слушать workspace listen',
+  'dk-sort': 'рабочее место порядок разобрать workspace sort organize',
+  'dk-game': 'рабочее место игра workspace game',
+  tabnew: 'вкладка tab new',
+  tabback: 'вкладка закрытая tab reopen',
+  pane: 'два окна разделить рядом панель split pane two',
   'do-work': 'режим работа учёба фокус work focus study',
   'do-game': 'режим игра game gaming',
   'do-party': 'режим вечеринка тусовка танцы party dance',
@@ -1344,6 +1351,11 @@ export function moveItems(list, idxs, to) {
   for (let i = 0; i < Math.min(to, list.length); i++) if (!set.has(i)) at++;
   return { list: [...rest.slice(0, at), ...moved, ...rest.slice(at)], at };
 }
+
+/** Вкладки (2.5): какая откроется, когда закрыли `gone`, а открыта была `at`; n — сколько осталось. */
+export const afterClose = (at, gone, n) => Math.max(0, Math.min(n - 1, gone < at ? at - 1 : at));
+/** Один элемент на другое место. */
+export function moveAt(list, from, to) { const l = list.slice(); l.splice(to, 0, l.splice(from, 1)[0]); return l; }
 
 /** Встроенная или программная графика по имени из WebGL: такой полной версии 3D-дома не потянуть. */
 export const weakGpu = (name) => /swiftshader|llvmpipe|basic render|intel(?!.*\barc\b.*\b[ab]\d{3})|radeon(\(tm\))? graphics|vega \d{1,2} graphics|geforce (mx|gt |9\d{2}m)/i.test(String(name || ''));

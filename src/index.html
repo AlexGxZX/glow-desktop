@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="fine.css" />
   <link rel="stylesheet" href="show.css" />
   <link rel="stylesheet" href="library.css" />
+  <link rel="stylesheet" href="desk.css" />
   <link rel="stylesheet" href="kit.css" />
   <link rel="stylesheet" href="studio.css" />
 </head>
@@ -47,6 +48,7 @@
       </div>
       <div class="tb-fill" data-tauri-drag-region></div>
       <button class="tb-btn" id="btn-voice" title="Голосовая команда (Ctrl+Пробел)" data-icon="voice" hidden></button>
+      <button class="tb-btn" id="btn-desk" title="Рабочее место, вкладки и второе окно" data-icon="desk"></button>
       <button class="tb-btn" id="btn-doing" title="Режимы: работа, игра, вечеринка, сон" data-icon="modes"></button>
       <button class="tb-btn" id="btn-mini" title="Мини-плеер" data-icon="mini"></button>
       <button class="tb-btn" id="win-min" title="Свернуть" data-icon="minimize"></button>
@@ -56,10 +58,20 @@
 
     <aside class="sidebar" id="sidebar"></aside>
 
+    <div id="tabs" role="tablist" data-noi18n data-tauri-drag-region hidden></div>
+
     <div id="main-wrap">
       <div class="scroll-head" id="scroll-head"><span class="sh-title" id="sh-title"></span><button class="btn" id="sh-play" data-icon="play" title="Играть всё"></button><button class="btn" id="sh-top">Наверх</button></div>
       <main id="content" tabindex="-1"></main>
     </div>
+
+    <!-- Второе окно (2.5): класс queue даёт ему вид панелей каждого стиля -->
+    <aside id="pane" class="queue hidden" aria-label="Второе окно">
+      <div id="pane-grip" role="separator" aria-orientation="vertical" tabindex="0" title="Потяни, чтобы изменить ширину"></div>
+      <div class="queue-head"><button id="pane-src" title="Что показать рядом"></button><button class="icon-btn" id="pane-play" data-icon="play" title="Слушать"></button><button class="icon-btn" id="pane-close" data-icon="close" title="Закрыть второе окно (Ctrl+\)"></button></div>
+      <div id="pane-meta" class="caption"></div>
+      <div id="pane-list" class="queue-list" tabindex="-1"><div id="pane-none" class="muted" data-noi18n hidden></div><div id="pane-box"></div></div>
+    </aside>
 
     <aside id="queue" class="queue hidden">
       <div class="queue-head">

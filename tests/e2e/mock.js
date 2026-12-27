@@ -51,6 +51,9 @@
       invoke: async (cmd, args) => {
         window.__glowCalls.push(cmd);
         if (cmd === 'load_library' && sessionStorage.getItem('empty')) return [];
+        // 2.5: окно рабочих мест. Помним, что просили, и отвечаем этим же.
+        if (cmd === 'win_geom') return window.__win || { rect: [320, 140, 1280, 800], max: false };
+        if (cmd === 'win_put') { (window.__puts = window.__puts || []).push(args); const w = window.__win || { rect: [320, 140, 1280, 800] }; window.__win = { rect: args.rect || (args.size ? [320, 140, ...args.size] : w.rect), max: args.max }; return null; }
         if (cmd === 'revive_take' && sessionStorage.getItem('revive')) return { at: 1, path: 'C:\\Music\\Afterglow\\3.wav#3', t: 4, playing: true };
         if (cmd === 'load_library' || cmd === 'scan_library') return tracks;
         if (cmd === 'store_read_all') return { _journal: '1', ...JSON.parse(sessionStorage.getItem('mockFiles') || '{}') };

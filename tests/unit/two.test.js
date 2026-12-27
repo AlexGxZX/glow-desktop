@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { adviseLite, readyCapsules, sidesOf } from '../../src/js/pure.js';
+import { adviseLite, afterClose, moveAt, readyCapsules, sidesOf } from '../../src/js/pure.js';
 
 const album = (n, sec) => Array.from({ length: n }, (_, i) => ({ path: `${i}`, duration: sec }));
 
@@ -47,4 +47,14 @@ test('3D-дом: мост со звуком Glow не затирает поля 
   const mine = [...ctor.matchAll(/this\.(\w+) = /g)].map((m) => m[1]);
   assert.ok(mine.length > 5);
   assert.deepEqual(mine.filter((x) => own.has(x)), []);
+});
+
+test('вкладки (2.5): что откроется после закрытия и перенос', () => {
+  assert.equal(afterClose(2, 0, 3), 1); // закрыли левее — открытая сдвинулась
+  assert.equal(afterClose(1, 2, 3), 1); // правее — ничего
+  assert.equal(afterClose(1, 1, 3), 1); // саму — следующая справа
+  assert.equal(afterClose(3, 3, 3), 2); // последнюю — соседняя слева
+  assert.equal(afterClose(0, 0, 1), 0);
+  assert.deepEqual(moveAt(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
+  assert.deepEqual(moveAt(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
 });

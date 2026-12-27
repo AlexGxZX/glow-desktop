@@ -23,6 +23,8 @@ import { applyDesktop, scan, watchFolders } from './library.js';
 import { updateNowPlaying, prepareNext, prev, renderNowRight, renderWave } from './player.js';
 import { S, curTrack, editor, engine, flushNow, meta, saveSettings, settings, track } from './state.js';
 import { applyAudio, applyVisualSettings, refreshTheme, viewHead } from './ui.js';
+import { DESKS } from './desks.js';
+import { togglePane } from './pane.js';
 import { setDensity, $, APP_VERSION, esc, invoke, toast, tracksWord } from './util.js';
 import { mxmStatusFill, pendingScrobbles, scheduleFlush, updateDiscord } from './online.js';
 import { render } from './views.js';
@@ -329,6 +331,12 @@ export function renderSettings(c) {
       ${row('Качество графики', 'Меньше — легче для слабых видеокарт: меньше частиц и детализация жидкого света', sel('quality', QUALITIES))}
     </div></div>
 
+    <div class="set-group"><div class="heading">Вкладки и рабочие места</div><div class="set-card">
+      ${row('Рабочее место', 'У каждого места свои панели, столбцы и размер окна. Glow запоминает их сам. Alt+1–4', `<div class="chips">${Object.entries(DESKS).map(([id, d]) => `<button class="chip${(settings.desk || '') === id ? ' on' : ''}" data-desk="${id}">${I[d.icon]}${d.name}</button>`).join('')}</div>`)}
+      ${row('Второе окно рядом', 'Плейлист, очередь или альбом рядом с медиатекой. Песни перетаскиваются прямо на место. Ctrl+\\', tog('paneOn', settings.paneOn))}
+      ${row('Помнить вкладки', 'После запуска откроются те же вкладки на тех же местах. Новая вкладка — Ctrl+T или средняя кнопка мыши по разделу', tog('tabsKeep', settings.tabsKeep !== false))}
+    </div></div>
+
     <div class="set-group"><div class="heading">Списки треков</div><div class="set-card">
       ${row('Столбцы в списке', 'Что показывать в строках. То же меню открывает правый щелчок по шапке списка. В узком окне лишнее прячется само', `<div class="chips col-chips">${COLS.map(([id]) => `<button class="chip${colsOn().includes(id) ? ' on' : ''}" data-col="${id}" aria-pressed="${colsOn().includes(id)}">${colName(id)}</button>`).join('')}${settings.trackCols ? `<button class="chip" data-col="">Как было</button>` : ''}</div>`)}
       ${row('Размер строк', 'Компактно — больше песен на экране, крупно — видно издалека', sel('listSize', SIZES))}
@@ -521,6 +529,10 @@ export function renderSettings(c) {
       <div><span class="kbd">[</span><span class="kbd">]</span> <span class="kbd">P</span></div><div>Сменить сцену визуализатора, закрепить</div>
       <div><span class="kbd">C</span></div><div>Снять клип</div>
       <div><span class="kbd">Ctrl</span><span class="kbd">B</span></div><div>Показать / скрыть боковое меню</div>
+      <div><span class="kbd">Ctrl</span><span class="kbd">T</span> <span class="kbd">W</span> <span class="kbd">Tab</span></div><div>Новая вкладка, закрыть, следующая</div>
+      <div><span class="kbd">Ctrl</span><span class="kbd">Shift</span><span class="kbd">T</span></div><div>Вернуть закрытую вкладку</div>
+      <div><span class="kbd">Ctrl</span><span class="kbd">\\</span></div><div>Второе окно рядом</div>
+      <div><span class="kbd">Alt</span><span class="kbd">1</span>–<span class="kbd">4</span></div><div>Рабочие места</div>
       <div><span class="kbd">N</span></div><div>Экран воспроизведения</div>
       <div><span class="kbd">Q</span> <span class="kbd">S</span> <span class="kbd">R</span></div><div>Очередь, перемешать, повтор</div>
       <div><span class="kbd">L</span> <span class="kbd">M</span></div><div>В избранное, без звука</div>
@@ -672,6 +684,7 @@ export function afterSetting(key, rerender = true) {
   if (key === 'tapSound') tapSound(materialOf(settings.style), 0.5);
   if (key === 'genreOn' || key === 'genreMap') checkGenreStyle(true);
   if (['style', 'styleMotifs', 'accentMode', 'nowBg', 'customAccent', 'glow', 'animations', 'contrast', 'md3Dynamic', 'md3Seed', 'md3Variant', 'md3Mode', 'glassBlur', 'glassAlpha', 'glassTint', 'glassLens'].includes(key)) refreshTheme();
+  if (key === 'paneOn') togglePane(settings.paneOn);
   if (key === 'listSize' || key === 'gridSize') { setDensity(settings.listSize, settings.gridSize); S.vl && S.vl.refresh(); }
   if (key === 'place') settings.place = +settings.place;
   if (key === 'qualTag') { updateNowPlaying(); S.vl && S.vl.refresh(); }

@@ -11,6 +11,7 @@ import { capsuleHides } from './capsule.js';
 import { rememberKnown } from './features.js';
 import { bpmOf, keyOf } from './bpmkey.js';
 import { camelot } from './pure.js';
+import { drawPane } from './pane.js';
 import { watchFolders } from './library.js';
 import { saveResume } from './player.js';
 import { sel } from './settings.js';
@@ -47,7 +48,7 @@ export const DEFAULTS = {
   // 2.2: кнопки-фильтры над списком; вкладка правой панели (queue | text | info).
   listChips: true, doing: '', doingWas: null, doingMusic: true, tidyTpl: 'album',
   // 2.2: голос (кнопка, ждать «Глоу», отвечать вслух) и «Радио Glow» (ведущий M1 | F1, раз во сколько песен).
-  voice: false, voiceWake: false, voiceTalk: true, radio: false, radioVoice: 'M1', radioEvery: '2', radioVol: 1, radioMood: 'live', panelTab: 'queue',
+  voice: false, voiceWake: false, voiceTalk: true, radio: false, radioVoice: 'M1', radioEvery: '2', radioVol: 1, radioMood: 'live', radioBell: true, panelTab: 'queue',
   volume: 0.8, muted: false, sort: 'title', sorts: {}, navOffer: false, bareWas: null,
   // Мини-плеер (1.32): скин (classic — прежний вид), масштаб, поверх окон, экран DISP.
   miniSkin: 'classic', miniScale: 1, miniTop: true, miniDisp: 0, miniSkinHint: false,
@@ -65,6 +66,8 @@ export const DEFAULTS = {
   unilight: true, luxPower: 0.7, realGlass: 'auto', ink: 'all', inkPower: 0.7, coverDust: true, motionCovers: true, holiday: true, rareDays: true, nyYear: 0,
   // Glow понимает музыку (1.39): разбор медиатеки в фоне, режиссёр, почерк, буквы, настроение текста, трек в кинотексте, диджей.
   mapAuto: true, director: true, trackPrint: true, letters: true, scapeCursor: false, lyrMood: true, kinoTrack: true, dj: false, djBars: '8',
+  // 2.5: вкладки (tabs — открытые, их запоминаем), второе окно (что в нём и ширина), рабочие места: нынешнее и что у каждого.
+  tabsKeep: true, tabs: null, paneOn: false, paneSrc: null, paneW: 400, desk: '', desks: {},
   // Подсказки (1.33): всплывашки, значки «?», точки «новое»; tipsTour — тур предложен; tipsSeen — погашенные точки.
   // 2.1: свет по инструментам и какие огни погашены; какие картины визуализатора не показывать.
   clipLook: 'show', clipSize: 'story', clipLen: 30, clipFps: 30, clipWords: true, clipMade: 0, trackCols: null,
@@ -144,6 +147,7 @@ export function setEditor(e) { editor = e; }
 /** Сохранить настройки, метаданные и очередь сразу, без задержки. */
 export function flushNow() {
   clearTimeout(saveSetT); clearTimeout(saveMetaT);
+  S.onFlush && S.onFlush();
   LS.set('settings', { ...settings, style: settings.style === '__edit' && editor ? editor.prevStyle : settings.style });
   touched = null; // всё, что могло измениться без saveMeta
   writeMeta();
@@ -251,6 +255,7 @@ export function setLibrary(tracks) {
   S.artistByName = artists;
   S.genres = [...genres.entries()].map(([name, list]) => ({ name, tracks: list })).sort((x, y) => coll.compare(x.name, y.name));
   S.folders = [...folders.entries()].map(([path, list]) => ({ path, tracks: list.sort(byTrackNo) })).sort((x, y) => coll.compare(folderName(x.path), folderName(y.path)) || coll.compare(x.path, y.path));
+  drawPane();
 }
 
 /**

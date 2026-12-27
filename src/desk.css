@@ -1,0 +1,67 @@
+/* Glow для ПК — desk.css (2.5): вкладки, второе окно и рабочие места. */
+
+/* ---------- Каркас: строка вкладок и ещё одна колонка ---------- */
+#app {
+  grid-template-columns: var(--sidebar) minmax(0, 1fr) auto auto;
+  grid-template-rows: var(--title) auto minmax(0, 1fr) var(--bar);
+  grid-template-areas: "title title title title" "side tabs pane queue" "side main pane queue" "bar bar bar bar";
+}
+
+/* ---------- Вкладки ---------- */
+#tabs { grid-area: tabs; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px 14px 6px; overflow-x: auto; scrollbar-width: none; }
+#tabs[hidden] { display: none; }
+#tabs::-webkit-scrollbar { display: none; }
+.tab {
+  flex: 0 1 200px; min-width: 92px; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px;
+  border-radius: 10px; color: var(--text); opacity: .78; white-space: nowrap; user-select: none; transition: background-color .15s, opacity .15s;
+}
+.tab:hover { background: var(--surface); opacity: 1; }
+.tab.on { background: rgb(var(--accent-rgb) / .16); opacity: 1; }
+.tab > svg { width: 16px; height: 16px; flex: none; }
+.tab > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 18px; }
+.tab-x, .tab-new { display: grid; place-items: center; flex: none; border-radius: 7px; color: inherit; opacity: .6; transition: background-color .15s, opacity .15s; }
+.tab-x { width: 24px; height: 24px; }
+.tab-new { width: 34px; height: 34px; border-radius: 10px; color: var(--text); }
+:is(.tab-x, .tab-new):hover { background: var(--surface-high, var(--surface)); opacity: 1; }
+:is(.tab-x, .tab-new) svg { width: 14px; height: 14px; }
+.tab-new svg { width: 16px; height: 16px; }
+
+/* ---------- Второе окно ---------- */
+#pane { grid-area: pane; position: relative; width: min(var(--pane, 400px), calc((100vw - var(--sidebar)) * .52)); min-width: 240px; }
+body.is-panel #pane { width: min(var(--pane, 400px), calc((100vw - var(--sidebar) - var(--queue)) * .52)); }
+#pane.hidden.bye { position: fixed; }
+#pane .queue-head { gap: 4px; padding: 12px 10px 2px 14px; }
+#pane-src { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 36px; padding: 0 8px; margin-left: -4px; border-radius: 10px; text-align: left; color: var(--text); font-weight: 600; font-size: 15px; }
+#pane-src:hover { background: var(--surface); }
+#pane-src span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pane-src svg { width: 18px; height: 18px; flex: none; }
+#pane-src svg:last-child { width: 14px; height: 14px; opacity: .7; }
+#pane-meta { padding: 0 18px 10px; }
+#pane-list { outline: none; }
+#pane-box { position: relative; }
+#pane-none { padding: 28px 16px; text-align: center; line-height: 1.5; }
+#pane-none[hidden] { display: none; }
+#pane .p-row { position: absolute; left: 0; right: 0; height: 52px; box-sizing: border-box; padding: 0 8px; user-select: none; }
+#pane .p-row .time { color: var(--muted); font-size: 12.5px; }
+#pane .p-row .q-x { position: absolute; right: 2px; width: 32px; height: 32px; }
+#pane .p-row:hover .q-x ~ .time, #pane .p-row:hover .time:has(+ .q-x) { opacity: 0; }
+#pane .p-row.sel { background: rgb(var(--accent-rgb) / .13); }
+#pane.act .p-row.sel { background: rgb(var(--accent-rgb) / .24); }
+#pane .p-row.missing { opacity: .45; }
+.pane-tip { max-width: 270px; padding: 8px 14px 6px; line-height: 1.4; }
+#pane-grip { position: absolute; z-index: 5; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; outline: none; }
+#pane-grip::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity .15s; }
+#pane-grip:is(:hover, :focus-visible)::after, body.pane-sizing #pane-grip::after { opacity: .8; }
+body.pane-sizing { cursor: col-resize; }
+body.pane-sizing #content { pointer-events: none; }
+body.editing :is(#pane, #tabs) { display: none; }
+
+/* Рядом второе окно: медиатеке досталась половина ширины. */
+@media (max-width: 1760px) { body.is-pane #pickbar .btn { font-size: 0; gap: 0; padding: 0 10px; } body.is-pane .mag-row { grid-template-columns: auto minmax(0, 1fr); } body.is-pane .mag-sound { grid-column: 1 / -1; } }
+
+/* ---------- Рабочие места ---------- */
+.mi-desk small { display: block; }
+
+/* «Тетрадь»: вкладки лежат на столе, открытая — закладка от самой тетради. */
+body.style-notebook .tab, body.style-notebook .tab-new { color: var(--cream); opacity: .92; }
+body.style-notebook .tab.on { background: #f1ecdf; color: var(--text); opacity: 1; }

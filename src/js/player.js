@@ -8,7 +8,7 @@ import { eqActive } from './peq.js';
 import { I } from './icons.js';
 import { parseLrc, lineAt, estimateWords, wordEnds } from './lyrics.js';
 import { BK, analyzeTrack, bkText } from './bpmkey.js';
-import { smartOrder } from './pure.js';
+import { moveItems, smartOrder } from './pure.js';
 import { findLrcInFolder, measureTrack } from './features.js';
 import { fetchOnlineLyrics, onlineSeeked, onlineStateChanged, onlineTrackChanged, scrobbleTick } from './online.js';
 import { updateMediaSession } from './main.js';
@@ -35,6 +35,7 @@ import { closeVideo, videoMedia, videoOpen } from './video.js';
 import { isYmPath, ymExtend, ymLocalCover, ymToggleLike, ymTrackChanged } from './yandex.js';
 import { $, $$, LANG, UNKNOWN_ARTIST, bigPic, clamp, esc, fmt, invoke, shuffleArr, toast, tracksWord } from './util.js';
 import { fadeHide, glideTo, show } from './glide.js';
+import { drawPane } from './pane.js';
 import { drawQueue } from './queuelist.js';
 import { toastUndo } from './undo.js';
 import { vinylBlocks, vinylDraw, vinylEnded, vinylNext, vinylOn, vinylQueue, vinylStarted, vinylWaits } from './vinyl.js';
@@ -272,6 +273,7 @@ export function toggleFav(path) {
   saveMeta([path]);
   updateButtons();
   S.vl && S.vl.refresh();
+  drawPane();
 }
 
 export function setRating(path, n) {
@@ -875,6 +877,7 @@ export function qItem(i, cls = '') {
 }
 
 export function renderQueue() {
+  drawPane();
   if (!S.queueOpen) return;
   const list = $('#queue-list');
   // 1.39.4: строки узнаём по треку (и номеру повтора) и переставляем, а не рисуем заново.
@@ -920,6 +923,36 @@ export function removeFromQueue(i) {
     if (S.orig && k >= 0) S.orig.splice(Math.min(k, S.orig.length), 0, p);
     afterQueueChange();
   });
+}
+
+/** Убрать из очереди сразу несколько (второе окно, 2.5). Играющая песня остаётся. */
+export function dropFromQueue(idxs) {
+  const at = idxs.filter((i) => i !== S.qi && S.queue[i] !== undefined);
+  if (at.length < 2) { if (at.length) removeFromQueue(at[0]); return; }
+  const drop = new Set(at), was = { q: S.queue, orig: S.orig }, gone = at.map((i) => S.queue[i]), now = S.queue.filter((_, i) => !drop.has(i));
+  S.qi -= at.filter((i) => i < S.qi).length;
+  S.queue = now;
+  if (S.orig) { S.orig = S.orig.slice(); for (const p of gone) { const k = S.orig.indexOf(p); if (k >= 0) S.orig.splice(k, 1); } }
+  const size = now.length;
+  afterQueueChange();
+  toastUndo(tl(`Убрано из очереди: ${tracksWord(at.length)}`), () => {
+    // Очередь с тех пор меняли: возвращать некуда.
+    if (S.queue !== now || now.length < size) return false;
+    const cur = S.queue[S.qi], k = was.q.indexOf(cur);
+    if (k < 0) return false;
+    S.queue = [...was.q, ...now.slice(size)]; S.qi = k; S.orig = was.orig && [...was.orig, ...now.slice(size)];
+    afterQueueChange();
+  });
+}
+
+/** Перенести песни очереди перед номером `to`. Возвращает номер первой на новом месте. */
+export function placeInQueue(idxs, to) {
+  const at = idxs.filter((i) => i > S.qi && i < S.queue.length);
+  if (!at.length) return -1;
+  const r = moveItems(S.queue, at, Math.max(S.qi + 1, to));
+  S.queue.splice(0, S.queue.length, ...r.list);
+  afterQueueChange();
+  return r.at;
 }
 
 export function clearQueue() {

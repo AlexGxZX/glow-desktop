@@ -1870,7 +1870,7 @@ await scenario('перетаскивание треков и «Отменить�
   check(await q() === want, 'трек встал не на то место очереди');
   await pg.waitForFunction(() => [...document.querySelectorAll('#queue-list .q-item')].every((e) => !e.style.transform), null, { timeout: 3000 });
   // Esc: ничего не изменилось.
-  await drag('.row[data-i="1"] .r-title', '#pl-list .nav[data-param="pA"]', { drop: false });
+  await drag('.row[data-i="3"] .r-title', '#pl-list .nav[data-param="pA"]', { drop: false });
   await pg.keyboard.press('Escape'); await pg.mouse.up(); await settle();
   check(await pl() === 0 && !(await pg.$('.drop-hot')), 'Esc не отменил перенос');
   // Удаление из очереди и Ctrl+Z.
@@ -3748,6 +3748,13 @@ await scenario('Радио Glow: спокойная ведущая, манера
   await pg.waitForFunction(() => (window.__said || []).length > 0, null, { timeout: 8000 });
   const x = await pg.evaluate(() => window.__sayArgs);
   check(x.voice === 'F2' && x.pace <= 1 && !/[!…]/.test(x.text), `ведущей ушло: ${JSON.stringify(x)}`);
+  // 2.5: колокольчик перед фразой — три ноты по два голоса; выключен — ни одной.
+  await pg.evaluate(() => { window.__osc = 0; const P = BaseAudioContext.prototype, f = P.createOscillator; P.createOscillator = function () { window.__osc++; return f.call(this); }; });
+  const say = async () => { const n = await pg.evaluate(() => { window.__osc = 0; return window.__said.length; }); await pg.click('[data-ttst]'); await pg.waitForFunction((k) => window.__said.length > k, n, { timeout: 8000 }); await sleep(700); return pg.evaluate(() => window.__osc); };
+  const loud = await say();
+  await pg.click('[data-toggle="radioBell"]');
+  const quiet = await say();
+  check(loud === 6 && quiet === 0, `колокольчик: включён ${loud}, выключен ${quiet}`);
 }, { init: "sessionStorage.setItem('tts', '1');" });
 
 await scenario('обмен кодом: примерить, вернуть, оставить (2.4)', async (pg) => {
@@ -3838,6 +3845,152 @@ await scenario('за окном: подсветка, обои, заставка,
   const n = (await calls('out_state')).length;
   await sleep(1500);
   check((await calls('out_state')).length - n <= 1, `лишние сообщения: ${(await calls('out_state')).length - n}`);
+});
+
+await scenario('вкладки, второе окно и рабочие места (2.5)', async (pg) => {
+  const top = () => pg.$eval('#content', (c) => Math.round(c.scrollTop));
+  const head = () => pg.$eval('.view-head .display', (e) => e.textContent.trim());
+  check(await pg.isHidden('#tabs'), 'полоса вкладок видна, хотя вкладка одна');
+  // ---------- Вкладки ----------
+  await pg.$eval('#content', (c) => { c.scrollTop = 900; });
+  await sleep(300);
+  await pg.click('#sidebar .nav[data-view="albums"]', { button: 'middle' });
+  await sleep(300);
+  check((await pg.$$('#tabs .tab')).length === 2 && await top() === 900, 'средняя кнопка: вкладка не в фоне');
+  await pg.keyboard.press('Control+Tab');
+  await sleep(300);
+  check(await head() === 'Альбомы' && await top() === 0, `вторая вкладка: ${await head()} ${await top()}`);
+  await pg.click('#content [data-go="album"]', { modifiers: ['Control'] });
+  check((await pg.$$('#tabs .tab')).length === 3 && await head() === 'Альбомы', 'Ctrl+щелчок по альбому');
+  await pg.keyboard.press('Control+3');
+  await sleep(300);
+  const album = await head();
+  await pg.screenshot({ path: path.join(shots, 'tabs.png') });
+  await pg.keyboard.press('Control+1');
+  await sleep(300);
+  check(await top() === 900, `место прокрутки: ${await top()}`);
+  await pg.keyboard.press('Control+3'); await pg.keyboard.press('Control+w');
+  await sleep(300);
+  check(await head() === 'Альбомы' && (await pg.$$('#tabs .tab')).length === 2, `после закрытия: ${await head()}`);
+  await pg.keyboard.press('Control+Shift+t');
+  await sleep(300);
+  check(await head() === album, 'закрытая вкладка не вернулась');
+  // Перетащить последнюю вкладку на первое место.
+  const box = async (sel) => { const b = await (await pg.$(sel)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height }; };
+  const a = await box('.tab[data-tab="2"]'), b0 = await box('.tab[data-tab="0"]');
+  await pg.mouse.move(a.x - 20, a.y); await pg.mouse.down(); await pg.mouse.move(b0.x - 40, a.y, { steps: 12 }); await pg.mouse.up();
+  check((await pg.$eval('.tab[data-tab="0"]', (e) => e.classList.contains('on') && e.textContent)).includes(album), 'вкладка не переехала');
+  // Перезапуск: те же вкладки, та же открыта, прокрутка соседней на месте.
+  await sleep(400);
+  await pg.reload();
+  await pg.waitForSelector('#tabs .tab');
+  await sleep(1500);
+  check((await pg.$$('#tabs .tab')).length === 3 && await head() === album, `после запуска: ${await head()}`);
+  await pg.keyboard.press('Control+2');
+  await sleep(300);
+  check(await top() === 900, `прокрутка после запуска: ${await top()}`);
+  await pg.keyboard.press('Control+3'); await pg.keyboard.press('Control+w'); await pg.keyboard.press('Control+1'); await pg.keyboard.press('Control+w');
+  await sleep(300);
+  check(await pg.isHidden('#tabs'), 'одна вкладка, а полоса осталась');
+  // ---------- Второе окно ----------
+  await inApp(pg, async () => {
+    const { S, meta, saveMeta } = await import('./js/state.js'), { renderPlaylists } = await import('./js/sidebar.js');
+    meta.playlists.push({ id: 'p25', name: 'Дорога', tracks: S.tracks.slice(20, 26).map((t) => t.path) });
+    saveMeta(); renderPlaylists();
+  });
+  await pg.$eval('#content', (c) => { c.scrollTop = 0; });
+  await pg.keyboard.press('Control+Backslash');
+  await pg.waitForSelector('#pane .p-row');
+  await sleep(350);
+  const list = () => inApp(pg, async () => { const { meta, S } = await import('./js/state.js'); return meta.playlists.find((p) => p.id === 'p25').tracks.map((p) => S.tracks.findIndex((t) => t.path === p)); });
+  const was = await list();
+  check((await pg.textContent('#pane-src')).includes('Дорога') && (await pg.$$('.p-row')).length === 6, 'в окне не плейлист');
+  const drag = async (from, to, dy = 0, shot = '') => {
+    const f = await box(from), t = await box(to);
+    await pg.mouse.move(f.x - 40, f.y); await pg.mouse.down(); await pg.mouse.move(f.x, f.y + 8, { steps: 3 }); await pg.mouse.move(t.x, t.y + dy, { steps: 8 });
+    await sleep(120);
+    if (shot) await pg.screenshot({ path: path.join(shots, shot) });
+    await pg.mouse.up(); await sleep(350);
+  };
+  // Две песни из медиатеки — между второй и третьей строкой.
+  await pg.click('.row[data-i="3"]'); await pg.click('.row[data-i="4"]', { modifiers: ['Shift'] });
+  await drag('.row[data-i="3"] .r-title', '.p-row[data-pi="2"]', -20, 'pane-drag.png');
+  let l = await list();
+  check(l.length === 8 && l[0] === was[0] && l[1] === was[1] && l[4] === was[2] && (await pg.$$('.p-row.sel')).length === 2, `вставка на место: ${was} → ${l}`);
+  // Переставить внутри окна: первую — в конец.
+  await drag('.p-row[data-pi="0"]', '.p-row[data-pi="7"]', 20);
+  l = await list();
+  check(l.at(-1) === was[0] && l.length === 8, `перестановка: ${l}`);
+  // Delete убирает из плейлиста, «Отменить» возвращает.
+  await pg.click('.p-row[data-pi="0"]'); await pg.keyboard.press('Shift+ArrowDown'); await pg.keyboard.press('Delete');
+  await sleep(200);
+  check((await list()).length === 6, `Delete: ${await list()}`);
+  await pg.click('.toast button');
+  await sleep(200);
+  check((await list()).join() === l.join(), 'отмена не вернула');
+  await pg.click('.p-row[data-pi="2"]', { clickCount: 2 });
+  await sleep(500);
+  check(await inApp(pg, async () => { const { S } = await import('./js/state.js'); return S.queue.length === 8 && S.qi === 2 && S.from.name === 'playlist'; }), 'двойной щелчок не включил плейлист');
+  // Очередь: перетащить из медиатеки сразу после играющей.
+  await pg.click('#pane-src');
+  await pg.screenshot({ path: path.join(shots, 'pane-menu.png') });
+  await pg.click('#menu [data-m="queue:"]');
+  await sleep(300);
+  await drag('.row[data-i="5"] .r-title', '.p-row[data-pi="3"]', -20);
+  check(await inApp(pg, async () => { const { S } = await import('./js/state.js'); return S.queue.length === 9 && S.qi === 2 && S.queue[3] === S.viewList[5].path; }), 'в очередь легло не туда');
+  await drag('.p-row[data-pi="3"]', '.p-row[data-pi="6"]', 20);
+  check(await inApp(pg, async () => { const { S } = await import('./js/state.js'); return S.queue[6] === S.viewList[5].path; }), 'очередь не переставилась');
+  await pg.click('.p-row[data-pi="0"]'); await pg.click('.p-row[data-pi="1"]', { modifiers: ['Control'] }); await pg.keyboard.press('Delete');
+  await sleep(200);
+  check(await inApp(pg, async () => { const { S } = await import('./js/state.js'); return S.queue.length === 7 && S.qi === 0; }), 'удаление из очереди сбило играющую');
+  await pg.click('.toast button'); await sleep(200);
+  check(await inApp(pg, async () => { const { S } = await import('./js/state.js'); return S.queue.length === 9 && S.qi === 2; }), 'очередь не вернулась');
+  // Альбом рядом — из меню карточки.
+  await pg.click('#sidebar .nav[data-view="albums"]');
+  await pg.click('#content [data-go="album"]', { button: 'right' });
+  await pg.click('#menu [data-m="near-pane"]');
+  await sleep(300);
+  check((await pg.$$('.p-row')).length === 9, 'альбом рядом не открылся');
+  // Ширина.
+  const g = await box('#pane-grip'), w0 = (await box('#pane')).w;
+  await pg.mouse.move(g.x, 400); await pg.mouse.down(); await pg.mouse.move(g.x + 80, 400, { steps: 4 }); await pg.mouse.up();
+  check(Math.abs((await box('#pane')).w - (w0 - 80)) < 3, `ширина: ${w0} → ${(await box('#pane')).w}`);
+  // ---------- Рабочие места ----------
+  await pg.click('#sidebar .nav[data-view="tracks"]');
+  await pg.click('#btn-desk'); await sleep(250);
+  await pg.screenshot({ path: path.join(shots, 'desk-menu.png') });
+  await pg.click('#menu [data-m="desk:listen"]');
+  await sleep(700);
+  const now = () => inApp(pg, async () => { const { S, settings } = await import('./js/state.js'); return { desk: settings.desk, nav: settings.sidebar.mode, q: S.queueOpen, tab: settings.panelTab, pane: settings.paneOn, size: settings.listSize, cols: settings.trackCols }; });
+  let n = await now();
+  check(n.desk === 'listen' && n.nav === 'compact' && n.q && n.tab === 'text' && !n.pane && n.size === 'large', `Слушаю: ${JSON.stringify(n)}`);
+  await pg.screenshot({ path: path.join(shots, 'desk-listen.png') });
+  await pg.keyboard.press('Alt+3'); await sleep(700);
+  n = await now();
+  check(n.nav === 'full' && !n.q && n.pane && n.size === 'small' && n.cols.length === 10, `Разбираю: ${JSON.stringify(n)}`);
+  await pg.screenshot({ path: path.join(shots, 'desk-sort.png') });
+  await pg.keyboard.press('Alt+4'); await sleep(700);
+  await pg.setViewportSize({ width: 960, height: 600 }); await sleep(400);
+  n = await now();
+  check(n.nav === 'hidden' && n.q && !n.pane, `Играю: ${JSON.stringify(n)}`);
+  await pg.screenshot({ path: path.join(shots, 'desk-game.png') });
+  await pg.setViewportSize({ width: 1280, height: 800 });
+  // «Слушаю» запоминает правку; обычное место возвращается, каким было.
+  await pg.keyboard.press('Alt+2'); await sleep(500);
+  await pg.keyboard.press('Control+b'); await sleep(200);
+  await pg.keyboard.press('Alt+1'); await sleep(500);
+  n = await now();
+  check(!n.desk && n.nav === 'full' && !n.q && n.pane && n.size === 'normal' && n.cols === null, `обычное: ${JSON.stringify(n)}`);
+  await pg.keyboard.press('Alt+2'); await sleep(500);
+  check((await now()).nav === 'hidden', 'правка места потерялась');
+  const puts = await pg.evaluate(() => window.__puts);
+  check(puts[0].size[0] === 1200 && puts[1].max && puts[2].size[1] === 600 && puts[4].rect[2] === 1280 && !puts[4].max, `окно: ${JSON.stringify(puts)}`);
+  // Перезапуск в рабочем месте: окно ставится до показа, панель открыта.
+  await pg.reload();
+  await pg.waitForSelector('.row:visible');
+  await sleep(1200);
+  n = await now();
+  check(n.desk === 'listen' && n.q && n.nav === 'hidden' && (await pg.evaluate(() => (window.__puts || []).length)) === 1, `после запуска: ${JSON.stringify(n)}`);
 });
 
 await browser.close();

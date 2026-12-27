@@ -96,7 +96,8 @@ export function trackMenu(e, t, ctx = {}) {
     <button class="mi" data-m="reveal">${I.folder}Показать в папке</button>`}`}
     ${ctx.playlistId !== undefined ? `<div class="mi-sep"></div><button class="mi" data-m="pl-remove">${I.trash}Убрать из плейлиста</button>` : ''}`;
   showMenu(html, e.clientX, e.clientY, async (cmd) => {
-    if (cmd === 'play') {
+    if (cmd === 'play' && ctx.play) ctx.play();
+    else if (cmd === 'play') {
       const i = S.viewList.indexOf(ctx.viewItem || t);
       playTracks(S.viewList.length && i >= 0 ? S.viewList : [t], Math.max(0, i));
     } else if (cmd === 'clip') openClip(t);

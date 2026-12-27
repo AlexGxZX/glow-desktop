@@ -1652,6 +1652,97 @@ fn win_toggle_max(window: WebviewWindow) {
     }
 }
 
+/// Где главное окно и какого оно размера: рабочие места (2.5).
+#[derive(serde::Serialize)]
+struct WinGeom {
+    rect: [i32; 4],
+    max: bool,
+}
+
+/// None — окно свёрнуто, на весь экран или стало мини-плеером: такой размер запоминать нельзя.
+#[tauri::command]
+async fn win_geom(window: WebviewWindow) -> Option<WinGeom> {
+    if window.is_minimized().ok()? || window.is_fullscreen().ok()? {
+        return None;
+    }
+    let (p, s) = (window.outer_position().ok()?, window.inner_size().ok()?);
+    let k = window.scale_factor().ok()?;
+    if (s.width as f64) < 959.0 * k || (s.height as f64) < 599.0 * k {
+        return None;
+    }
+    Some(WinGeom {
+        rect: [p.x, p.y, s.width as i32, s.height as i32],
+        max: window.is_maximized().unwrap_or(false),
+    })
+}
+
+/// Вписать окно в монитор, на котором его больше всего. Монитор могли отключить — тогда в первый.
+fn fit_rect(r: [i32; 4], screens: &[[i32; 4]]) -> [i32; 4] {
+    let over = |m: &[i32; 4]| {
+        let w = (r[0] as i64 + r[2] as i64).min(m[0] as i64 + m[2] as i64) - r[0].max(m[0]) as i64;
+        let h = (r[1] as i64 + r[3] as i64).min(m[1] as i64 + m[3] as i64) - r[1].max(m[1]) as i64;
+        w.max(0) * h.max(0)
+    };
+    let Some(first) = screens.first() else { return r };
+    let m = screens.iter().fold(first, |a, b| if over(b) > over(a) { b } else { a });
+    let (w, h) = (r[2].min(m[2]), r[3].min(m[3]));
+    [r[0].clamp(m[0], m[0] + m[2] - w), r[1].clamp(m[1], m[1] + m[3] - h), w, h]
+}
+
+/// Поставить окно: rect — точное место, size — только размер вокруг прежнего центра (логические px).
+#[tauri::command]
+async fn win_put(window: WebviewWindow, rect: Option<[i32; 4]>, size: Option<[f64; 2]>, max: bool) {
+    if window.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    if rect.is_some() || size.is_some() {
+        if window.is_maximized().unwrap_or(false) {
+            let _ = window.unmaximize();
+        }
+        let screens: Vec<[i32; 4]> = window
+            .available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| {
+                let a = m.work_area();
+                [a.position.x, a.position.y, a.size.width as i32, a.size.height as i32]
+            })
+            .collect();
+        let want = rect.or_else(|| {
+            let (s, k) = (size?, window.scale_factor().ok()?);
+            let (p, o) = (window.outer_position().ok()?, window.inner_size().ok()?);
+            let (w, h) = ((s[0].clamp(960.0, 8000.0) * k) as i32, (s[1].clamp(600.0, 8000.0) * k) as i32);
+            Some([p.x + (o.width as i32 - w) / 2, p.y + (o.height as i32 - h) / 2, w, h])
+        });
+        if let Some(r) = want {
+            let [x, y, w, h] = fit_rect(r, &screens);
+            let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+            let _ = window.set_size(tauri::PhysicalSize::new(w.max(1) as u32, h.max(1) as u32));
+        }
+    }
+    if max && !window.is_maximized().unwrap_or(false) {
+        let _ = window.maximize();
+    }
+}
+
+#[cfg(test)]
+mod desk_tests {
+    use super::fit_rect;
+
+    #[test]
+    fn window_stays_on_a_screen() {
+        let two = [[0, 0, 1920, 1040], [1920, 0, 2560, 1400]];
+        assert_eq!(fit_rect([100, 50, 1200, 800], &two), [100, 50, 1200, 800]);
+        // Большая часть на втором мониторе: остаётся на нём.
+        assert_eq!(fit_rect([1800, 50, 1200, 800], &two), [1920, 50, 1200, 800]);
+        // Второй монитор отключили.
+        assert_eq!(fit_rect([2500, 300, 1200, 800], &two[..1]), [720, 240, 1200, 800]);
+        // Больше экрана.
+        assert_eq!(fit_rect([-50, -50, 3000, 2000], &two[..1]), [0, 0, 1920, 1040]);
+        assert_eq!(fit_rect([5, 5, 10, 10], &[]), [5, 5, 10, 10]);
+    }
+}
+
 /// Полный экран для видео (1.26).
 #[tauri::command]
 fn win_fullscreen(window: WebviewWindow, on: bool) {
@@ -1898,6 +1989,8 @@ pub fn run() {
             reveal,
             win_minimize,
             win_toggle_max,
+            win_geom,
+            win_put,
             win_close,
             set_mini,
             mini_geom,

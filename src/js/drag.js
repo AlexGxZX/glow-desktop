@@ -8,8 +8,9 @@ import { t as tl } from './i18n.js';
 import { I } from './icons.js';
 import { coverHtml } from './ui.js';
 import { picked, pickedPlaces, selectRow } from './handlers.js';
-import { addToPlaylist, moveInPlaylist, newPlaylist, saveSidebar } from './sidebar.js';
-import { insertInQueue, toggleFav, toggleQueue } from './player.js';
+import { addToPlaylist, insertInPlaylist, moveInPlaylist, newPlaylist, saveSidebar } from './sidebar.js';
+import { paneMark, paneSpot, paneTake } from './pane.js';
+import { insertInQueue, placeInQueue, toggleFav, toggleQueue } from './player.js';
 
 const soft = () => settings.animations !== false && !document.hidden;
 const EDGE = 40;
@@ -35,7 +36,7 @@ function bindDrag(root, { pick, ghost, over, drop, end }) {
   const tick = () => {
     raf = 0;
     if (!d || !d.g) return;
-    const el = under(), box = el && el.closest(d.what.order ? '#sidebar, #queue-list, #content' : '#sidebar, #queue-list');
+    const el = under(), box = el && el.closest(d.what.order || d.what.pane ? '#sidebar, #queue-list, #pane-list, #content' : '#sidebar, #queue-list, #pane-list');
     if (box) edgeScroll(box, d.py);
     over(d.what, el, d.py, d.g);
     raf = requestAnimationFrame(tick);
@@ -103,12 +104,20 @@ function mark(el) {
 /** Куда попадёт трек, если отпустить здесь. */
 function targetOf(el, y, x) {
   if (!el) return null;
-  // Свой порядок в плейлисте (2.1.1): место между строками самого списка.
-  if (x.order && el.closest('#content')) {
-    const box = S.vl && S.vl.box;
-    if (!box || !box.isConnected) return null;
+  // Второе окно (2.5): место между строками плейлиста или очереди в нём.
+  if (el.closest('#pane')) {
+    const at = paneSpot(y, x);
+    if (!at) return null;
+    const same = (at.kind === 'playlist' && x.order && x.order.id === at.id) || (at.kind === 'queue' && x.queue);
+    return { el: null, near: at, line: at.line, kind: at.kind === 'fav' ? 'fav' : 'near', same, hint: tl(at.kind === 'fav' ? 'В избранное' : same ? 'Переставить сюда' : 'Добавить сюда') };
+  }
+  // Свой порядок в плейлисте (2.1.1): место между строками самого списка. Из второго окна сюда можно и добавить.
+  if (el.closest('#content')) {
+    const box = S.vl && S.vl.box, c = S.viewCtx;
+    if (!box || !box.isConnected || S.view.name !== 'playlist' || c.playlistId !== S.view.param || !c.own || !(x.order && x.order.id === c.playlistId || x.pane)) return null;
+    const add = !x.order || x.order.id !== c.playlistId;
     const r = box.getBoundingClientRect(), k = Math.max(0, Math.min(S.viewList.length, Math.round((y - r.top) / ROW)));
-    return { el: null, kind: 'order', k, line: { x: r.left, y: r.top + k * ROW, w: r.width }, hint: tl('Переставить сюда') };
+    return { el: null, kind: add ? 'add' : 'order', k, line: { x: r.left, y: r.top + k * ROW, w: r.width }, hint: tl(add ? 'Добавить сюда' : 'Переставить сюда') };
   }
   const nav = el.closest('#sidebar .nav[data-view="playlist"]');
   if (nav) return { el: nav, id: nav.dataset.param, hint: tl(`В плейлист «${nav.textContent.trim()}»`), kind: 'pl' };
@@ -154,7 +163,7 @@ function markLine(at) {
 }
 
 function bindTracks() {
-  bindDrag($('#content'), {
+  const how = {
     pick(e) {
       if (e.target.closest('button, a, input, select, [data-act], .sl')) return null;
       const row = e.target.closest('.row[data-i]');
@@ -195,8 +204,20 @@ function bindTracks() {
         if (row >= 0) { selectRow(row); if (x.order.at.length > 1) selectRow(row + x.order.at.length - 1, { range: true }); }
         return true;
       }
+      // Второе окно: песни того же списка переставляются, чужие — добавляются.
+      if (to.kind === 'near' && to.same) {
+        const at = x.order ? moveInPlaylist(x.order.id, x.order.at, to.near.to) : placeInQueue(x.queue, to.near.to);
+        if (at >= 0) paneMark(at, (x.order ? x.order.at : x.queue).length);
+        return true;
+      }
       if (!x.list.length) return false;
       const paths = x.list.map((t) => t.path);
+      if (to.kind === 'add') { const c = S.viewCtx; insertInPlaylist(c.playlistId, paths, to.k < c.idx.length ? c.idx[to.k] : c.idx[c.idx.length - 1] + 1); return true; }
+      if (to.kind === 'near') {
+        if (to.near.kind === 'queue') { insertInQueue(paths, to.near.to); paneMark(to.near.to, paths.length); }
+        else { const r = insertInPlaylist(to.near.id, paths, to.near.to); paneMark(r.at, r.n); }
+        return true;
+      }
       if (to.kind === 'pl') addToPlaylist(to.id, paths);
       else if (to.kind === 'new') newPlaylist(paths);
       else if (to.kind === 'fav') { for (const p of paths) if (!isFav(p)) toggleFav(p); }
@@ -204,7 +225,9 @@ function bindTracks() {
       return true;
     },
     end() { clearTimeout(openT); openT = 0; mark(null); openGap(null); markLine(null); },
-  });
+  };
+  bindDrag($('#content'), how);
+  bindDrag($('#pane-list'), { ...how, pick: paneTake });
 }
 
 // ---------- Настройка меню ----------

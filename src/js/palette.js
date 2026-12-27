@@ -22,6 +22,9 @@ import { afterSetting, renderSettings, useStyle } from './settings.js';
 import { isSimple, placeName, setSettingsMode, showSetting } from './setpages.js';
 import { radioOn } from './radio.js';
 import { voiceListen } from './voice.js';
+import { DESKS, toDesk } from './desks.js';
+import { togglePane } from './pane.js';
+import { openTab, reopenTab } from './tabs.js';
 import { DOING, doingToggle } from './modes.js';
 import { BUILTIN_NAV, toggleNav } from './sidebar.js';
 import { LS, S, curTrack, engine, isFav, meta, saveSettings, settings } from './state.js';
@@ -78,6 +81,10 @@ function actions() {
     ['s0', 'timer', 'Выключить таймер сна', () => setSleep(0)],
     ['mini', 'mini', 'Мини-плеер', openMiniPlayer],
     ['nav', 'sidebar', 'Показать или скрыть боковое меню', toggleNav],
+    ...Object.entries(DESKS).map(([k, d]) => [`dk-${k || 'main'}`, d.icon, `${tl('Рабочее место')}: ${tl(d.name)}`, () => toDesk(k)]),
+    ['tabnew', 'tab', 'Новая вкладка', () => openTab()],
+    ['tabback', 'tab', 'Вернуть закрытую вкладку', reopenTab],
+    ['pane', 'split', settings.paneOn ? 'Закрыть второе окно' : 'Второе окно рядом', () => togglePane()],
     ['scan', 'refresh', 'Пересканировать медиатеку', () => scan()],
     ['folder', 'folder', 'Добавить папку с музыкой', addFolder],
     ['reveal', 'folder', 'Показать играющий файл в папке', has(() => { const c = curTrack(); if (!c.ym) invoke('reveal', { path: c.path }); })],

@@ -58,6 +58,9 @@ import { initFilter, openFilter } from './filter.js';
 import { closePeek, gridPicked, openPeek, peekKey, selectCard } from './peek.js';
 import { drawPickbar } from './pickbar.js';
 import { initPanel, panelTab } from './panel.js';
+import { initPane, nearCmd, nearItems, paneKey } from './pane.js';
+import { initTabs, tabKey } from './tabs.js';
+import { deskKey, toDesk } from './desks.js';
 
 /** Мини-плеер из быстрого поиска (1.38). */
 export const openMiniPlayer = () => setMini(true);
@@ -131,8 +134,9 @@ export function bindUi() {
       const kind = ag.dataset.go, key = ag.dataset.key;
       const list = kind === 'artist' ? (S.artistByName.get(key) || { tracks: [] }).tracks : ((S.genres.find((g) => g.name === key) || { tracks: [] }).tracks);
       showMenu(`<button class="mi" data-m="play">${I.play}Слушать</button><button class="mi" data-m="shuffle">${I.shuffle}Перемешать</button>
-        <button class="mi" data-m="queue">${I.queue}Добавить в очередь</button><div class="mi-sep"></div><button class="mi" data-m="pin">${I.pin}Закрепить в меню</button>`,
+        <button class="mi" data-m="queue">${I.queue}Добавить в очередь</button><div class="mi-sep"></div>${nearItems(kind)}<button class="mi" data-m="pin">${I.pin}Закрепить в меню</button>`,
       e.clientX, e.clientY, (cmd) => {
+        if (nearCmd(cmd, kind, key)) return;
         if (cmd === 'play') playTracks(list, 0);
         else if (cmd === 'shuffle' && list.length) playTracks(list, Math.floor(Math.random() * list.length), { shuffle: true });
         else if (cmd === 'queue') addToQueue(list.map((x) => x.path));
@@ -160,8 +164,9 @@ export function bindUi() {
       const pls = meta.playlists.map((p) => `<button class="mi" data-m="pl:${esc(p.id)}">${I.playlist}<span class="grow">${esc(p.name)}</span></button>`).join('');
       showMenu(`<button class="mi" data-m="play">${I.play}Слушать альбом</button>${card.dataset.gi !== undefined ? `<button class="mi" data-m="peek">${I.eye}Быстрый взгляд</button>` : ''}<button class="mi" data-m="next">${I.next}Играть следующим</button><button class="mi" data-m="queue">${I.queue}Добавить в очередь</button>
         <div class="submenu"><button class="mi">${I.playlist}<span class="grow">В плейлист</span>${I.right}</button><div class="menu"><button class="mi" data-m="pl-new">${I.plus}Новый плейлист</button>${pls}</div></div>
-        <div class="mi-sep"></div><button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="tags">${I.edit}Изменить альбом и обложку…</button>${a.tracks[0].ym ? '' : `${motionMenu(a.tracks[0], true)}<button class="mi" data-m="kar-prep">${I.mic}Подготовить для караоке</button>`}`,
+        <div class="mi-sep"></div>${nearItems('album')}<button class="mi" data-m="pin">${I.pin}Закрепить в меню</button><button class="mi" data-m="tags">${I.edit}Изменить альбом и обложку…</button>${a.tracks[0].ym ? '' : `${motionMenu(a.tracks[0], true)}<button class="mi" data-m="kar-prep">${I.mic}Подготовить для караоке</button>`}`,
       e.clientX, e.clientY, (cmd) => {
+        if (nearCmd(cmd, 'album', a.key)) return;
         if (cmd === 'pin') pinToSidebar('album', a.key, a.name);
         else if (cmd === 'tags') tagEditor(a.tracks, true);
         else if (cmd === 'kar-prep') prepareKaraoke(a.tracks);
@@ -295,7 +300,7 @@ export function bindUi() {
   });
   $('#now-cover').addEventListener('wheel', (e) => { e.preventDefault(); e.deltaY > 0 ? next() : prev(); }, { passive: false });
 
-  initKino(); initMilk(); initPanel();
+  initKino(); initMilk(); initPanel(); initTabs(); initPane();
   $('#now-clip').onclick = () => openClipMaker();
 
   // Мини-плеер: клик по обложке — открыть обычное окно с экраном воспроизведения.
@@ -570,6 +575,8 @@ export async function onContentClick(e) {
   const cb = t.closest('[data-cols]');
   if (cb) { const r = cb.getBoundingClientRect(); colsMenu(r.left, r.bottom + 6); return; }
   const co = t.closest('[data-col]');
+  const dk = t.closest('[data-desk]');
+  if (dk) { toDesk(dk.dataset.desk); return; }
   if (co) { if (co.dataset.col) flipCol(co.dataset.col); else settings.trackCols = null; afterSetting('trackCols'); return; }
   const il = t.closest('.inst-lamps [data-inst]');
   if (il) { const k = il.dataset.inst, off = settings.instOff || []; settings.instOff = off.includes(k) ? off.filter((x) => x !== k) : [...off, k]; afterSetting('instOff'); return; }
@@ -593,6 +600,8 @@ export function onKey(e) {
   // Быстрый поиск (1.38): из любого места, даже когда курсор в поле ввода.
   if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'Space' && settings.voice) { e.preventDefault(); voiceListen(); return; }
   if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyK') { e.preventDefault(); togglePalette(); return; }
+  // Вкладки, второе окно и рабочие места (2.5) — тоже отовсюду, но не поверх открытого окна.
+  if (!S.mini && !topModal() && !S.navEdit && (tabKey(e) || deskKey(e))) { e.preventDefault(); hideMenu(); return; }
   if (e.key === 'Escape') {
     if (!$('#menu').classList.contains('hidden')) { hideMenu(); return; }
     const m = topModal();
@@ -604,6 +613,7 @@ export function onKey(e) {
     if (S.nowOpen) { closeNow(); return; }
     if (S.mini) return;
     if (typing) e.target.blur();
+    else if (paneKey(e)) return;
     else if (closePeek()) return;
     else if (S.sel >= 0 || S.pick.size) selectRow(-1);
     else if (gridPicked()) selectCard(-1);
@@ -612,6 +622,7 @@ export function onKey(e) {
   }
   const ctrlF = e.ctrlKey && !e.altKey && e.code === 'KeyF';
   if ((typing && !(ctrlF && e.target.classList.contains('flt-in'))) || topModal()) return;
+  if (paneKey(e)) { e.preventDefault(); return; }
   if (peekKey(e)) return;
   if (e.altKey && (e.code === 'ArrowLeft' || e.code === 'Backspace')) { e.preventDefault(); if (S.nowOpen) closeNow(); else goBack(); return; }
   const k = e.key.toLowerCase();

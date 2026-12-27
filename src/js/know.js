@@ -8,6 +8,9 @@ import { I } from './icons.js';
 import { karaokeOn, openKaraoke } from './karaoke.js';
 import { kinoOn, toggleKino } from './kinetic.js';
 import { openClipMaker } from './clip.js';
+import { toDesk } from './desks.js';
+import { togglePane } from './pane.js';
+import { openTab, tabsOn } from './tabs.js';
 import { milkOn, toggleMilk } from './milkshow.js';
 import { openNow } from './player.js';
 import { togglePalette } from './palette.js';
@@ -65,6 +68,12 @@ const CARDS = [
     'Под запросом видно, как Glow его понял. Удачный поиск можно сохранить подборкой, она обновляется сама.', () => '<div class="kn-ask"><b></b><span></span><span></span><span></span></div>', 'Попробовать', () => { const s = document.querySelector('#search'); s.focus(); s.select(); }, () => S.askTried],
   ['voice', 'voice', 'Голосовое управление', 'Скажи «включи похожее» или «таймер сна на полчаса». Интернет не нужен.',
     'Кнопка с волной вверху или Ctrl+Пробел. Когда договоришь, Glow поймёт сам.', () => '<div class="kn-voice"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>', 'Настроить', () => showSetting('extra', 'Голосовые команды', 'voice'), () => settings.voice],
+  ['pane', 'split', 'Два окна рядом', 'Слева медиатека, справа плейлист или очередь. Песни перетаскиваются прямо на нужное место.',
+    'Ctrl+\\ открывает второе окно. Название вверху выбирает, что в нём показать.', () => '<div class="kn-cols"><i></i><i></i></div>', 'Открыть рядом', () => { if (!settings.paneOn) togglePane(true); go('tracks'); }, () => settings.paneOn || !!settings.paneSrc],
+  ['tabs', 'tab', 'Вкладки', 'Как в браузере: альбом в одной, плейлист в другой. Каждая помнит место, где ты остановился.',
+    'Средняя кнопка мыши по альбому или разделу открывает его в новой вкладке. Ctrl+W закрывает, Ctrl+Shift+T возвращает.', () => '<div class="kn-cols"><i></i><i></i><i></i></div>', 'Новая вкладка', () => openTab(), () => tabsOn()],
+  ['desks', 'desk', 'Рабочие места', '«Слушаю», «Разбираю музыку», «Играю»: у каждого свои панели, столбцы и размер окна.',
+    'Alt+1–4 или кнопка вверху справа. Поменяй что угодно, место это запомнит.', () => '<div class="kn-cols"><i></i><i></i><i></i><i></i></div>', 'Попробовать', () => toDesk('sort'), () => !!settings.desk || Object.keys(settings.desks || {}).length > 0],
   ['cols', 'columns', 'Свои столбцы', 'Список треков показывает то, что нужно тебе: темп, год, жанр, битрейт, дату добавления.',
     'Правый щелчок по шапке списка открывает выбор. Когда окно узкое, лишние столбцы прячутся сами.', () => '<div class="kn-cols"><i></i><i></i><i></i><i></i></div>', 'К трекам', () => go('tracks'), () => Array.isArray(settings.trackCols)],
   ['vinyl', 'album', 'Режим винила', 'Альбом целиком: без перемоток и пропусков, а между сторонами пластинку надо перевернуть.',

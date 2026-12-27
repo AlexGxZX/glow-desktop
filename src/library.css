@@ -221,7 +221,7 @@ body.rglass :is(.sky-info, .sky-zoom) { bottom: calc(var(--bar) + 22px); }
 .menu .mi.mi-doing { max-width: 380px; height: auto; min-height: 0; padding-top: 8px; padding-bottom: 8px; line-height: 20px; }
 .menu .mi-doing .grow > span { display: block; }
 .menu .mi-doing small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 16px; color: var(--muted); white-space: normal; }
-#btn-doing.on { color: var(--accent); }
+:is(#btn-doing, #btn-desk).on { color: var(--accent); }
 /* «Сон»: экран темнее и теплее. Слой не ловит нажатия и ничего не размывает. */
 body::after { content: ''; position: fixed; inset: 0; z-index: 9000; pointer-events: none; background: #1a0a00; opacity: 0; visibility: hidden; transition: opacity 1.6s, visibility 0s 1.6s; }
 body.doing-sleep::after { opacity: .46; visibility: visible; transition: opacity 1.6s; }

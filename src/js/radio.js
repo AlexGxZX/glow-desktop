@@ -40,6 +40,7 @@ export const voiceKind = () => (TTS.ready ? 'glow' : winVoice() ? 'win' : '');
 
 /** Сказать фразу. Обещание — когда договорил (или не вышло). */
 export async function speak(line, { chime = false } = {}) {
+  if (settings.radioBell === false) chime = false;
   const { text, say: as = text, pace = 1.05 } = typeof line === 'string' ? { text: line } : line, say = stresses(as, settings.radioSay);
   hush();
   const id = ++R.seq;
