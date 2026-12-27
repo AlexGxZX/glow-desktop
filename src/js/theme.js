@@ -716,7 +716,8 @@ export function extractPalette(url) {
         resolve(null);
       }
     };
-    img.onerror = () => resolve(null);
+    // Обложка не открылась: помним это пять секунд, иначе в мастерской стиль ждал бы её на каждом шаге ползунка.
+    img.onerror = () => { paletteCache.set(url, null); setTimeout(() => { if (paletteCache.get(url) === null) paletteCache.delete(url); }, 5000); resolve(null); };
     img.src = url;
   });
 }
@@ -893,7 +894,8 @@ export function applyTheme(settings, palette) {
   if (!css) { css = document.createElement('style'); css.id = 'user-css'; document.head.appendChild(css); }
   // Стили, сохранённые до 2.3.2, новых слоёв не знают и рисуются как раньше.
   const kit = st.user && st.layers.light ? st.layers : null;
-  css.textContent = st.user ? `${kit ? kitCss(kit) : ''}\n${st.css || ''}` : '';
+  const text = st.user ? `${kit ? kitCss(kit) : ''}\n${st.css || ''}` : '';
+  if (css.textContent !== text) css.textContent = text; // новая запись заставляет браузер пересчитать всё окно
   kitSync(kit);
   if (kit && st.bodyFont && st.bodyFont !== 'system') bs.setProperty('--font', FONT_STACKS[st.bodyFont]);
   else bs.removeProperty('--font');

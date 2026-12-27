@@ -1516,7 +1516,9 @@ body[data-play="squircle"] :is(.play-btn, .card-play) { border-radius: 32%; }
 body[data-play="square"] :is(.play-btn, .card-play) { border-radius: min(var(--radius), 4px); }
 body[data-play="ring"] .play-btn { background: transparent; color: var(--accent-text); border: 1.5px solid var(--accent); box-shadow: 0 0 18px rgb(var(--accent-rgb) / calc(.5 * var(--glow) + .1)), inset 0 0 12px rgb(var(--accent-rgb) / .18); }
 body[data-play="ring"] .controls.big .play-btn { width: 72px; height: 72px; border-width: 2px; }
-body[data-play="ring"] .card-play { background: rgb(0 0 0 / .55); color: var(--accent-text); border: 1.5px solid var(--accent); backdrop-filter: blur(8px); }
+body[data-play="ring"] .card-play { background: rgb(0 0 0 / .55); color: var(--accent-text); border: 1.5px solid var(--accent); }
+/* Размытие нужно только видимой кнопке: у спрятанных оно зря грузило видеокарту на каждой карточке. */
+body[data-play="ring"] .card:hover .card-play, body[data-play="ring"][data-lib="poster"] .card-play { backdrop-filter: blur(8px); }
 body[data-play="fab"] :is(.play-btn, .card-play) { border-radius: 16px; background: var(--p-container); color: var(--on-p-container); box-shadow: 0 4px 10px rgb(0 0 0 / .28); }
 body[data-play="fab"] .controls.big .play-btn { width: 96px; height: 64px; border-radius: 22px; }
 body[data-play="fab"] .playerbar .play-btn { width: 52px; border-radius: 14px; }

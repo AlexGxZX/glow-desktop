@@ -53,7 +53,7 @@ void main(){
   else { float sh = I*(1.-V)*power*.5; o = vec4(max(vec3(0.),col*amt*.62+dn*step(.004,amt)), sh); }
 }`;
 
-const L = { cv: null, gl: null, prog: null, slot: {}, dead: false, raf: 0, last: 0, on: false, k: 0, beat: 0, ver: -1, still: 0, src: null, boxes: [], boxAt: 0, scanT: 0, frames: 0, until: 0 };
+const L = { cv: null, gl: null, prog: null, slot: {}, dead: false, raf: 0, last: 0, on: false, k: 0, beat: 0, ver: -1, still: 0, src: null, boxes: [], boxAt: 0, scanT: 0, frames: 0, until: 0, late: [] };
 
 // У стилей из scapes.js свет обложки уже есть в самом фоне.
 export const luxOn = () => settings.unilight !== false && !document.body.classList.contains('scape') && !S.mini && !!S.theme && !document.body.classList.contains('vid-open') && document.body.classList.contains('has-track');
@@ -242,6 +242,7 @@ export function placeLux() {
     kick();
   }
   // Цвета доезжают плавно: пересчитываем грани в начале и в конце.
-  litScan(); setTimeout(litScan, 550); setTimeout(litScan, 1250);
+  litScan(); for (const t of L.late) clearTimeout(t);
+  L.late = [setTimeout(litScan, 550), setTimeout(litScan, 1250)];
 }
 export const luxState = () => L;

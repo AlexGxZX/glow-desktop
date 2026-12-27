@@ -2525,7 +2525,8 @@ async function openStudio(pg) {
   await pg.waitForSelector('#editor:not(.hidden) .st-rail');
   await sleep(300);
 }
-const click = (pg, sel) => pg.$eval(sel, (e) => e.click());
+// Ищем и жмём за один заход: панель перерисовывается сама, и найденная раньше кнопка могла уже уйти из окна.
+const click = async (pg, sel) => { await pg.waitForSelector(sel, { state: 'attached' }); await pg.evaluate((q) => document.querySelector(q).click(), sel); };
 
 await scenario('мастерская: старый стиль рисуется как раньше (2.3.2)', async (pg) => {
   // Стиль сохранён до 2.3.2: слоёв light, air и других в нём нет.
@@ -2601,6 +2602,31 @@ await scenario('мастерская: «Слои» открываются сно
   await sleep(300);
   await go('objs');
   check(await opened(), '«Слои» не открылись у сохранённого стиля');
+});
+
+await scenario('мастерская: ползунок не пересчитывает свет на каждой обложке (2.3.3)', async (pg) => {
+  await pg.dblclick('.row[data-i="0"]');
+  await openStudio(pg);
+  await pg.evaluate(async () => (await import('./js/views.js')).go('albums'));
+  await click(pg, '#editor [data-sec="size"]');
+  await sleep(1800);
+  const n = await pg.evaluate(() => new Promise((done) => {
+    let edits = 0, i = 0, gap = 0, was = performance.now();
+    const mo = new MutationObserver((l) => { edits += l.length; });
+    for (const el of document.querySelectorAll('.card-art')) mo.observe(el, { attributes: true });
+    const id = setInterval(() => {
+      const now = performance.now(); gap = Math.max(gap, now - was); was = now;
+      const s = document.querySelector('#editor [data-r="size.gap"]');
+      s.value = 5 + i;
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+      if (++i === 20) { clearInterval(id); done({ edits, gap, cards: document.querySelectorAll('.card-art').length }); }
+    }, 25);
+  }));
+  check(n.cards > 3, `карточек: ${n.cards}`);
+  // На загруженной машине шаг сам длиннее паузы, и пересчёт между шагами законный: тогда число не судим.
+  check(n.gap > 190 || n.edits < n.cards * 15, `ползунок правил обложки ${n.edits} раз при ${n.cards} карточках`);
+  await sleep(1800);
+  check(await pg.$('.card-art.lt'), 'после ползунка свет на обложки не вернулся');
 });
 
 await scenario('мастерская: живые картины рисуются, свой плеер уходит в пресеты (2.3.2)', async (pg) => {

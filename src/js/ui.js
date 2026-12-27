@@ -20,7 +20,7 @@ import { go, render } from './views.js';
 import { applyWeather } from './weather.js';
 import { askRows, rowPrint } from './print.js';
 import { dressTitle } from './letters.js';
-import { scapeOn } from './scapes.js';
+import { placeScape, scapeOn } from './scapes.js';
 import { placeStage } from './stage.js';
 import { applyPlayerLook, normalizePlayer } from './playerlook.js';
 import { nowLook } from './stylekit.js';
@@ -35,6 +35,18 @@ import { drawPickbar } from './pickbar.js';
 // ================= Тема =================
 
 export let themeReq = 0;
+let stageT = 0;
+/**
+ * Свет, краска и стекло под новый стиль. В мастерской стиль меняется на каждом шаге ползунка, а пересчитать грани
+ * всех обложек на экране долго: там ждём, пока ползунок остановится. Живая картина меняется сразу.
+ */
+function stageSoon() {
+  clearTimeout(stageT); stageT = 0;
+  if (!document.body.classList.contains('editing')) { placeStage(); return; }
+  placeScape();
+  stageT = setTimeout(placeStage, 200);
+}
+
 export async function refreshTheme() {
   const t = curTrack();
   const url = t && t.cover ? picSrc(t.cover, 512) : null;
@@ -53,7 +65,7 @@ export async function refreshTheme() {
   visuals.setTheme(backgroundTheme(S.theme));
   ambient.set(S.theme.fx || (settings.styleMotifs !== false ? S.theme.motif : null), S.theme, settings.animations);
   applyWeather();
-  placeStage();
+  stageSoon();
   // Яркая обложка — стекло темнее, чтобы кнопки и время читались (1.40): 0 — обычная, 1 — светлая и сочная.
   const lum = pal ? Math.min(1, Math.max(0, (pal.lightness - 0.38) * 2.2 + Math.max(0, pal.saturation - 0.45) * 0.9)) : 0;
   document.body.style.setProperty('--gdim', lum.toFixed(2));
